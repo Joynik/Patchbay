@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-11-28
+
 ### Added
 
 - Hide discovered MCP servers by agent and restore them from a collapsed list.
