@@ -1,4 +1,4 @@
-use super::{LIMIT, ProbeError, initialize, initialized, response};
+use super::{LIMIT, ProbeError, environment, initialize, initialized, response};
 use crate::mcp::EnvHeader;
 use reqwest::{Client, RequestBuilder, Response, header, redirect};
 use std::{collections::BTreeMap, time::Duration};
@@ -17,7 +17,9 @@ pub(super) async fn check(
     for (name, reference) in headers.into_iter().flatten() {
         let name =
             header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| ProbeError::Unavailable)?;
-        let value = std::env::var(&reference.env).map_err(|_| ProbeError::Unauthorized)?;
+        let value = environment::resolve(&reference.env)
+            .await
+            .ok_or(ProbeError::Unauthorized)?;
         if value.is_empty() {
             return Err(ProbeError::Unauthorized);
         }

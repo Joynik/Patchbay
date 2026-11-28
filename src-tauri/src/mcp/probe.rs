@@ -1,3 +1,4 @@
+mod environment;
 mod http;
 
 use super::Connection;
