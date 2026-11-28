@@ -123,6 +123,7 @@ impl Adapter for DeepSeekHarness {
         let mut value = encode_standard(connection);
         value["transport"] = json!(match connection {
             Connection::Stdio { .. } => "stdio",
+            Connection::Sse { .. } => return Err("SSE is unavailable for this agent".into()),
             Connection::Http { .. } => "streamable-http",
         });
         Ok(value)

@@ -3,12 +3,14 @@ import { Select as Primitive } from "radix-ui";
 
 export function Select({
     id,
+    labelledBy,
     value,
     options,
     disabled,
     onChange,
 }: {
     id: string;
+    labelledBy?: string;
     value: string;
     options: [value: string, label: string][];
     disabled?: boolean;
@@ -16,7 +18,7 @@ export function Select({
 }) {
     return (
         <Primitive.Root value={value} onValueChange={onChange} disabled={disabled}>
-            <Primitive.Trigger id={id} className="select-trigger">
+            <Primitive.Trigger id={id} aria-labelledby={labelledBy} className="select-trigger">
                 <Primitive.Value />
                 <Primitive.Icon asChild>
                     <ChevronDown size={16} />

@@ -1,3 +1,5 @@
+mod projects;
+
 use super::{
     Connection, Library, Local, Server,
     adapters::{self, Adapter},
@@ -31,6 +33,14 @@ pub struct Discovered {
     supported: bool,
     connection: Option<Connection>,
     revision: String,
+    removable: bool,
+    hidden: bool,
+}
+
+#[derive(Serialize)]
+pub struct AgentMcpSection {
+    path: PathBuf,
+    entries: adapters::Entries,
 }
 
 #[derive(Deserialize)]
@@ -48,18 +58,24 @@ pub struct AgentView {
     config_file: Option<PathBuf>,
     enabled: bool,
     supports_http: bool,
+    supports_sse: bool,
+    supports_env_headers: bool,
     discovered: Vec<Discovered>,
     applied: usize,
+    #[serde(skip)]
+    active_connections: BTreeMap<String, Option<Connection>>,
     error: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct Snapshot {
     servers: Vec<Server>,
+    projects: Vec<projects::ProjectView>,
     agents: Vec<AgentView>,
     theme: String,
     locale: String,
     text_size: super::TextSize,
+    sections: super::Sections,
     issues: Vec<Issue>,
 }
 
@@ -74,14 +90,21 @@ struct Issue {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     Add {
+        key: Option<String>,
+        #[serde(default)]
+        disabled: bool,
         name: String,
         description: String,
+        homepage: Option<String>,
+        documentation: Option<String>,
         connection: Connection,
     },
     Edit {
         server: String,
         name: String,
         description: String,
+        homepage: Option<String>,
+        documentation: Option<String>,
         connection: Connection,
     },
     Remove {
@@ -116,15 +139,37 @@ pub enum Action {
         key: String,
         targets: Vec<DiscoveredTarget>,
     },
+    DiscoveryVisibility {
+        key: String,
+        agents: Vec<String>,
+        hidden: bool,
+    },
     Settings {
         theme: String,
         locale: String,
+    },
+    Sections {
+        sections: super::Sections,
     },
     TextSize {
         size: super::TextSize,
     },
     AgentOrder {
         ids: Vec<String>,
+    },
+    SaveProject {
+        id: Option<String>,
+        name: String,
+        folder: PathBuf,
+    },
+    RemoveProject {
+        id: String,
+    },
+    ProjectAssign {
+        project: String,
+        server: String,
+        agent: String,
+        enabled: bool,
     },
     Retry,
 }
@@ -137,6 +182,7 @@ pub struct Workspace {
     local: Local,
     applied: AppliedMap,
     issues: Vec<Issue>,
+    projects: Vec<projects::Project>,
 }
 
 impl Workspace {
@@ -150,6 +196,7 @@ impl Workspace {
             home,
             local: storage::load(&data.join("local.json"))?,
             applied: storage::load(&data.join("applied.json"))?,
+            projects: storage::load(&data.join("projects.json"))?,
             data,
             definitions: agents::definitions()?,
             library,
@@ -177,6 +224,7 @@ impl Workspace {
     }
 
     fn check_config_owner(&self, agent: &str, path: &Path) -> Result<(), String> {
+        self.check_project_path_owner(path)?;
         for other in self
             .definitions
             .iter()
@@ -217,6 +265,15 @@ impl Workspace {
         storage::save(&self.data.join("applied.json"), &self.applied)
     }
 
+    pub fn probe_connection(&self, id: &str) -> Result<Connection, String> {
+        load_library(&self.data)?
+            .servers
+            .into_iter()
+            .find(|server| server.id == id)
+            .map(|server| server.connection)
+            .ok_or_else(|| "Unknown server".into())
+    }
+
     fn server_mut(&mut self, id: &str) -> Result<&mut Server, String> {
         self.library
             .servers
@@ -229,6 +286,7 @@ impl Workspace {
         let library = load_library(&self.data)?;
         let local = storage::load(&self.data.join("local.json"))?;
         let applied = storage::load(&self.data.join("applied.json"))?;
+        self.projects = storage::load(&self.data.join("projects.json"))?;
         self.library = library;
         self.local = local;
         self.applied = applied;
@@ -239,6 +297,22 @@ impl Workspace {
         self.reload()?;
         self.reconcile(false);
         Ok(self.snapshot())
+    }
+
+    pub fn agent_mcp_sections(&self, agent: &str) -> Result<Vec<AgentMcpSection>, String> {
+        let definition = self.definition(agent)?;
+        let folder = self
+            .folder(definition)
+            .ok_or("Agent settings folder not found")?;
+        let adapter = adapters::get(&definition.adapter)?;
+        let mut sections = Vec::new();
+        for (path, source) in config_sources(adapter, &folder, &self.home)? {
+            let entries = adapter.read(&source)?;
+            if !entries.is_empty() {
+                sections.push(AgentMcpSection { path, entries });
+            }
+        }
+        Ok(sections)
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -256,50 +330,78 @@ impl Workspace {
                     config_file: None,
                     enabled: state.is_some_and(|state| state.enabled),
                     supports_http: false,
+                    supports_sse: false,
+                    supports_env_headers: false,
                     discovered: Vec::new(),
                     applied: 0,
+                    active_connections: BTreeMap::new(),
                     error: None,
                 };
                 let result = (|| -> Result<(), String> {
                     let adapter = adapters::get(&definition.adapter)?;
                     view.supports_http = adapter.supports_http();
+                    view.supports_sse = adapter.supports_sse();
+                    view.supports_env_headers = adapter.supports_env_headers();
                     let Some(folder) = folder else {
                         return Ok(());
                     };
                     let path = config_path(adapter, &folder, &self.home)?;
                     view.config_file = Some(path.clone());
-                    let source = storage::read(&path)?.unwrap_or_default();
-                    for (key, value) in adapter.read(&source)? {
-                        let hash = storage::fingerprint(&value);
-                        let managed = self.library.servers.iter().any(|server| {
-                            server.key == key
-                                && self
-                                    .applied
-                                    .get(&server.id)
-                                    .and_then(|agents| agents.get(&definition.id))
-                                    .is_some_and(|record| {
-                                        record.path == path
-                                            && (record.expected.as_ref() == Some(&hash)
-                                                || record.previous.as_ref() == Some(&hash))
-                                    })
-                        });
-                        if managed {
-                            view.applied += usize::from(native_enabled(&value));
-                        } else {
-                            let connection = adapter
-                                .decode(&value)
-                                .filter(|connection| connection.validate().is_ok());
-                            view.discovered.push(Discovered {
-                                key,
-                                supported: connection.is_some(),
-                                connection,
-                                revision: discovery_revision(&path, &hash),
+                    let mut seen = BTreeMap::new();
+                    for (path, source) in config_sources(adapter, &folder, &self.home)? {
+                        for (key, value) in adapter.read(&source)? {
+                            if let Some(previous) = seen.get(&key) {
+                                if previous != &value {
+                                    view.error = Some(format!(
+                                        "MCP ID {key}: opencode.json and opencode.jsonc contain different settings."
+                                    ));
+                                }
+                                continue;
+                            }
+                            seen.insert(key.clone(), value.clone());
+                            if native_enabled(&value) {
+                                view.active_connections
+                                    .insert(key.clone(), adapter.decode(&value));
+                            }
+                            let hash = storage::fingerprint(&value);
+                            let managed = self.library.servers.iter().any(|server| {
+                                server.key == key
+                                    && self
+                                        .applied
+                                        .get(&server.id)
+                                        .and_then(|agents| agents.get(&definition.id))
+                                        .is_some_and(|record| {
+                                            record.path == path
+                                                && (record.expected.as_ref() == Some(&hash)
+                                                    || record.previous.as_ref() == Some(&hash))
+                                        })
                             });
+                            if managed {
+                                view.applied += usize::from(native_enabled(&value));
+                            } else {
+                                let connection = adapter
+                                    .decode(&value)
+                                    .filter(|connection| connection.validate().is_ok());
+                                view.discovered.push(Discovered {
+                                    key: key.clone(),
+                                    supported: connection.is_some(),
+                                    connection,
+                                    revision: discovery_revision(&path, &hash),
+                                    hidden: self
+                                        .local
+                                        .hidden_discoveries
+                                        .get(&definition.id)
+                                        .is_some_and(|keys| keys.contains(&key)),
+                                    removable: !self.protects_discovered_entry(
+                                        &definition.id, &path, &key,
+                                    ),
+                                });
+                            }
                         }
                     }
                     Ok(())
                 })();
-                view.error = result.err();
+                view.error = result.err().or(view.error);
                 view
             })
             .collect();
@@ -311,11 +413,13 @@ impl Workspace {
                 .unwrap_or(usize::MAX)
         });
         Snapshot {
+            projects: self.project_views(&agents),
             servers: self.library.servers.clone(),
             agents,
             theme: self.local.theme.clone(),
             locale: self.local.locale.clone(),
             text_size: self.local.text_size,
+            sections: self.local.sections,
             issues: self
                 .issues
                 .iter()
@@ -334,28 +438,30 @@ impl Workspace {
         let mut sync = true;
         match action {
             Action::Add {
+                key,
+                disabled,
                 name,
                 description,
+                homepage,
+                documentation,
                 connection,
             } => {
-                super::validate_server_name(&name)?;
+                let key = key.unwrap_or_else(|| name.clone());
+                let name = name.trim().to_owned();
+                super::validate_server_name(&key)?;
                 connection.validate_input(None)?;
-                let key = name;
-                if self
-                    .library
-                    .servers
-                    .iter()
-                    .any(|server| server.key == key || server.name == key)
-                {
+                if self.library.servers.iter().any(|server| server.key == key) {
                     return Err("This server name is already in the library".into());
                 }
                 self.library.servers.push(Server {
                     id: uuid::Uuid::new_v4().to_string(),
-                    name: key.clone(),
+                    name: if name.is_empty() { key.clone() } else { name },
                     key,
                     description,
+                    homepage: validate_link(homepage)?.unwrap_or_default(),
+                    documentation: validate_link(documentation)?.unwrap_or_default(),
                     connection,
-                    enabled: true,
+                    enabled: !disabled,
                     agents: BTreeSet::new(),
                 });
                 sync = false;
@@ -364,27 +470,21 @@ impl Workspace {
                 server,
                 name,
                 description,
+                homepage,
+                documentation,
                 connection,
             } => {
-                if self
-                    .library
-                    .servers
-                    .iter()
-                    .any(|item| item.id != server && (item.name == name || item.key == name))
-                {
-                    return Err("This server name is already in the library".into());
-                }
                 let item = self
                     .library
                     .servers
                     .iter()
                     .find(|item| item.id == server)
                     .ok_or("Unknown server")?;
-                if name != item.name {
-                    super::validate_server_name(&name)?;
-                }
                 connection.validate_input(Some(&item.connection))?;
                 let changed = item.connection != connection;
+                if changed {
+                    self.check_project_assignments(&server, None)?;
+                }
                 if changed {
                     for definition in &self.definitions {
                         let imported = self
@@ -394,11 +494,18 @@ impl Workspace {
                             .and_then(|record| record.imported.as_ref());
                         if item.agents.contains(&definition.id) || imported.is_some() {
                             let adapter = adapters::get(&definition.adapter)?;
-                            if matches!(connection, Connection::Http { .. })
-                                && !adapter.supports_http()
+                            if connection.has_env_headers()
+                                && adapter.supports_http()
+                                && !adapter.supports_env_headers()
                             {
                                 return Err(format!(
-                                    "{} does not support HTTP in its local configuration",
+                                    "{} does not support HTTP headers from environment variables",
+                                    definition.name
+                                ));
+                            }
+                            if !adapter.supports(&connection) {
+                                return Err(format!(
+                                    "{} does not support this transport in its local configuration",
                                     definition.name
                                 ));
                             }
@@ -408,9 +515,21 @@ impl Workspace {
                         }
                     }
                 }
+                let homepage = validate_link(homepage)?;
+                let documentation = validate_link(documentation)?;
                 let item = self.server_mut(&server)?;
-                item.name = name;
+                item.name = if name.trim().is_empty() {
+                    item.key.clone()
+                } else {
+                    name.trim().into()
+                };
                 item.description = description;
+                if let Some(homepage) = homepage {
+                    item.homepage = homepage;
+                }
+                if let Some(documentation) = documentation {
+                    item.documentation = documentation;
+                }
                 item.connection = connection;
                 let item = item.clone();
                 storage::save(&self.data.join("library.json"), &self.library)?;
@@ -421,6 +540,7 @@ impl Workspace {
                 return Ok(self.snapshot());
             }
             Action::Remove { server } => {
+                self.check_project_assignments(&server, None)?;
                 self.server_mut(&server)?.enabled = false;
                 storage::save(&self.data.join("library.json"), &self.library)?;
                 self.reconcile(true);
@@ -434,6 +554,7 @@ impl Workspace {
                 return Ok(self.snapshot());
             }
             Action::Release { server } => {
+                self.check_project_assignments(&server, None)?;
                 self.server_mut(&server)?;
                 self.library.servers.retain(|item| item.id != server);
                 storage::save(&self.data.join("library.json"), &self.library)?;
@@ -442,20 +563,41 @@ impl Workspace {
                 self.reconcile(false);
                 return Ok(self.snapshot());
             }
-            Action::Global { server, enabled } => self.server_mut(&server)?.enabled = enabled,
+            Action::Global { server, enabled } => {
+                if enabled {
+                    let item = self
+                        .library
+                        .servers
+                        .iter()
+                        .find(|item| item.id == server)
+                        .ok_or("Unknown server")?;
+                    for agent in &item.agents {
+                        self.check_project_assignments(&server, Some(agent))?;
+                    }
+                }
+                self.server_mut(&server)?.enabled = enabled;
+            }
             Action::Assign {
                 server,
                 agent,
                 enabled,
             } => {
                 let adapter = adapters::get(&self.definition(&agent)?.adapter)?;
+                if enabled
+                    && self
+                        .library
+                        .servers
+                        .iter()
+                        .any(|item| item.id == server && item.enabled)
+                {
+                    self.check_project_assignments(&server, Some(&agent))?;
+                }
                 let item = self.server_mut(&server)?;
                 if enabled {
-                    if matches!(item.connection, Connection::Http { .. })
-                        && !adapter.supports_http()
-                    {
+                    if !adapter.supports(&item.connection) {
                         return Err(
-                            "This agent does not support HTTP in its local configuration".into(),
+                            "This agent does not support this transport in its local configuration"
+                                .into(),
                         );
                     }
                     item.agents.insert(agent);
@@ -513,6 +655,31 @@ impl Workspace {
                 self.reconcile(false);
                 return Ok(self.snapshot());
             }
+            Action::DiscoveryVisibility {
+                key,
+                agents,
+                hidden,
+            } => {
+                for agent in &agents {
+                    self.definition(agent)?;
+                }
+                for agent in agents {
+                    if hidden {
+                        self.local
+                            .hidden_discoveries
+                            .entry(agent)
+                            .or_default()
+                            .insert(key.clone());
+                    } else if let Some(keys) = self.local.hidden_discoveries.get_mut(&agent) {
+                        keys.remove(&key);
+                        if keys.is_empty() {
+                            self.local.hidden_discoveries.remove(&agent);
+                        }
+                    }
+                }
+                storage::save(&self.data.join("local.json"), &self.local)?;
+                return Ok(self.snapshot());
+            }
             Action::Settings { theme, locale } => {
                 if !["light", "dark"].contains(&theme.as_str())
                     || !["en", "ru", "uk", "zh-CN", "es", "de", "ja"].contains(&locale.as_str())
@@ -521,6 +688,10 @@ impl Workspace {
                 }
                 self.local.theme = theme;
                 self.local.locale = locale;
+                sync = false;
+            }
+            Action::Sections { sections } => {
+                self.local.sections = sections;
                 sync = false;
             }
             Action::TextSize { size } => {
@@ -537,6 +708,23 @@ impl Workspace {
                 sync = false;
             }
             Action::Retry => {}
+            Action::SaveProject { id, name, folder } => {
+                self.save_project(id, name, folder)?;
+                return self.refresh();
+            }
+            Action::RemoveProject { id } => {
+                self.remove_project(&id)?;
+                return self.refresh();
+            }
+            Action::ProjectAssign {
+                project,
+                server,
+                agent,
+                enabled,
+            } => {
+                self.assign_project(&project, &server, &agent, enabled)?;
+                return self.refresh();
+            }
         }
         storage::save(&self.data.join("library.json"), &self.library)?;
         storage::save(&self.data.join("local.json"), &self.local)?;
@@ -564,10 +752,47 @@ impl Workspace {
             .collect::<Result<Vec<_>, String>>()?;
         // The first active entry determines the global state of a new library server.
         sources.sort_by_key(|(_, _, value)| !native_enabled(value));
+        for (agent, path, value) in &sources {
+            self.adopt_entry(agent, key, path.clone(), value.clone(), expected)?;
+        }
         for (agent, path, value) in sources {
-            self.adopt_entry(agent, key, path, value, expected)?;
+            if self.definition(agent)?.adapter == "opencode" {
+                let destination = self.consolidate_opencode(agent, key, &value)?;
+                if destination != path {
+                    let id = &self
+                        .library
+                        .servers
+                        .iter()
+                        .find(|server| server.key == key)
+                        .ok_or("Server was not added to the library")?
+                        .id;
+                    if let Some(record) = self
+                        .applied
+                        .get_mut(id)
+                        .and_then(|entries| entries.get_mut(agent))
+                    {
+                        record.path = destination;
+                    }
+                }
+            }
         }
         Ok(())
+    }
+
+    fn protects_discovered_entry(&self, agent: &str, path: &Path, key: &str) -> bool {
+        self.library
+            .servers
+            .iter()
+            .filter(|server| server.key == key)
+            .any(|server| {
+                (server.enabled && server.agents.contains(agent))
+                    || self.applied.get(&server.id).is_some_and(|records| {
+                        records.values().any(|record| {
+                            record.path == path
+                                && (record.previous.is_some() || record.expected.is_some())
+                        })
+                    })
+            })
     }
 
     fn remove_discovered(&self, key: &str, targets: &[DiscoveredTarget]) -> Result<(), String> {
@@ -581,29 +806,14 @@ impl Workspace {
             let folder = self
                 .folder(definition)
                 .ok_or("Agent settings folder not found")?;
-            let path = config_path(adapter, &folder, &self.home)?;
-            if self
-                .library
-                .servers
-                .iter()
-                .filter(|server| server.key == key)
-                .any(|server| {
-                    server.agents.contains(&target.agent)
-                        || self.applied.get(&server.id).is_some_and(|records| {
-                            records.values().any(|record| {
-                                record.path == path
-                                    && (record.previous.is_some() || record.expected.is_some())
-                            })
-                        })
-                })
-            {
+            let (path, source, _) = find_config_entry(adapter, &folder, &self.home, key)?;
+            if self.protects_discovered_entry(&target.agent, &path, key) {
                 return Err(format!(
                     "{}: this entry is already managed in the library",
                     definition.name
                 ));
             }
 
-            let source = storage::read(&path)?.ok_or("Agent configuration was not found")?;
             let mut entries = adapter.read(&source)?;
             let entry = entries
                 .remove(key)
@@ -651,13 +861,97 @@ impl Workspace {
         let folder = self
             .folder(definition)
             .ok_or("Agent settings folder not found")?;
-        let path = config_path(adapter, &folder, &self.home)?;
-        let source = storage::read(&path)?.ok_or("Agent configuration was not found")?;
-        let value = adapter
-            .read(&source)?
-            .remove(key)
-            .ok_or("Server entry no longer exists")?;
+        if definition.adapter == "opencode" {
+            let mut found = None;
+            for (path, source) in config_sources(adapter, &folder, &self.home)? {
+                if let Some(value) = adapter.read(&source)?.remove(key) {
+                    if let Some((_, previous)) = &found {
+                        if previous != &value {
+                            return Err(format!(
+                                "OpenCode: MCP ID {key} differs between opencode.json and opencode.jsonc."
+                            ));
+                        }
+                    } else {
+                        found = Some((path, value));
+                    }
+                }
+            }
+            return found
+                .ok_or_else(|| "Server entry no longer exists. Rescan to update the list.".into());
+        }
+        let (path, _, value) = find_config_entry(adapter, &folder, &self.home, key)?;
         Ok((path, value))
+    }
+
+    fn consolidate_opencode(
+        &self,
+        agent: &str,
+        key: &str,
+        value: &Value,
+    ) -> Result<PathBuf, String> {
+        let definition = self.definition(agent)?;
+        let adapter = adapters::get(&definition.adapter)?;
+        let folder = self
+            .folder(definition)
+            .ok_or("Agent settings folder not found")?;
+        let destination = config_path(adapter, &folder, &self.home)?;
+        self.check_config_owner(agent, &destination)?;
+        let mut sources = config_sources(adapter, &folder, &self.home)?.into_iter();
+        sources.next();
+        let Some((other, source)) = sources.next() else {
+            return Ok(destination);
+        };
+        let mut entries = adapter.read(&source)?;
+        let Some(existing) = entries.remove(key) else {
+            return Ok(destination);
+        };
+        if &existing != value {
+            return Err("OpenCode configuration changed. Rescan before importing.".into());
+        }
+        self.check_config_owner(agent, &other)?;
+        let updated_source = adapter.update(&source, key, None)?;
+        if adapter.read(&updated_source)? != entries {
+            return Err("OpenCode edit would change other MCP entries".into());
+        }
+
+        let original = storage::read(&destination)?;
+        let content = original.as_deref().unwrap_or_default();
+        let mut destination_entries = adapter.read(content)?;
+        let updated_destination = match destination_entries.get(key) {
+            Some(existing) if existing == value => None,
+            Some(_) => return Err("OpenCode has different settings for this MCP ID".into()),
+            None => {
+                let updated = adapter.update(content, key, Some(value.clone()))?;
+                destination_entries.insert(key.into(), value.clone());
+                if adapter.read(&updated)? != destination_entries {
+                    return Err("OpenCode edit would change other MCP entries".into());
+                }
+                Some(updated)
+            }
+        };
+
+        verify_discovery_source(&other, "OpenCode", &source)?;
+        if storage::read(&destination)? != original {
+            return Err("OpenCode configuration changed. Rescan before importing.".into());
+        }
+        if let Some(updated) = &updated_destination {
+            storage::atomic_write(&destination, updated)?;
+        }
+        if let Err(error) = verify_discovery_source(&other, "OpenCode", &source)
+            .and_then(|()| storage::atomic_write(&other, &updated_source))
+        {
+            if let Some(updated) = &updated_destination
+                && storage::read(&destination)?.as_ref() == Some(updated)
+            {
+                if let Some(original) = original {
+                    storage::atomic_write(&destination, &original)?;
+                } else {
+                    fs::remove_file(&destination).map_err(|error| error.to_string())?;
+                }
+            }
+            return Err(error);
+        }
+        Ok(destination)
     }
 
     fn adopt_entry(
@@ -678,6 +972,11 @@ impl Workspace {
             return Err("The connection changed after comparison. Rescan before importing.".into());
         }
         let enabled = native_enabled(&value);
+        if enabled
+            && let Some(existing) = self.library.servers.iter().find(|server| server.key == key)
+        {
+            self.check_project_assignments(&existing.id, Some(agent))?;
+        }
         let id = if let Some(existing) = self
             .library
             .servers
@@ -711,6 +1010,8 @@ impl Workspace {
                 key: key.into(),
                 name: key.into(),
                 description: String::new(),
+                homepage: String::new(),
+                documentation: String::new(),
                 enabled,
                 connection,
                 agents: BTreeSet::from([agent.into()]),
@@ -782,22 +1083,37 @@ impl Workspace {
         let folder = self
             .folder(definition)
             .ok_or("Agent settings folder not found")?;
-        let path = config_path(adapter, &folder, &self.home)?;
+        let mut path = config_path(adapter, &folder, &self.home)?;
+        let additional = additional_config_paths(adapter, &folder, &path)?;
+        if let Some(record) = &previous
+            && additional.contains(&record.path)
+        {
+            path = record.path.clone();
+        }
+        if wanted && !additional.is_empty() {
+            for (other, source) in config_sources(adapter, &folder, &self.home)? {
+                if other != path && adapter.read(&source)?.contains_key(&server.key) {
+                    return Err("Configuration conflict: this MCP ID exists in another agent configuration file".into());
+                }
+            }
+        }
         if previous.as_ref().is_some_and(|record| {
             record.path != path && (record.previous.is_some() || record.expected.is_some())
         }) {
             return Err("Managed entry points to a different file. Restore the old folder before moving it.".into());
         }
         if wanted {
+            self.check_project_assignments(&server.id, Some(agent))?;
             self.check_config_owner(agent, &path)?;
         }
         let source = storage::read(&path)?;
         let content = source.as_deref().unwrap_or_default();
         let mut entries = adapter.read(content)?;
         let current = entries.get(&server.key).map(storage::fingerprint);
-        if previous.as_ref().is_some_and(|record| {
-            record.path == path && record.previous != current && record.expected != current
-        }) || (previous.as_ref().is_none_or(|record| record.path != path) && current.is_some())
+        if current.is_some()
+            && previous.as_ref().is_none_or(|record| {
+                record.path != path || (record.previous != current && record.expected != current)
+            })
         {
             return Err(
                 "Configuration conflict: the entry exists or was changed outside Patchbay".into(),
@@ -805,8 +1121,8 @@ impl Workspace {
         }
         let imported = previous.and_then(|record| record.imported);
         let value = if wanted {
-            if matches!(server.connection, Connection::Http { .. }) && !adapter.supports_http() {
-                return Err("HTTP is unavailable for this agent".into());
+            if !adapter.supports(&server.connection) {
+                return Err("This transport is unavailable for this agent".into());
             }
             Some(match imported.as_ref() {
                 Some(value) => activate_native(edit_imported_connection(
@@ -819,6 +1135,18 @@ impl Workspace {
         } else {
             None
         };
+        let value = value.map(|mut value| {
+            if value.get("enabled") == Some(&Value::Bool(true))
+                && let Some(current) = entries.get(&server.key)
+                && current.get("enabled").is_none()
+            {
+                value.as_object_mut().unwrap().remove("enabled");
+                if &value != current {
+                    value["enabled"] = Value::Bool(true);
+                }
+            }
+            value
+        });
         let expected = value.as_ref().map(storage::fingerprint);
         if !write {
             let already_disabled = !wanted
@@ -913,7 +1241,8 @@ fn edit_imported_connection(
     }
     let changes_destination = match (&previous, connection) {
         (Connection::Stdio { .. }, Connection::Stdio { .. }) => false,
-        (Connection::Http { url: previous }, Connection::Http { url: next }) => {
+        (Connection::Http { url: previous, .. }, Connection::Http { url: next, .. })
+        | (Connection::Sse { url: previous }, Connection::Sse { url: next }) => {
             let origin = |url: &str| url::Url::parse(url).ok().map(|url| url.origin());
             origin(previous) != origin(next)
         }
@@ -926,12 +1255,31 @@ fn edit_imported_connection(
     {
         return Err("The imported server has additional settings. Changing its transport or HTTP origin could make those settings unsafe or invalid.".into());
     }
+    if connection.has_env_headers()
+        && let Some(template) = adapter.header_template()
+        && value.contains_key(&template.header_field)
+        && new.get(&template.header_field).is_some()
+    {
+        return Err("The imported server already has custom HTTP headers. Edit them in the agent configuration first.".into());
+    }
     value.extend(new.as_object().cloned().ok_or("Expected a server object")?);
     let updated = Value::Object(value);
     if adapter.decode(&updated).as_ref() != Some(connection) {
         return Err("The adapter cannot safely apply this connection edit".into());
     }
     Ok(updated)
+}
+
+fn validate_link(value: Option<String>) -> Result<Option<String>, String> {
+    value
+        .map(|link| {
+            let link = link.trim().to_owned();
+            if !link.is_empty() {
+                Connection::http(link.clone()).validate()?;
+            }
+            Ok(link)
+        })
+        .transpose()
 }
 
 fn discovery_revision(path: &Path, hash: &str) -> String {
@@ -968,6 +1316,59 @@ fn activate_native(mut value: Value) -> Value {
 
 fn config_path(adapter: &dyn Adapter, folder: &Path, home: &Path) -> Result<PathBuf, String> {
     let path = adapter.path(folder, home);
+    resolve_config_path(path)
+}
+
+fn additional_config_paths(
+    adapter: &dyn Adapter,
+    folder: &Path,
+    primary: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+    for path in adapter.additional_paths(folder) {
+        let path = resolve_config_path(path)?;
+        if path != primary && !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
+fn config_sources(
+    adapter: &dyn Adapter,
+    folder: &Path,
+    home: &Path,
+) -> Result<Vec<(PathBuf, String)>, String> {
+    let primary = config_path(adapter, folder, home)?;
+    let additional = additional_config_paths(adapter, folder, &primary)?;
+    std::iter::once(primary)
+        .chain(additional)
+        .map(|path| {
+            let source = storage::read(&path)?.unwrap_or_default();
+            Ok((path, source))
+        })
+        .collect()
+}
+
+fn find_config_entry(
+    adapter: &dyn Adapter,
+    folder: &Path,
+    home: &Path,
+    key: &str,
+) -> Result<(PathBuf, String, Value), String> {
+    let mut found = None;
+    for (path, source) in config_sources(adapter, folder, home)? {
+        if let Some(value) = adapter.read(&source)?.remove(key) {
+            if found.is_some() {
+                return Err("Configuration conflict: this MCP ID exists in multiple agent configuration files".into());
+            }
+            found = Some((path, source, value));
+        }
+    }
+    found.ok_or_else(|| "Server entry no longer exists. Rescan to update the list.".into())
+}
+
+fn resolve_config_path(path: PathBuf) -> Result<PathBuf, String> {
     match path.canonicalize() {
         Ok(path) if path.is_file() => Ok(path),
         Ok(_) => Err("Agent configuration path is not a file".into()),

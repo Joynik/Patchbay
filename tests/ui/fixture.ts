@@ -1,6 +1,14 @@
 import { expect, test as base } from "@playwright/test";
 
-import type { Action, Agent, Server, Snapshot } from "../../src/app/api";
+import type {
+    Action,
+    Agent,
+    AgentMcpSection,
+    Connection,
+    ProbeError,
+    Server,
+    Snapshot,
+} from "../../src/app/api";
 
 export const codex: Agent = {
     id: "codex",
@@ -28,16 +36,28 @@ export const fixtureServer: Server = {
 type Reply = { action: Action; result: Partial<Snapshot> | Error };
 
 type Desktop = {
+    shown: string[];
+    chooseFolder: (folder: string) => void;
+    nextSnapshot: (result: Partial<Snapshot>) => void;
     open: (initial?: Partial<Snapshot>) => Promise<void>;
+    agentMcp: (agent: string, sections: AgentMcpSection[]) => void;
+    probe: (server: Server, result?: ProbeError) => void;
     reply: (action: Action, result: Reply["result"]) => void;
 };
 
 export const test = base.extend<{ desktop: Desktop }>({
     desktop: async ({ page }, use) => {
+        const agentMcpSections = new Map<string, AgentMcpSection[]>();
+        const probes = new Map<string, { connection: Connection; error?: ProbeError }>();
         const replies: Reply[] = [];
+        const shown: string[] = [];
+        let selectedFolder: string | undefined;
+        let nextSnapshot: Partial<Snapshot> | undefined;
         const unexpected: unknown[] = [];
         let state: Snapshot = {
             agents: [codex],
+            projects: [],
+            sections: { projects: false, catalog: true, official: true, github: true },
             servers: [],
             locale: "en",
             theme: "dark",
@@ -47,9 +67,48 @@ export const test = base.extend<{ desktop: Desktop }>({
 
         await page.exposeFunction(
             "patchbayFixture",
-            (command: string, args?: { action: Action }) => {
+            (
+                command: string,
+                args?: {
+                    action?: Action;
+                    agent?: string;
+                    background?: string;
+                    server?: string;
+                    expected?: Connection;
+                },
+            ) => {
                 if (command === "snapshot") {
+                    state = { ...state, ...nextSnapshot };
+                    nextSnapshot = undefined;
                     return state;
+                }
+                if (command === "pick_project_folder") {
+                    const folder = selectedFolder;
+                    selectedFolder = undefined;
+                    return folder ?? null;
+                }
+                if (command === "show_main_window") {
+                    shown.push(args?.background ?? "");
+                    return null;
+                }
+                if (command === "agent_mcp_sections" && args?.agent) {
+                    const sections = agentMcpSections.get(args.agent);
+                    if (sections) {
+                        agentMcpSections.delete(args.agent);
+                        return sections;
+                    }
+                }
+                if (command === "probe_server") {
+                    const probe = probes.get(args?.server ?? "");
+                    try {
+                        expect(probe).toBeDefined();
+                        expect(args?.expected).toEqual(probe?.connection);
+                    } catch (error) {
+                        unexpected.push(error);
+                        throw error;
+                    }
+                    probes.delete(args?.server ?? "");
+                    return probe?.error ?? null;
                 }
                 const reply = replies.shift();
                 try {
@@ -71,18 +130,41 @@ export const test = base.extend<{ desktop: Desktop }>({
         );
         await page.addInitScript(() => {
             Object.defineProperty(window, "__TAURI_INTERNALS__", {
-                value: { invoke: Reflect.get(window, "patchbayFixture") },
+                value: {
+                    async invoke(command: string, args: unknown) {
+                        const fixture = Reflect.get(window, "patchbayFixture");
+                        const result = await fixture(command, args);
+                        if (command === "probe_server" && result) {
+                            throw result;
+                        }
+                        return result;
+                    },
+                },
             });
         });
         await use({
+            shown,
+            chooseFolder: (folder) => {
+                selectedFolder = folder;
+            },
+            nextSnapshot: (result) => {
+                nextSnapshot = result;
+            },
             open: async (initial) => {
                 state = { ...state, ...initial };
                 await page.goto("/");
-                await expect(page.getByRole("button", { name: "Rescan" })).toBeEnabled();
+                await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
             },
+            agentMcp: (agent, sections) => agentMcpSections.set(agent, sections),
+            probe: (server, error) =>
+                probes.set(server.id, { connection: server.connection, error }),
             reply: (action, result) => replies.push({ action, result }),
         });
+        expect(selectedFolder).toBeUndefined();
+        expect(nextSnapshot).toBeUndefined();
         expect(replies).toHaveLength(0);
+        expect(agentMcpSections.size).toBe(0);
+        expect(probes.size).toBe(0);
         expect(unexpected).toEqual([]);
     },
 });

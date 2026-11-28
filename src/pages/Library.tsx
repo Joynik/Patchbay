@@ -1,28 +1,66 @@
-import { Cable, Pencil, Plus, Trash2, Unplug } from "lucide-react";
+import { Activity, Cable, Pencil, Plus, Trash2, Unplug } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
-import type { Action, Connection, Server, Snapshot } from "../app/api";
+import {
+    type Action,
+    type Connection,
+    type Project,
+    type Server,
+    type Snapshot,
+    supportsTransport,
+    transportLabel,
+} from "../app/api";
 import { AgentIcon } from "../components/ui/AgentIcon";
+import { ErrorDialog } from "../components/ui/ErrorDialog";
+import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
 import { Switch } from "../components/ui/Switch";
 import type { Messages } from "../i18n";
+import { inputError } from "../i18n/errors";
 import { DiscoveredServers } from "./library/DiscoveredServers";
 import { parseArguments, validArgument, validCommand } from "./library/server-validation";
+import { ServerCheckButton, useServerChecks } from "./library/ServerChecks";
 import { ServerFields } from "./library/ServerFields";
+import { ServerJsonPreview } from "./library/ServerJsonPreview";
 
 export function Library({
     data,
     t,
     act,
     busy,
+    openProject,
+    draft,
 }: {
     data: Snapshot;
     t: Messages;
     act: (action: Action) => Promise<boolean>;
     busy: boolean;
+    openProject: (id: string) => void;
+    draft?: Omit<Server, "id" | "enabled" | "agents">;
 }) {
-    const [dialog, setDialog] = useState<"add" | "edit" | "remove" | "release" | null>(null);
+    const [dialog, setDialog] = useState<"add" | "edit" | "remove" | "release" | null>(
+        draft ? "add" : null,
+    );
+    const [catalogDraft, setCatalogDraft] = useState(draft);
     const [server, setServer] = useState<Server | null>(null);
+    const [formError, setFormError] = useState("");
+    const [projectConflict, setProjectConflict] = useState<Project[]>();
+    function setGlobalAssignment(
+        action: Extract<Action, { type: "assign" | "global" }>,
+        item: Server,
+    ) {
+        if (action.enabled && (action.type === "global" || item.enabled)) {
+            const targets = action.type === "assign" ? [action.agent] : item.agents;
+            const conflicts = data.projects.filter((project) =>
+                targets.some((id) => project.agents[id]?.servers[item.id]?.owned),
+            );
+            if (conflicts.length > 0) {
+                setProjectConflict(conflicts);
+                return;
+            }
+        }
+        void act(action);
+    }
     const agents = data.agents.filter((agent) => agent.enabled);
     const byName = new Intl.Collator(data.locale, { sensitivity: "base", numeric: true });
     // eslint-disable-next-line unicorn/no-array-sort -- toSorted is outside the current TypeScript target.
@@ -30,6 +68,7 @@ export function Library({
         byName.compare(first.name, second.name),
     );
 
+    const checks = useServerChecks(servers, t);
     const confirmation = dialog === "remove" || dialog === "release";
     const title =
         dialog === "edit"
@@ -43,6 +82,14 @@ export function Library({
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = event.currentTarget;
+        if (form.querySelector('[data-server-json][aria-invalid="true"]')) {
+            setFormError(t.invalidJson);
+            return;
+        }
+        if (form.querySelector('[name="http-headers"][aria-invalid="true"]')) {
+            setFormError(t.invalidHttpHeaders);
+            return;
+        }
         const fields = new FormData(form);
         const field = (key: string) => String(fields.get(key) ?? "");
         let action: Action;
@@ -55,33 +102,50 @@ export function Library({
             const originalStdio = original?.type === "stdio" ? original : undefined;
             const keptArgs = originalStdio && inputArgs === originalStdio.args.join("\n");
             const args = keptArgs ? originalStdio.args : parseArguments(inputArgs);
-            if (field("transport") !== "http") {
+            const transport = field("transport");
+            if (transport === "stdio") {
                 if (command !== originalStdio?.command && !validCommand(command)) {
-                    const input = form.querySelector<HTMLInputElement>('input[name="command"]');
-                    input?.setCustomValidity(t.invalidServerCommand);
-                    input?.reportValidity();
+                    setFormError(t.invalidServerCommand);
                     return;
                 }
                 if (!keptArgs && !args.every(validArgument)) {
-                    const input = form.querySelector<HTMLTextAreaElement>('textarea[name="args"]');
-                    input?.setCustomValidity(t.invalidServerArgs);
-                    input?.reportValidity();
+                    setFormError(t.invalidServerArgs);
                     return;
                 }
             }
+            const headers = field("http-headers");
             const connection: Connection =
-                field("transport") === "http"
-                    ? { type: "http", url: field("url").trim() }
+                transport === "http" || transport === "sse"
+                    ? {
+                          type: transport,
+                          url: field("url").trim(),
+                          ...(transport === "http" && headers
+                              ? { headers: JSON.parse(headers) }
+                              : {}),
+                      }
                     : {
                           type: "stdio",
                           command,
                           args,
                       };
-            const values = { name: field("name"), description: field("description"), connection };
+            const values = {
+                name: field("name").trim() || field("key"),
+                description: dialog === "edit" ? (server?.description ?? "") : "",
+                ...(field("homepage") || server?.homepage ? { homepage: field("homepage") } : {}),
+                ...(field("documentation") || server?.documentation
+                    ? { documentation: field("documentation") }
+                    : {}),
+                connection,
+            };
             action =
                 dialog === "edit" && server
                     ? { type: "edit", server: server.id, ...values }
-                    : { type: "add", ...values };
+                    : {
+                          type: "add",
+                          key: field("key"),
+                          ...values,
+                          ...(catalogDraft ? { disabled: true } : {}),
+                      };
         }
         if (await act(action)) {
             setDialog(null);
@@ -96,17 +160,28 @@ export function Library({
                         <Cable size={17} />
                         {t.managedServers}
                     </h2>
-                    <button
-                        className="button primary"
-                        disabled={busy}
-                        onClick={() => {
-                            setServer(null);
-                            setDialog("add");
-                        }}
-                    >
-                        <Plus size={17} />
-                        {t.add}
-                    </button>
+                    <div className="actions">
+                        <button
+                            type="button"
+                            className="button"
+                            disabled={busy || checks.busy || servers.length === 0}
+                            onClick={() => void checks.check(servers, true)}
+                        >
+                            <Activity size={17} aria-hidden="true" /> {t.probeAll}
+                        </button>
+                        <button
+                            className="button primary"
+                            disabled={busy}
+                            onClick={() => {
+                                setCatalogDraft(undefined);
+                                setServer(null);
+                                setDialog("add");
+                            }}
+                        >
+                            <Plus size={17} />
+                            {t.add}
+                        </button>
+                    </div>
                 </div>
                 {data.servers.length === 0 ? (
                     <div className="panel empty">{t.empty}</div>
@@ -115,10 +190,13 @@ export function Library({
                         <table className="managed-table">
                             <thead>
                                 <tr>
-                                    <th scope="col">{t.name}</th>
-                                    <th scope="col">{t.description}</th>
+                                    <th scope="col">ID</th>
+                                    <th scope="col">{t.serverTitle}</th>
+                                    <th scope="col">{t.transport}</th>
                                     <th scope="col">{t.agents}</th>
-                                    <th scope="col">{t.global}</th>
+                                    <th scope="col">
+                                        <span className="sr-only">{t.enableMcpServer}</span>
+                                    </th>
                                     <th scope="col">
                                         <span className="sr-only">{t.actions}</span>
                                     </th>
@@ -127,100 +205,142 @@ export function Library({
                             <tbody>
                                 {servers.map((item) => (
                                     <tr key={item.id}>
-                                        <th scope="row">{item.name}</th>
-                                        <td
-                                            className="server-description"
-                                            title={item.description || undefined}
-                                        >
-                                            {item.description}
-                                        </td>
+                                        <HoverTooltip content={item.key}>
+                                            <td className="server-id">{item.key}</td>
+                                        </HoverTooltip>
+                                        <th scope="row">
+                                            <ServerJsonPreview
+                                                serverKey={item.key}
+                                                configuration={item.connection}
+                                            >
+                                                {item.name}
+                                            </ServerJsonPreview>
+                                        </th>
+                                        <td>{transportLabel(item.connection.type)}</td>
                                         <td>
                                             <div className="agent-assignments">
                                                 {agents.map((agent) => (
-                                                    <button
+                                                    <HoverTooltip
                                                         key={agent.id}
-                                                        type="button"
-                                                        role="switch"
-                                                        className="agent-assignment"
-                                                        aria-checked={item.agents.includes(
-                                                            agent.id,
-                                                        )}
-                                                        title={agent.name}
-                                                        disabled={
-                                                            busy ||
-                                                            !agent.folder ||
-                                                            (!agent.supports_http &&
-                                                                item.connection.type === "http")
-                                                        }
-                                                        aria-label={`${agent.name} · ${item.name}`}
-                                                        onClick={() =>
-                                                            void act({
-                                                                type: "assign",
-                                                                server: item.id,
-                                                                agent: agent.id,
-                                                                enabled: !item.agents.includes(
-                                                                    agent.id,
-                                                                ),
-                                                            })
+                                                        content={
+                                                            supportsTransport(
+                                                                agent,
+                                                                item.connection,
+                                                            )
+                                                                ? agent.name
+                                                                : `${agent.name} · ${t.unsupported}`
                                                         }
                                                     >
-                                                        <AgentIcon id={agent.id} />
-                                                    </button>
+                                                        <button
+                                                            type="button"
+                                                            role="switch"
+                                                            className="agent-assignment"
+                                                            aria-checked={item.agents.includes(
+                                                                agent.id,
+                                                            )}
+
+                                                            disabled={
+                                                                busy ||
+                                                                !agent.folder ||
+                                                                !supportsTransport(
+                                                                    agent,
+                                                                    item.connection,
+                                                                )
+                                                            }
+                                                            aria-label={`${agent.name} · ${item.name}`}
+                                                            onClick={() =>
+                                                                setGlobalAssignment(
+                                                                    {
+                                                                        type: "assign",
+                                                                        server: item.id,
+                                                                        agent: agent.id,
+                                                                        enabled:
+                                                                            !item.agents.includes(
+                                                                                agent.id,
+                                                                            ),
+                                                                    },
+                                                                    item,
+                                                                )
+                                                            }
+                                                        >
+                                                            <AgentIcon id={agent.id} />
+                                                        </button>
+                                                    </HoverTooltip>
                                                 ))}
                                             </div>
                                         </td>
-                                        <td>
-                                            <Switch
-                                                checked={item.enabled}
-                                                disabled={busy}
-                                                aria-label={`${t.global} · ${item.name}`}
-                                                onCheckedChange={(enabled) =>
-                                                    void act({
-                                                        type: "global",
-                                                        server: item.id,
-                                                        enabled,
-                                                    })
-                                                }
-                                            />
+                                        <td aria-label={t.enableMcpServer}>
+                                            <HoverTooltip content={t.enableMcpServer}>
+                                                <span className="inline-flex align-middle">
+                                                    <Switch
+                                                        checked={item.enabled}
+                                                        disabled={busy}
+                                                        aria-label={`${t.enableMcpServer} · ${item.name}`}
+                                                        onCheckedChange={(enabled) =>
+                                                            setGlobalAssignment(
+                                                                {
+                                                                    type: "global",
+                                                                    server: item.id,
+                                                                    enabled,
+                                                                },
+                                                                item,
+                                                            )
+                                                        }
+                                                    />
+                                                </span>
+                                            </HoverTooltip>
                                         </td>
                                         <td>
                                             <div className="flex justify-end gap-1">
-                                                <button
-                                                    className="icon-button"
-                                                    disabled={busy}
-                                                    title={t.edit}
-                                                    aria-label={t.edit}
-                                                    onClick={() => {
-                                                        setServer(item);
-                                                        setDialog("edit");
-                                                    }}
-                                                >
-                                                    <Pencil size={15} />
-                                                </button>
-                                                <button
-                                                    className="icon-button"
-                                                    disabled={busy}
-                                                    title={t.release}
-                                                    aria-label={t.release}
-                                                    onClick={() => {
-                                                        setServer(item);
-                                                        setDialog("release");
-                                                    }}
-                                                >
-                                                    <Unplug size={15} />
-                                                </button>
-                                                <button
-                                                    className="icon-button"
-                                                    disabled={busy}
-                                                    title={t.remove}
-                                                    aria-label={t.remove}
-                                                    onClick={() => {
-                                                        setServer(item);
-                                                        setDialog("remove");
-                                                    }}
-                                                >
-                                                    <Trash2 size={15} />
-                                                </button>
+                                                <ServerCheckButton
+                                                    server={item}
+                                                    status={checks.statusFor(item)}
+                                                    disabled={busy || checks.busy}
+                                                    t={t}
+                                                    check={checks.check}
+                                                />
+                                                <HoverTooltip content={t.edit}>
+                                                    <button
+                                                        className="icon-button"
+                                                        disabled={busy}
+
+                                                        aria-label={t.edit}
+                                                        onClick={() => {
+                                                            setServer(item);
+                                                            setDialog("edit");
+                                                        }}
+                                                    >
+                                                        <Pencil size={15} />
+                                                    </button>
+                                                </HoverTooltip>
+                                                <HoverTooltip content={t.release}>
+                                                    <button
+                                                        className="icon-button"
+                                                        disabled={busy}
+
+                                                        aria-label={t.release}
+                                                        onClick={() => {
+                                                            setServer(item);
+                                                            setDialog("release");
+                                                        }}
+                                                    >
+                                                        <Unplug size={15} />
+                                                    </button>
+                                                </HoverTooltip>
+                                                <HoverTooltip content={t.remove}>
+                                                    <button
+                                                        className="icon-button"
+                                                        disabled={busy}
+
+                                                        aria-label={t.remove}
+                                                        onClick={() => {
+                                                            setServer(item);
+                                                            setDialog("remove");
+                                                        }}
+                                                    >
+                                                        <Trash2 size={15} />
+                                                    </button>
+                                                </HoverTooltip>
                                             </div>
                                         </td>
                                     </tr>
@@ -230,6 +350,59 @@ export function Library({
                     </div>
                 )}
             </section>
+            <Modal
+                open={checks.open}
+                setOpen={checks.setOpen}
+                title={checks.bulk ? t.probeAll : t.probeOne}
+                closeLabel={t.close}
+            >
+                <output className="block mt-4">{checks.summary}</output>
+                {checks.bulk && (
+                    <ul className="probe-results mt-4">
+                        {checks.details.map(({ id, name, message }) => (
+                            <li key={id}>
+                                <strong>{name}</strong>
+                                <span>{message}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Modal>
+            {projectConflict && (
+                <Modal
+                    open
+                    title={t.projectAssignmentConflict}
+                    closeLabel={t.close}
+                    setOpen={(open) => {
+                        if (!open) {
+                            setProjectConflict(undefined);
+                        }
+                    }}
+                >
+                    <div className="stack mt-4">
+                        <p>{t.projectAssignmentConflictHelp}</p>
+                        {projectConflict.map((project) => (
+                            <button
+                                key={project.id}
+                                type="button"
+                                className="button"
+                                onClick={() => openProject(project.id)}
+                            >
+                                {project.name}
+                            </button>
+                        ))}
+                        <div className="actions">
+                            <button
+                                type="button"
+                                className="button"
+                                onClick={() => setProjectConflict(undefined)}
+                            >
+                                {t.cancel}
+                            </button>
+                        </div>
+                    </div>
+                </Modal>
+            )}
             <DiscoveredServers
                 agents={data.agents}
                 servers={data.servers}
@@ -256,13 +429,13 @@ export function Library({
                     key={dialog}
                     className="stack mt-4"
                     onSubmit={submit}
-                    onInput={(event) => {
-                        const input = event.target;
+                    onInvalid={(event) => {
+                        event.preventDefault();
                         if (
-                            input instanceof HTMLInputElement ||
-                            input instanceof HTMLTextAreaElement
+                            event.target instanceof HTMLInputElement ||
+                            event.target instanceof HTMLTextAreaElement
                         ) {
-                            input.setCustomValidity("");
+                            setFormError(inputError(event.target, t));
                         }
                     }}
                 >
@@ -272,7 +445,9 @@ export function Library({
                         <ServerFields
                             t={t}
                             busy={busy}
-                            server={dialog === "edit" ? (server ?? undefined) : undefined}
+                            editing={dialog === "edit"}
+                            onError={setFormError}
+                            server={dialog === "edit" ? (server ?? undefined) : catalogDraft}
                         />
                     )}
                     <div className="actions">
@@ -288,6 +463,11 @@ export function Library({
                     </div>
                 </form>
             </Modal>
+            {formError && (
+                <ErrorDialog t={t} close={() => setFormError("")}>
+                    {formError}
+                </ErrorDialog>
+            )}
         </div>
     );
 }

@@ -1,5 +1,5 @@
 mod antigravity;
-mod claude_code;
+pub(super) mod claude_code;
 mod claude_desktop;
 mod codex;
 mod deepseek_harness;
@@ -16,16 +16,43 @@ use jsonc_parser::{
     cst::{CstContainerNode, CstInputValue, CstNode, CstObject, CstRootNode},
     parse_to_serde_value,
 };
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
 pub type Entries = Map<String, Value>;
 
 pub trait Adapter: Sync {
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf;
+    fn additional_paths(&self, _folder: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    fn project_path(&self, _root: &Path) -> Option<PathBuf> {
+        None
+    }
+    fn supports_sse(&self) -> bool {
+        false
+    }
+    fn header_template(&self) -> Option<&'static HeaderTemplate> {
+        None
+    }
+    fn supports_env_headers(&self) -> bool {
+        self.header_template().is_some()
+    }
+    fn supports(&self, connection: &Connection) -> bool {
+        match connection {
+            Connection::Stdio { .. } => true,
+            Connection::Http { .. } => {
+                self.supports_http()
+                    && (!connection.has_env_headers() || self.supports_env_headers())
+            }
+            Connection::Sse { .. } => self.supports_sse(),
+        }
+    }
     fn supports_http(&self) -> bool {
         true
     }
@@ -35,6 +62,9 @@ pub trait Adapter: Sync {
         decode_standard(value)
     }
     fn encode(&self, connection: &Connection) -> Result<Value, String> {
+        if !self.supports(connection) {
+            return Err("This agent does not support this transport".into());
+        }
         Ok(encode_standard(connection))
     }
 }
@@ -196,12 +226,81 @@ fn decode_standard(value: &Value) -> Option<Connection> {
     value
         .get("url")
         .and_then(Value::as_str)
-        .map(|url| Connection::Http { url: url.into() })
+        .map(|url| Connection::http(url.into()))
 }
 
 fn encode_standard(connection: &Connection) -> Value {
     match connection {
         Connection::Stdio { command, args } => json!({ "command": command, "args": args }),
-        Connection::Http { url } => json!({ "url": url }),
+        Connection::Http { url, .. } => json!({ "url": url }),
+        Connection::Sse { url } => json!({ "type": "sse", "url": url }),
+    }
+}
+
+#[derive(Deserialize)]
+struct Templates {
+    agents: BTreeMap<String, HeaderTemplate>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeaderTemplate {
+    pub(super) header_field: String,
+    prefix: String,
+    suffix: String,
+    #[serde(default)]
+    header_options: Entries,
+}
+
+fn header_template(agent: &str) -> Option<&'static HeaderTemplate> {
+    static TEMPLATES: LazyLock<Templates> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../resources/mcp-templates.json"))
+            .expect("Invalid bundled MCP templates")
+    });
+    TEMPLATES.agents.get(agent)
+}
+
+impl HeaderTemplate {
+    fn decode(&self, value: &Value) -> BTreeMap<String, super::EnvHeader> {
+        value
+            .get(&self.header_field)
+            .and_then(Value::as_object)
+            .and_then(|headers| {
+                headers
+                    .iter()
+                    .map(|(name, value)| {
+                        let env = value
+                            .as_str()?
+                            .strip_prefix(self.prefix.as_str())?
+                            .strip_suffix(self.suffix.as_str())?;
+                        super::valid_env(env)
+                            .then(|| (name.clone(), super::EnvHeader { env: env.into() }))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn encode(&self, connection: &Connection, output: &mut Value) {
+        let Connection::Http { headers, .. } = connection else {
+            return;
+        };
+        if headers.is_empty() {
+            return;
+        }
+        output[&self.header_field] = Value::Object(
+            headers
+                .iter()
+                .map(|(name, value)| {
+                    (
+                        name.clone(),
+                        Value::String(format!("{}{}{}", self.prefix, value.env, self.suffix)),
+                    )
+                })
+                .collect(),
+        );
+        for (name, value) in &self.header_options {
+            output[name] = value.clone();
+        }
     }
 }

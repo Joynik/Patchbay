@@ -1,0 +1,62 @@
+{
+    "json": {
+        "container": "mcpServers",
+        "metadata": ["name", "description"],
+        "defaultTypes": {
+            "local": "stdio",
+            "remote": "http"
+        },
+        "formats": {
+            "stdio": {
+                "transport": "stdio",
+                "fields": ["command", "args"]
+            },
+            "http": {
+                "transport": "http",
+                "fields": ["url", "headers", "oauth"]
+            },
+            "streamable-http": {
+                "transport": "http",
+                "fields": ["url", "headers", "oauth"]
+            },
+            "remote": {
+                "transport": "http",
+                "fields": ["url", "headers", "oauth", "disabled"]
+            },
+            "sse": {
+                "transport": "sse",
+                "fields": ["url"]
+            }
+        },
+        "falseFlags": ["oauth", "disabled"],
+        "headerFlag": "oauth",
+        "headerReferenceField": "env",
+        "headerSyntaxes": ["opencode", "claude_code"],
+        "nativeHeaderSources": ["codex"]
+    },
+    "agents": {
+        "codex": {
+            "headerField": "env_http_headers",
+            "prefix": "",
+            "suffix": ""
+        },
+        "claude_code": {
+            "headerField": "headers",
+            "prefix": "${",
+            "suffix": "}"
+        },
+        "pi": {
+            "headerField": "headers",
+            "prefix": "${",
+            "suffix": "}"
+        },
+        "opencode": {
+            "headerField": "headers",
+            "prefix": "{env:",
+            "suffix": "}",
+            "headerOptions": {
+                "oauth": false
+            }
+        }
+    }
+}

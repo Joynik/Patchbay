@@ -6,6 +6,7 @@ import { AgentIcon } from "../components/ui/AgentIcon";
 import { Modal } from "../components/ui/Modal";
 import { Switch } from "../components/ui/Switch";
 import type { Messages } from "../i18n";
+import { AgentMcpPreview } from "./settings/AgentMcpPreview";
 
 type DropTarget = { id: string; side: "before" | "after" };
 
@@ -184,6 +185,12 @@ export function Agents({
                                 <p className="path" title={agent.folder ?? undefined}>
                                     {agent.folder ?? t.missing}
                                 </p>
+                                <AgentMcpPreview
+                                    agent={agent}
+                                    busy={busy}
+                                    locale={data.locale}
+                                    t={t}
+                                />
                                 <button
                                     className="icon-button"
                                     title={t.setFolder}
@@ -204,7 +211,6 @@ export function Agents({
                                     {agent.config_file.split(/[\\/]/).at(-1)}
                                 </p>
                             )}
-                            {agent.error && <p className="error mt-3">{agent.error}</p>}
                         </section>
                     </div>
                 ))}

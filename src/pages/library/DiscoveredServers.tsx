@@ -1,17 +1,25 @@
-import { Plug, Radar, Trash2 } from "lucide-react";
+import { EyeOff, Plug, Radar, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { Action, Agent, Connection, Server } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
+import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { Modal } from "../../components/ui/Modal";
 import type { Messages } from "../../i18n";
 import { type AdoptionOption, AdoptionReview, sameConnection } from "./AdoptionReview";
+import {
+    type DiscoveryVisibility,
+    HiddenDiscoveries,
+    VisibilityDialog,
+} from "./DiscoveryVisibility";
+import { ServerJsonPreview } from "./ServerJsonPreview";
 
 type Entry = {
     agent: Agent;
     supported: boolean;
     connection?: Connection | null;
     revision?: string;
+    removable?: boolean;
 };
 
 export function DiscoveredServers({
@@ -35,13 +43,36 @@ export function DiscoveredServers({
         options: AdoptionOption[];
     }>();
     const [removal, setRemoval] = useState<{ key: string; entries: Entry[] }>();
+    const [visibility, setVisibility] = useState<DiscoveryVisibility>();
     const groups = new Map<string, Entry[]>();
+    const hiddenGroups = new Map<string, Agent[]>();
     for (const agent of agents) {
-        for (const { key, supported, connection, revision } of agent.discovered) {
+        for (const {
+            key,
+            supported,
+            connection,
+            revision,
+            removable,
+            hidden,
+        } of agent.discovered) {
+            if (hidden) {
+                const hiddenAgents = hiddenGroups.get(key) ?? [];
+                hiddenAgents.push(agent);
+                hiddenGroups.set(key, hiddenAgents);
+                continue;
+            }
             const entries = groups.get(key) ?? [];
-            entries.push({ agent, supported, connection, revision });
+            entries.push({ agent, supported, connection, revision, removable });
             groups.set(key, entries);
         }
+    }
+
+    function changeVisibility(key: string, candidates: Agent[], hidden: boolean) {
+        if (candidates.length === 1) {
+            void act({ type: "discovery_visibility", key, agents: [candidates[0].id], hidden });
+            return;
+        }
+        setVisibility({ key, candidates, hidden });
     }
 
     function manage(key: string, entries: Entry[]) {
@@ -78,87 +109,183 @@ export function DiscoveredServers({
     }
 
     return (
-        <section aria-labelledby="discovered-servers" className="stack">
-            <h2 id="discovered-servers" className="section-heading">
-                <Radar size={17} />
-                {t.found}
-            </h2>
-            {groups.size === 0 ? (
-                <p className="panel muted">{t.noDiscoveries}</p>
-            ) : (
-                <div className="table-frame">
-                    <table className="discovered-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">{t.name}</th>
-                                <th scope="col">{t.agents}</th>
-                                <th scope="col">
-                                    <span className="sr-only">{t.actions}</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {Array.from(groups, ([key, entries]) => (
-                                <tr key={key}>
-                                    <th scope="row">
-                                        <code>{key}</code>
+        <>
+            <section aria-labelledby="discovered-servers" className="stack">
+                <h2 id="discovered-servers" className="section-heading">
+                    <Radar size={17} />
+                    {t.found}
+                </h2>
+                {groups.size === 0 ? (
+                    <p className="panel muted">{t.noDiscoveries}</p>
+                ) : (
+                    <div className="table-frame">
+                        <table className="discovered-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">{t.name}</th>
+                                    <th scope="col">{t.agents}</th>
+                                    <th scope="col">
+                                        <span className="sr-only">{t.actions}</span>
                                     </th>
-                                    <td>
-                                        <ul className="discovery-agents">
-                                            {entries.map(({ agent, supported }) => (
-                                                <li
-                                                    key={agent.id}
-                                                    data-unsupported={!supported || undefined}
-                                                    title={
-                                                        supported
-                                                            ? agent.name
-                                                            : `${agent.name} · ${t.unsupported}`
-                                                    }
-                                                >
-                                                    <AgentIcon id={agent.id} />
-                                                    <span className="sr-only">
-                                                        {agent.name}
-                                                        {!supported && ` · ${t.unsupported}`}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </td>
-                                    <td>
-                                        <div className="flex justify-end gap-1">
-                                            <button
-                                                type="button"
-                                                className="icon-button"
-                                                title={t.manage}
-                                                aria-label={`${t.manage} · ${key}`}
-                                                disabled={
-                                                    busy ||
-                                                    entries.every(({ supported }) => !supported)
-                                                }
-                                                onClick={() => manage(key, entries)}
-                                            >
-                                                <Plug size={15} aria-hidden="true" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="icon-button"
-                                                aria-label={`${t.remove} · ${key}`}
-                                                title={t.remove}
-                                                disabled={
-                                                    busy ||
-                                                    entries.some(({ revision }) => !revision)
-                                                }
-                                                onClick={() => setRemoval({ key, entries })}
-                                            >
-                                                <Trash2 size={15} aria-hidden="true" />
-                                            </button>
-                                        </div>
-                                    </td>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                {Array.from(groups, ([key, entries]) => {
+                                    const removableEntries = entries.filter(
+                                        ({ removable, revision }) =>
+                                            removable !== false && revision,
+                                    );
+                                    return (
+                                        <tr key={key}>
+                                            <th scope="row">
+                                                <ServerJsonPreview
+                                                    serverKey={key}
+                                                    configuration={entries.flatMap(
+                                                        ({ agent, connection }) =>
+                                                            connection
+                                                                ? [
+                                                                      {
+                                                                          agent: agent.name,
+                                                                          connection,
+                                                                      },
+                                                                  ]
+                                                                : [],
+                                                    )}
+                                                >
+                                                    {key}
+                                                </ServerJsonPreview>
+                                            </th>
+                                            <td>
+                                                <ul className="discovery-agents">
+                                                    {entries.map(({ agent, supported }) => (
+                                                        <HoverTooltip
+                                                            key={agent.id}
+                                                            content={
+                                                                supported
+                                                                    ? agent.name
+                                                                    : `${agent.name} · ${t.unsupported}`
+                                                            }
+                                                        >
+                                                            <li
+                                                                data-unsupported={
+                                                                    !supported || undefined
+                                                                }
+                                                            >
+                                                                <AgentIcon id={agent.id} />
+                                                                <span className="sr-only">
+                                                                    {agent.name}
+                                                                    {!supported &&
+                                                                        ` · ${t.unsupported}`}
+                                                                </span>
+                                                            </li>
+                                                        </HoverTooltip>
+                                                    ))}
+                                                </ul>
+                                            </td>
+                                            <td aria-label={t.actions}>
+                                                <div className="flex justify-end gap-1">
+                                                    <HoverTooltip content={t.manage}>
+                                                        <button
+                                                            type="button"
+                                                            className="icon-button"
+
+                                                            aria-label={`${t.manage} · ${key}`}
+                                                            disabled={
+                                                                busy ||
+                                                                entries.every(
+                                                                    ({ supported }) => !supported,
+                                                                )
+                                                            }
+                                                            onClick={() => manage(key, entries)}
+                                                        >
+                                                            <Plug size={15} aria-hidden="true" />
+                                                        </button>
+                                                    </HoverTooltip>
+                                                    <HoverTooltip content={t.hideDiscovery}>
+                                                        <button
+                                                            type="button"
+                                                            className="icon-button"
+                                                            aria-label={`${t.hideDiscovery} · ${key}`}
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                changeVisibility(
+                                                                    key,
+                                                                    entries.map(
+                                                                        ({ agent }) => agent,
+                                                                    ),
+                                                                    true,
+                                                                )
+                                                            }
+                                                        >
+                                                            <EyeOff size={15} aria-hidden="true" />
+                                                        </button>
+                                                    </HoverTooltip>
+                                                    <HoverTooltip
+                                                        content={
+                                                            removableEntries.length
+                                                                ? t.remove
+                                                                : t.discoveredRemovalBlocked
+                                                        }
+                                                    >
+                                                        <span>
+                                                            <button
+                                                                type="button"
+                                                                className="icon-button"
+                                                                aria-label={`${t.remove} · ${key}`}
+
+                                                                disabled={
+                                                                    busy ||
+                                                                    removableEntries.length === 0
+                                                                }
+                                                                onClick={() =>
+                                                                    setRemoval({
+                                                                        key,
+                                                                        entries: removableEntries,
+                                                                    })
+                                                                }
+                                                            >
+                                                                <Trash2
+                                                                    size={15}
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </button>
+                                                        </span>
+                                                    </HoverTooltip>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
+            <HiddenDiscoveries
+                groups={hiddenGroups}
+                busy={busy}
+                t={t}
+                restore={(key, candidates) => changeVisibility(key, candidates, false)}
+            />
+            {visibility && (
+                <VisibilityDialog
+                    selection={visibility}
+                    busy={busy}
+                    t={t}
+                    cancel={() => setVisibility(undefined)}
+                    submit={async (selectedAgents) => {
+                        if (
+                            await act({
+                                type: "discovery_visibility",
+                                key: visibility.key,
+                                agents: selectedAgents,
+                                hidden: visibility.hidden,
+                            })
+                        ) {
+                            setVisibility(undefined);
+                        }
+                    }}
+                />
             )}
             {removal && (
                 <Modal
@@ -235,6 +362,6 @@ export function DiscoveredServers({
                     }}
                 />
             )}
-        </section>
+        </>
     );
 }

@@ -19,12 +19,13 @@ impl Adapter for Antigravity {
         value
             .get("serverUrl")
             .and_then(Value::as_str)
-            .map(|url| Connection::Http { url: url.into() })
+            .map(|url| Connection::http(url.into()))
             .or_else(|| super::decode_standard(value))
     }
     fn encode(&self, connection: &Connection) -> Result<Value, String> {
         Ok(match connection {
-            Connection::Http { url } => serde_json::json!({ "serverUrl": url }),
+            Connection::Sse { .. } => return Err("SSE is unavailable for this agent".into()),
+            Connection::Http { url, .. } => serde_json::json!({ "serverUrl": url }),
             _ => super::encode_standard(connection),
         })
     }

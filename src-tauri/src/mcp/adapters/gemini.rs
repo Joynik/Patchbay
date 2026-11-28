@@ -5,23 +5,33 @@ use std::path::{Path, PathBuf};
 pub struct Gemini;
 
 impl Adapter for Gemini {
+    fn supports_sse(&self) -> bool {
+        true
+    }
     fn decode(&self, value: &Value) -> Option<super::Connection> {
-        if value.get("url").is_some() || value["type"] == "sse" {
+        if let Some(endpoint) = value.get("url") {
+            if value.get("command").is_some() || value.get("httpUrl").is_some() {
+                return None;
+            }
+            return Some(super::Connection::Sse {
+                url: endpoint.as_str()?.into(),
+            });
+        }
+        if value["type"] == "sse" {
             return None;
         }
         if let Some(endpoint) = value.get("httpUrl") {
             if value.get("command").is_some() {
                 return None;
             }
-            return Some(super::Connection::Http {
-                url: endpoint.as_str()?.into(),
-            });
+            return Some(super::Connection::http(endpoint.as_str()?.into()));
         }
         super::decode_standard(value)
     }
     fn encode(&self, connection: &super::Connection) -> Result<Value, String> {
         Ok(match connection {
-            super::Connection::Http { url } => serde_json::json!({ "httpUrl": url }),
+            super::Connection::Http { url, .. } => serde_json::json!({ "httpUrl": url }),
+            super::Connection::Sse { url } => serde_json::json!({ "url": url }),
             _ => super::encode_standard(connection),
         })
     }

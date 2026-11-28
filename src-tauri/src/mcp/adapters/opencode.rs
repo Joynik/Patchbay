@@ -25,13 +25,37 @@ fn section(source: &str) -> Result<&'static [&'static str], String> {
 }
 
 impl Adapter for OpenCode {
-    fn path(&self, folder: &Path, _home: &Path) -> PathBuf {
-        let json = folder.join("opencode.json");
+    fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
+        super::header_template("opencode")
+    }
+
+    fn project_path(&self, root: &Path) -> Option<PathBuf> {
+        let scoped = root.join(".opencode");
+        let folder =
+            if scoped.join("opencode.json").exists() || scoped.join("opencode.jsonc").exists() {
+                scoped.as_path()
+            } else {
+                root
+            };
+        let json = self.path(folder, root);
         let jsonc = folder.join("opencode.jsonc");
-        if json.exists() || !jsonc.exists() {
-            json
-        } else {
+        Some(if !json.exists() && jsonc.exists() {
             jsonc
+        } else {
+            json
+        })
+    }
+
+    fn path(&self, folder: &Path, _home: &Path) -> PathBuf {
+        folder.join("opencode.json")
+    }
+
+    fn additional_paths(&self, folder: &Path) -> Vec<PathBuf> {
+        let jsonc = folder.join("opencode.jsonc");
+        if jsonc.exists() {
+            vec![jsonc]
+        } else {
+            Vec::new()
         }
     }
 
@@ -59,17 +83,26 @@ impl Adapter for OpenCode {
             }
             "remote" => Some(Connection::Http {
                 url: value["url"].as_str()?.into(),
+                headers: self
+                    .header_template()
+                    .map(|template| template.decode(value))
+                    .unwrap_or_default(),
             }),
             _ => None,
         }
     }
 
     fn encode(&self, connection: &Connection) -> Result<Value, String> {
-        Ok(match connection {
+        let mut result = match connection {
             Connection::Stdio { command, args } => {
                 json!({"type":"local", "command":std::iter::once(command).chain(args).collect::<Vec<_>>()})
             }
-            Connection::Http { url } => json!({"type":"remote", "url":url}),
-        })
+            Connection::Sse { .. } => return Err("SSE is unavailable for this agent".into()),
+            Connection::Http { url, .. } => json!({"type":"remote", "url":url}),
+        };
+        if let Some(template) = self.header_template() {
+            template.encode(connection, &mut result);
+        }
+        Ok(result)
     }
 }

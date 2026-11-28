@@ -1,15 +1,28 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type Connection =
-    { type: "stdio"; command: string; args: string[] } | { type: "http"; url: string };
+export type EnvHeaders = Record<string, { env: string }>;
 
-export interface Server {
-    id: string;
-    key: string;
+export type Connection =
+    | { type: "stdio"; command: string; args: string[] }
+    | { type: "http"; url: string; headers?: EnvHeaders }
+    | { type: "sse"; url: string };
+
+export interface ServerDetails {
     name: string;
     description: string;
-    enabled: boolean;
+    homepage?: string;
+    documentation?: string;
     connection: Connection;
+}
+
+export function transportLabel(type: Connection["type"]) {
+    return type === "stdio" ? type : type.toUpperCase();
+}
+
+export interface Server extends ServerDetails {
+    id: string;
+    key: string;
+    enabled: boolean;
     agents: string[];
 }
 
@@ -23,17 +36,65 @@ export interface Agent {
     config_file: string | null;
     enabled: boolean;
     supports_http: boolean;
+    supports_sse?: boolean;
+    supports_env_headers?: boolean;
     discovered: {
         key: string;
         supported: boolean;
         connection?: Connection | null;
         revision?: string;
+        removable?: boolean;
+        hidden?: boolean;
     }[];
     applied: number;
     error: string | null;
 }
 
+export function supportsTransport(agent: Agent, connection: Connection) {
+    if (connection.type === "http") {
+        return agent.supports_http && (!connection.headers || !!agent.supports_env_headers);
+    }
+    return connection.type === "stdio" || !!agent.supports_sse;
+}
+
+export interface Project {
+    id: string;
+    name: string;
+    folder: string;
+    agents: Record<
+        string,
+        {
+            path: string | null;
+            error: string | null;
+            servers: Record<
+                string,
+                {
+                    state:
+                        | "local"
+                        | "approval"
+                        | "global"
+                        | "missing"
+                        | "conflict"
+                        | "duplicate"
+                        | "disabled";
+                    owned: boolean;
+                    message: string | null;
+                }
+            >;
+        }
+    >;
+}
+
+export interface Sections {
+    projects: boolean;
+    catalog: boolean;
+    official: boolean;
+    github: boolean;
+}
+
 export interface Snapshot {
+    sections: Sections;
+    projects: Project[];
     servers: Server[];
     agents: Agent[];
     theme: string;
@@ -43,8 +104,8 @@ export interface Snapshot {
 }
 
 export type Action =
-    | { type: "add"; name: string; description: string; connection: Connection }
-    | { type: "edit"; server: string; name: string; description: string; connection: Connection }
+    | ({ type: "add"; key: string; disabled?: boolean } & ServerDetails)
+    | ({ type: "edit"; server: string } & ServerDetails)
     | { type: "remove"; server: string }
     | { type: "release"; server: string }
     | { type: "global"; server: string; enabled: boolean }
@@ -53,10 +114,44 @@ export type Action =
     | { type: "folder"; agent: string; folder: string | null }
     | { type: "adopt"; agents: string[]; key: string; expected?: Connection }
     | { type: "remove_discovered"; key: string; targets: { agent: string; revision: string }[] }
+    | { type: "discovery_visibility"; key: string; agents: string[]; hidden: boolean }
     | { type: "settings"; theme: string; locale: string }
+    | { type: "sections"; sections: Sections }
     | { type: "text_size"; size: TextSize }
     | { type: "agent_order"; ids: string[] }
+    | { type: "save_project"; id: string | null; name: string; folder: string }
+    | { type: "remove_project"; id: string }
+    | { type: "project_assign"; project: string; server: string; agent: string; enabled: boolean }
     | { type: "retry" };
 
+export interface AgentMcpSection {
+    path: string;
+    entries: Record<string, unknown>;
+}
+
+export const readAgentMcpSections = (agent: string) =>
+    invoke<AgentMcpSection[]>("agent_mcp_sections", { agent });
+
+export const pickProjectFolder = () => invoke<string | null>("pick_project_folder");
+export const showMainWindow = (background: string) => invoke("show_main_window", { background });
 export const load = () => invoke<Snapshot>("snapshot");
 export const change = (action: Action) => invoke<Snapshot>("change", { action });
+
+export const openCatalogRepository = (url: string) => invoke("open_catalog_repository", { url });
+
+export type ProbeError =
+    | { kind: "http_status"; status: number }
+    | {
+          kind:
+              | "unavailable"
+              | "launch"
+              | "no_response"
+              | "invalid_response"
+              | "protocol"
+              | "unauthorized"
+              | "network"
+              | "timeout";
+      };
+
+export const probeServer = (server: Server) =>
+    invoke<void>("probe_server", { server: server.id, expected: server.connection });

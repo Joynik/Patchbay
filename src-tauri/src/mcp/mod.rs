@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod probe;
 pub mod sync;
 
 use serde::{Deserialize, Serialize};
@@ -10,11 +11,46 @@ use std::{
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Connection {
-    Stdio { command: String, args: Vec<String> },
-    Http { url: String },
+    Stdio {
+        command: String,
+        args: Vec<String>,
+    },
+    Http {
+        url: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        headers: BTreeMap<String, EnvHeader>,
+    },
+    Sse {
+        url: String,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvHeader {
+    pub env: String,
+}
+
+fn valid_env(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 impl Connection {
+    pub fn http(url: String) -> Self {
+        Self::Http {
+            url,
+            headers: BTreeMap::new(),
+        }
+    }
+
+    pub fn has_env_headers(&self) -> bool {
+        matches!(self, Self::Http { headers, .. } if !headers.is_empty())
+    }
+
     pub fn validate_input(&self, previous: Option<&Self>) -> Result<(), String> {
         if let Self::Stdio { command, args } = self {
             let (old_command, old_args) = match previous {
@@ -41,11 +77,22 @@ impl Connection {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        if let Self::Http { headers, .. } = self {
+            let mut names = BTreeSet::new();
+            for (name, value) in headers {
+                if reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_err()
+                    || !valid_env(&value.env)
+                    || !names.insert(name.to_ascii_lowercase())
+                {
+                    return Err("Invalid HTTP header or environment variable name".into());
+                }
+            }
+        }
         match self {
             Self::Stdio { command, .. } if command.trim().is_empty() => {
                 Err("Enter a command".into())
             }
-            Self::Http { url } => {
+            Self::Http { url, .. } | Self::Sse { url } => {
                 let endpoint = url::Url::parse(url).map_err(|_| "Enter a valid URL")?;
                 if !matches!(endpoint.scheme(), "http" | "https")
                     || endpoint.host_str().is_none()
@@ -93,6 +140,10 @@ pub struct Server {
     pub key: String,
     pub name: String,
     pub description: String,
+    #[serde(default)]
+    pub homepage: String,
+    #[serde(default)]
+    pub documentation: String,
     pub enabled: bool,
     pub connection: Connection,
     pub agents: BTreeSet<String>,
@@ -119,6 +170,26 @@ pub enum TextSize {
     Large,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Sections {
+    pub projects: bool,
+    pub catalog: bool,
+    pub official: bool,
+    pub github: bool,
+}
+
+impl Default for Sections {
+    fn default() -> Self {
+        Self {
+            projects: false,
+            catalog: true,
+            official: true,
+            github: true,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Local {
     pub theme: String,
@@ -127,6 +198,10 @@ pub struct Local {
     pub text_size: TextSize,
     #[serde(default)]
     pub agent_order: Vec<String>,
+    #[serde(default)]
+    pub sections: Sections,
+    #[serde(default)]
+    pub hidden_discoveries: BTreeMap<String, BTreeSet<String>>,
     pub agents: BTreeMap<String, AgentSettings>,
 }
 impl Default for Local {
@@ -136,6 +211,8 @@ impl Default for Local {
             locale: "en".into(),
             text_size: TextSize::default(),
             agent_order: Vec::new(),
+            sections: Sections::default(),
+            hidden_discoveries: BTreeMap::new(),
             agents: BTreeMap::new(),
         }
     }

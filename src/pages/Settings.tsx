@@ -1,12 +1,15 @@
 import { Moon, Sun, Type } from "lucide-react";
 
+import { version } from "../../src-tauri/tauri.conf.json";
 import type { Action, Snapshot, TextSize } from "../app/api";
 import { Select } from "../components/ui/Select";
+import { Switch } from "../components/ui/Switch";
 import { languages, type Messages } from "../i18n";
 import { Agents } from "./Agents";
 
 const languageOptions = Object.entries(languages);
 const textSizes: TextSize[] = ["small", "default", "large"];
+type Section = keyof Snapshot["sections"];
 const themes = [
     ["light", Sun],
     ["dark", Moon],
@@ -23,8 +26,42 @@ export function Settings({
     act: (action: Action) => Promise<boolean>;
     busy: boolean;
 }) {
+    function sectionRow(section: Section, label: string, hint?: string) {
+        const title = (
+            <label id={`label-${section}`} htmlFor={`section-${section}`}>
+                {label}
+            </label>
+        );
+        return (
+            <div className="preference-row" key={section}>
+                {hint ? (
+                    <div>
+                        <h2>{title}</h2>
+                        <p id={`hint-${section}`} className="muted text-sm">
+                            {hint}
+                        </p>
+                    </div>
+                ) : (
+                    title
+                )}
+                <Switch
+                    id={`section-${section}`}
+                    aria-describedby={hint ? `hint-${section}` : undefined}
+                    checked={data.sections[section]}
+                    disabled={busy}
+                    onCheckedChange={(checked) =>
+                        void act({
+                            type: "sections",
+                            sections: { ...data.sections, [section]: checked },
+                        })
+                    }
+                />
+            </div>
+        );
+    }
+
     return (
-        <div className="stack">
+        <div className="stack settings-layout">
             <section className="panel preferences">
                 <div className="preference-row">
                     <div>
@@ -78,11 +115,12 @@ export function Settings({
                 </div>
                 <div className="preference-row">
                     <div>
-                        <label htmlFor="language">{t.language}</label>
+                        <h2 id="language-label">{t.language}</h2>
                         <p className="muted text-sm">{t.languageHint}</p>
                     </div>
                     <Select
                         id="language"
+                        labelledBy="language-label"
                         value={data.locale}
                         options={languageOptions}
                         disabled={busy}
@@ -90,6 +128,18 @@ export function Settings({
                             void act({ type: "settings", theme: data.theme, locale })
                         }
                     />
+                </div>
+                {sectionRow("projects", t.projects, t.projectsHint)}
+                <fieldset aria-labelledby="label-catalog">
+                    {sectionRow("catalog", t.catalog, t.catalogHint)}
+                    <div className="preference-subrows">
+                        {sectionRow("official", t.officialRegistry)}
+                        {sectionRow("github", "GitHub MCP Registry")}
+                    </div>
+                </fieldset>
+                <div className="preference-row">
+                    <h2>{t.version}</h2>
+                    <span className="muted tabular-nums">{version}</span>
                 </div>
             </section>
             <section className="stack" aria-labelledby="settings-agents">

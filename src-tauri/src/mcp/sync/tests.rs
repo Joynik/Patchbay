@@ -16,6 +16,88 @@ fn fixture() -> (tempfile::TempDir, PathBuf, Workspace) {
 }
 
 #[test]
+fn hides_discoveries_per_agent_without_editing_configurations() {
+    let (root, codex_file, mut workspace) = fixture();
+    let folder = root.path().join(".pi/agent");
+    fs::create_dir_all(&folder).unwrap();
+    let pi_file = folder.join("mcp.json");
+    let codex_source = "[mcp_servers.example]\ncommand = 'codex-tool'\n";
+    let pi_source = r#"{"mcpServers":{"example":{"command":"pi-tool"}}}"#;
+    fs::write(&codex_file, codex_source).unwrap();
+    fs::write(&pi_file, pi_source).unwrap();
+    let library = root.path().join("patchbay/library.json");
+    let library_before = fs::read(&library).unwrap();
+    let set_hidden = |hidden| Action::DiscoveryVisibility {
+        key: "example".into(),
+        agents: vec!["codex".into()],
+        hidden,
+    };
+    let hidden_agents = |snapshot: Snapshot| {
+        snapshot
+            .agents
+            .into_iter()
+            .filter(|agent| {
+                agent
+                    .discovered
+                    .iter()
+                    .any(|entry| entry.key == "example" && entry.hidden)
+            })
+            .map(|agent| agent.id)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        hidden_agents(workspace.change(set_hidden(true)).unwrap()),
+        ["codex"]
+    );
+    let mut reopened = Workspace::open(root.path().into(), root.path().join("patchbay")).unwrap();
+    assert_eq!(hidden_agents(reopened.snapshot()), ["codex"]);
+    assert!(hidden_agents(reopened.change(set_hidden(false)).unwrap()).is_empty());
+    assert_eq!(fs::read_to_string(codex_file).unwrap(), codex_source);
+    assert_eq!(fs::read_to_string(pi_file).unwrap(), pi_source);
+    assert_eq!(fs::read(library).unwrap(), library_before);
+}
+
+#[test]
+fn previews_only_native_mcp_entries_from_each_configuration_file() {
+    let (root, _, workspace) = fixture();
+    let folder = root.path().join(".config/opencode");
+    fs::create_dir_all(&folder).unwrap();
+    let json = folder.join("opencode.json");
+    let jsonc = folder.join("opencode.jsonc");
+    let primary =
+        r#"{"theme":"keep","mcp":{"example":{"type":"local","command":["npx"],"enabled":false}}}"#;
+    let additional = r#"{
+        // Keep this comment.
+        "mcp":{"example":{"type":"remote","url":"https://example.test/mcp"}}
+    }"#;
+    fs::write(&json, primary).unwrap();
+    fs::write(&jsonc, additional).unwrap();
+
+    let sections = workspace.agent_mcp_sections("opencode").unwrap();
+    assert_eq!(sections.len(), 2);
+    assert_eq!(sections[0].path, json.canonicalize().unwrap());
+    assert_eq!(sections[1].path, jsonc.canonicalize().unwrap());
+    assert_eq!(
+        sections[0].entries,
+        json!({"example":{"type":"local","command":["npx"],"enabled":false}})
+            .as_object()
+            .unwrap()
+            .clone()
+    );
+    assert_eq!(
+        sections[1].entries,
+        json!({"example":{"type":"remote","url":"https://example.test/mcp"}})
+            .as_object()
+            .unwrap()
+            .clone()
+    );
+    assert_eq!(fs::read_to_string(json).unwrap(), primary);
+    assert_eq!(fs::read_to_string(jsonc).unwrap(), additional);
+    assert!(workspace.agent_mcp_sections("codex").unwrap().is_empty());
+}
+
+#[test]
 fn adopts_codex_toggles_and_restores_after_reopening() {
     let (root, file, mut workspace) = fixture();
     let original = "# keep this\nmodel = 'example'\n\n[mcp_servers.existing]\ncommand = '/usr/bin/true'\nargs = []\n\n[mcp_servers.other]\nurl = 'https://example.test/mcp'\n";
@@ -88,6 +170,77 @@ fn preserves_a_manual_edit_and_reports_conflict() {
 }
 
 #[test]
+fn accepts_a_manually_removed_entry_and_preserves_neighboring_settings() {
+    let (_root, file, mut workspace) = fixture();
+    fs::write(&file, "[mcp_servers.example]\ncommand = 'original'\n").unwrap();
+    let snapshot = workspace
+        .change(Action::Adopt {
+            agents: vec!["codex".into()],
+            key: "example".into(),
+            expected: None,
+        })
+        .unwrap();
+    let id = snapshot.servers[0].id.clone();
+    let remaining = "# keep this\n[mcp_servers.neighbor]\ncommand = 'other'\n";
+    fs::write(&file, remaining).unwrap();
+    let snapshot = workspace
+        .change(Action::Assign {
+            server: id.clone(),
+            agent: "codex".into(),
+            enabled: false,
+        })
+        .unwrap();
+    assert!(snapshot.issues.is_empty());
+    assert_eq!(fs::read_to_string(&file).unwrap(), remaining);
+    let snapshot = workspace
+        .change(Action::Assign {
+            server: id,
+            agent: "codex".into(),
+            enabled: true,
+        })
+        .unwrap();
+    assert!(snapshot.issues.is_empty());
+    let content = fs::read_to_string(&file).unwrap();
+    assert!(content.contains(remaining));
+    assert!(content.contains("[mcp_servers.example]"));
+}
+
+#[test]
+fn converts_environment_headers_without_resolving_secrets() {
+    let connection: Connection = serde_json::from_value(json!({
+        "type":"http",
+        "url":"https://example.test/mcp",
+        "headers":{"X-API-Key":{"env":"MCP_API_KEY"}}
+    }))
+    .unwrap();
+    assert!(connection.validate().is_ok());
+    for (agent, field, reference) in [
+        ("codex", "env_http_headers", "MCP_API_KEY"),
+        ("opencode", "headers", "{env:MCP_API_KEY}"),
+        ("claude_code", "headers", "${MCP_API_KEY}"),
+        ("pi", "headers", "${MCP_API_KEY}"),
+    ] {
+        let adapter = adapters::get(agent).unwrap();
+        assert!(adapter.supports(&connection));
+        let encoded = adapter.encode(&connection).unwrap();
+        assert_eq!(encoded[field]["X-API-Key"], reference);
+        let file = adapter.update("", "example", Some(encoded)).unwrap();
+        let entries = adapter.read(&file).unwrap();
+        assert_eq!(
+            adapter.decode(&entries["example"]),
+            Some(connection.clone())
+        );
+    }
+    assert!(!adapters::get("gemini").unwrap().supports(&connection));
+    let invalid: Connection = serde_json::from_value(json!({
+        "type":"http","url":"https://example.test/mcp",
+        "headers":{"X-API-Key":{"env":"invalid-name"}}
+    }))
+    .unwrap();
+    assert!(invalid.validate().is_err());
+}
+
+#[test]
 fn all_adapters_round_trip_supported_connections_and_keep_other_entries() {
     for definition in agents::definitions().unwrap() {
         let adapter = adapters::get(&definition.adapter).unwrap();
@@ -109,9 +262,7 @@ fn all_adapters_round_trip_supported_connections_and_keep_other_entries() {
         );
 
         if adapter.supports_http() {
-            let http = Connection::Http {
-                url: "https://example.test/mcp".into(),
-            };
+            let http = Connection::http("https://example.test/mcp".into());
             let source = adapter
                 .update(&updated, "http", Some(adapter.encode(&http).unwrap()))
                 .unwrap();
@@ -137,12 +288,71 @@ fn preserves_opencode_jsonc_comments() {
 }
 
 #[test]
-fn persists_desired_state_and_retries_interrupted_writes() {
+fn rejected_library_changes_leave_saved_state_and_agent_files_intact() {
+    let (root, codex_file, mut workspace) = fixture();
+    let library_file = root.path().join("patchbay/library.json");
+    let connection = Connection::http("https://example.test/mcp".into());
+    let add = |name: &str, connection: Connection| Action::Add {
+        key: None,
+        disabled: false,
+        name: name.into(),
+        description: String::new(),
+        homepage: None,
+        documentation: None,
+        connection,
+    };
+    let added = workspace.change(add("remote", connection.clone())).unwrap();
+    let server = added.servers[0].id.clone();
+    workspace.change(add("other", connection.clone())).unwrap();
+    let library_before = fs::read(&library_file).unwrap();
+
+    let checks = [
+        (add("remote", connection.clone()), "already in the library"),
+        (
+            add(
+                "embedded-credentials",
+                Connection::http("https://user@example.test/mcp".into()),
+            ),
+            "without embedded credentials",
+        ),
+        (add("bad key", connection), "Latin letters"),
+        (
+            Action::Assign {
+                server,
+                agent: "claude_desktop".into(),
+                enabled: true,
+            },
+            "does not support this transport",
+        ),
+    ];
+    for (action, expected) in checks {
+        let error = workspace.change(action).err().expect("action must fail");
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(fs::read(&library_file).unwrap(), library_before);
+    }
+    let reopened = Workspace::open(root.path().into(), root.path().join("patchbay")).unwrap();
+    assert_eq!(reopened.snapshot().servers.len(), 2);
+    assert!(
+        reopened
+            .snapshot()
+            .servers
+            .iter()
+            .all(|server| server.agents.is_empty())
+    );
+    assert!(!codex_file.exists());
+}
+
+#[test]
+fn persists_desired_state_and_retries_after_invalid_toml_is_repaired() {
     let (root, file, mut workspace) = fixture();
     workspace
         .change(Action::Add {
+            key: None,
+            disabled: false,
             name: "managed".into(),
             description: "Fixture".into(),
+            homepage: None,
+            documentation: None,
             connection: Connection::Stdio {
                 command: "/usr/bin/true".into(),
                 args: Vec::new(),
@@ -205,6 +415,130 @@ fn opencode_current_and_legacy_formats_round_trip() {
         .unwrap();
     let from_legacy: Value = serde_json::from_str(&restored).unwrap();
     assert_eq!(from_legacy["mcp"]["example"], server);
+}
+
+#[test]
+fn discovers_opencode_servers_in_both_files_and_updates_the_original_file() {
+    let (root, _, mut workspace) = fixture();
+    let folder = root.path().join("opencode");
+    fs::create_dir(&folder).unwrap();
+    let json = folder.join("opencode.json");
+    let jsonc = folder.join("opencode.jsonc");
+    let primary =
+        r#"{"mcp":{"servers":{"first":{"type":"remote","url":"https://example.test/first"}}}}"#;
+    let secondary = r#"{
+        // Keep this comment.
+        "mcp": {"second":{"type":"local","command":["/usr/bin/true"]}}
+    }"#;
+    fs::write(&json, primary).unwrap();
+    fs::write(&jsonc, secondary).unwrap();
+    workspace
+        .change(Action::Folder {
+            agent: "opencode".into(),
+            folder: Some(folder),
+        })
+        .unwrap();
+    let snapshot = workspace
+        .change(Action::Manage {
+            agent: "opencode".into(),
+            enabled: true,
+        })
+        .unwrap();
+    let agent = snapshot
+        .agents
+        .iter()
+        .find(|agent| agent.id == "opencode")
+        .unwrap();
+    assert_eq!(
+        agent
+            .discovered
+            .iter()
+            .map(|entry| entry.key.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+
+    let conflicting = secondary
+        .replace("/usr/bin/true", "/usr/bin/false")
+        .replace("second", "first");
+    fs::write(&jsonc, &conflicting).unwrap();
+    let snapshot = workspace.snapshot();
+    let agent = snapshot
+        .agents
+        .iter()
+        .find(|agent| agent.id == "opencode")
+        .unwrap();
+    assert!(
+        agent
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("different settings")
+    );
+    assert!(
+        workspace
+            .change(Action::Adopt {
+                agents: vec!["opencode".into()],
+                key: "first".into(),
+                expected: None
+            })
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&json).unwrap(), primary);
+    assert_eq!(fs::read_to_string(&jsonc).unwrap(), conflicting);
+
+    let duplicate = r#"{"mcp":{"first":{"type":"remote","url":"https://example.test/first"}}}"#;
+    fs::write(&jsonc, duplicate).unwrap();
+    let adopted = workspace
+        .change(Action::Adopt {
+            agents: vec!["opencode".into()],
+            key: "first".into(),
+            expected: None,
+        })
+        .unwrap();
+    assert!(adopted.issues.is_empty());
+    let adapter = adapters::get("opencode").unwrap();
+    assert!(
+        adapter
+            .read(&fs::read_to_string(&jsonc).unwrap())
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::read_to_string(&json).unwrap(), primary);
+
+    fs::write(&jsonc, secondary).unwrap();
+    let adopted = workspace
+        .change(Action::Adopt {
+            agents: vec!["opencode".into()],
+            key: "second".into(),
+            expected: None,
+        })
+        .unwrap();
+    let id = adopted
+        .servers
+        .iter()
+        .find(|server| server.key == "second")
+        .unwrap()
+        .id
+        .clone();
+    assert!(adopted.issues.is_empty());
+    let after_adoption = fs::read_to_string(&jsonc).unwrap();
+    assert!(after_adoption.contains("// Keep this comment."));
+    assert!(adapter.read(&after_adoption).unwrap().is_empty());
+    let primary_entries = adapter.read(primary).unwrap();
+    for enabled in [false, true] {
+        let result = workspace
+            .change(Action::Global {
+                server: id.clone(),
+                enabled,
+            })
+            .unwrap();
+        assert!(result.issues.is_empty());
+        let mut entries = adapter.read(&fs::read_to_string(&json).unwrap()).unwrap();
+        assert_eq!(entries.remove("second").is_some(), enabled);
+        assert_eq!(entries, primary_entries);
+        assert_eq!(fs::read_to_string(&jsonc).unwrap(), after_adoption);
+    }
 }
 
 #[test]
@@ -325,11 +659,13 @@ fn new_adapters_change_only_the_managed_entry() {
             .unwrap();
         let snapshot = workspace
             .change(Action::Add {
+                key: None,
+                disabled: false,
                 name: "patchbay-test".into(),
                 description: String::new(),
-                connection: Connection::Http {
-                    url: "https://example.test/mcp".into(),
-                },
+                homepage: None,
+                documentation: None,
+                connection: Connection::http("https://example.test/mcp".into()),
             })
             .unwrap();
         let id = snapshot.servers[0].id.clone();
@@ -370,8 +706,12 @@ fn new_adapters_change_only_the_managed_entry() {
 
         let conflicting = workspace
             .change(Action::Add {
+                key: None,
+                disabled: false,
                 name: "foreign".into(),
                 description: String::new(),
+                homepage: None,
+                documentation: None,
                 connection: Connection::Stdio {
                     command: "new".into(),
                     args: vec![],
@@ -594,6 +934,49 @@ fn adopts_active_source_into_disabled_server_without_enabling_other_agents() {
 }
 
 #[test]
+fn edits_adopted_pi_connection_to_use_environment_headers() {
+    let (root, _, mut workspace) = fixture();
+    let folder = root.path().join(".pi/agent");
+    fs::create_dir_all(&folder).unwrap();
+    let config = folder.join("mcp.json");
+    let original = r#"{"mcpServers":{"context7":{"url":"https://mcp.context7.com/mcp","exposure":"direct"},"neighbor":{"command":"keep"}}}"#;
+    fs::write(&config, original).unwrap();
+    let adopted = workspace
+        .change(Action::Adopt {
+            agents: vec!["pi".into()],
+            key: "context7".into(),
+            expected: None,
+        })
+        .unwrap();
+    let connection: Connection = serde_json::from_value(json!({
+        "type": "http",
+        "url": "https://mcp.context7.com/mcp",
+        "headers": {"CONTEXT7_API_KEY": {"env": "CONTEXT7_API_KEY"}}
+    }))
+    .unwrap();
+    let snapshot = workspace
+        .change(Action::Edit {
+            server: adopted.servers[0].id.clone(),
+            name: "Context7".into(),
+            description: String::new(),
+            homepage: None,
+            documentation: None,
+            connection: connection.clone(),
+        })
+        .unwrap();
+    assert!(snapshot.issues.is_empty());
+    let adapter = adapters::get("pi").unwrap();
+    let entries = adapter.read(&fs::read_to_string(config).unwrap()).unwrap();
+    assert_eq!(
+        entries["context7"]["headers"]["CONTEXT7_API_KEY"],
+        "${CONTEXT7_API_KEY}"
+    );
+    assert_eq!(entries["context7"]["exposure"], "direct");
+    assert_eq!(entries["neighbor"], json!({"command": "keep"}));
+    assert_eq!(adapter.decode(&entries["context7"]), Some(connection));
+}
+
+#[test]
 fn edits_an_adopted_connection_and_preserves_other_entries_and_native_options() {
     let (_root, file, mut workspace) = fixture();
     fs::write(
@@ -614,6 +997,8 @@ fn edits_an_adopted_connection_and_preserves_other_entries_and_native_options() 
             server: id.clone(),
             name: "new-display-name".into(),
             description: "Updated".into(),
+            homepage: None,
+            documentation: None,
             connection: Connection::Stdio {
                 command: "new".into(),
                 args: vec!["--flag".into()],
@@ -638,9 +1023,9 @@ fn edits_an_adopted_connection_and_preserves_other_entries_and_native_options() 
                 server: id,
                 name: "new-display-name".into(),
                 description: "Updated".into(),
-                connection: Connection::Http {
-                    url: "https://example.test/mcp".into()
-                },
+                homepage: None,
+                documentation: None,
+                connection: Connection::http("https://example.test/mcp".into()),
             })
             .is_err()
     );
@@ -711,6 +1096,136 @@ fn removes_confirmed_discoveries_without_changing_managed_or_neighbor_entries() 
 }
 
 #[test]
+fn disabled_server_assignments_do_not_block_discovered_removal() {
+    let (_root, file, mut workspace) = fixture();
+    let original = "[mcp_servers.example]\ncommand = 'external'\n";
+    fs::write(&file, original).unwrap();
+    let added = workspace
+        .change(Action::Add {
+            key: Some("example".into()),
+            disabled: true,
+            name: "Example".into(),
+            description: String::new(),
+            homepage: None,
+            documentation: None,
+            connection: Connection::Stdio {
+                command: "managed".into(),
+                args: Vec::new(),
+            },
+        })
+        .unwrap();
+    let assigned = workspace
+        .change(Action::Assign {
+            server: added.servers[0].id.clone(),
+            agent: "codex".into(),
+            enabled: true,
+        })
+        .unwrap();
+    let discovery = &assigned
+        .agents
+        .iter()
+        .find(|agent| agent.id == "codex")
+        .unwrap()
+        .discovered[0];
+    assert!(discovery.removable);
+    let remove = || Action::RemoveDiscovered {
+        key: discovery.key.clone(),
+        targets: vec![DiscoveredTarget {
+            agent: "codex".into(),
+            revision: discovery.revision.clone(),
+        }],
+    };
+    let server = added.servers[0].id.clone();
+    let set_global = |enabled| Action::Global {
+        server: server.clone(),
+        enabled,
+    };
+    workspace.change(set_global(true)).unwrap();
+    let error = workspace
+        .change(remove())
+        .err()
+        .expect("enabled assignment must be protected");
+    assert!(error.contains("already managed"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+
+    workspace.change(set_global(false)).unwrap();
+    let removed = workspace.change(remove()).unwrap();
+    assert!(!removed.servers[0].enabled);
+    assert!(removed.servers[0].agents.contains("codex"));
+    assert!(
+        adapters::get("codex")
+            .unwrap()
+            .read(&fs::read_to_string(file).unwrap())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn rescans_and_retries_after_second_discovery_file_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (root, codex_file, mut workspace) = fixture();
+    let gemini_folder = root.path().join(".gemini");
+    fs::create_dir(&gemini_folder).unwrap();
+    let gemini_file = gemini_folder.join("settings.json");
+    let codex_source =
+        "[mcp_servers.example]\ncommand = 'codex-copy'\n[mcp_servers.other]\ncommand = 'keep'\n";
+    let gemini_source = r#"{"theme":"keep","mcpServers":{"example":{"command":"gemini-copy"},"other":{"command":"keep"}}}"#;
+    fs::write(&codex_file, codex_source).unwrap();
+    fs::write(&gemini_file, gemini_source).unwrap();
+
+    let removal = |snapshot: Snapshot| Action::RemoveDiscovered {
+        key: "example".into(),
+        targets: snapshot
+            .agents
+            .into_iter()
+            .flat_map(|agent| {
+                agent.discovered.into_iter().filter_map(move |entry| {
+                    (entry.key == "example").then(|| DiscoveredTarget {
+                        agent: agent.id.clone(),
+                        revision: entry.revision,
+                    })
+                })
+            })
+            .collect(),
+    };
+    let action = removal(workspace.refresh().unwrap());
+    let permissions = fs::metadata(&gemini_folder).unwrap().permissions();
+    fs::set_permissions(&gemini_folder, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = workspace.change(action);
+    fs::set_permissions(&gemini_folder, permissions).unwrap();
+    let error = result.err().expect("Gemini's directory must deny writes");
+    assert!(
+        error.contains("Gemini CLI: removal stopped after updating 1 configuration files"),
+        "{error}"
+    );
+    assert_eq!(fs::read_to_string(&gemini_file).unwrap(), gemini_source);
+    let codex_after = fs::read_to_string(&codex_file).unwrap();
+    assert_eq!(
+        adapters::get("codex").unwrap().read(&codex_after).unwrap(),
+        *json!({"other":{"command":"keep"}}).as_object().unwrap()
+    );
+
+    let mut reopened = Workspace::open(root.path().into(), root.path().join("patchbay")).unwrap();
+    let retry = removal(reopened.snapshot());
+    let Action::RemoveDiscovered { ref targets, .. } = retry else {
+        unreachable!();
+    };
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].agent, "gemini");
+    reopened.change(retry).unwrap();
+    assert_eq!(fs::read_to_string(codex_file).unwrap(), codex_after);
+    let gemini_after: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(gemini_file).unwrap()).unwrap();
+    assert_eq!(
+        gemini_after,
+        json!({"theme":"keep","mcpServers":{"other":{"command":"keep"}}})
+    );
+}
+
+#[test]
 fn releases_a_managed_server_for_rediscovery_without_writing_agent_files() {
     let (root, file, mut workspace) = fixture();
     let original = "# keep\nmodel = 'example'\n\n[mcp_servers.example]\ncommand = 'keep'\n";
@@ -739,4 +1254,127 @@ fn releases_a_managed_server_for_rediscovery_without_writing_agent_files() {
     assert!(reopened.snapshot().servers.is_empty());
     assert_eq!(reopened.change(adopt()).unwrap().servers.len(), 1);
     assert_eq!(fs::read_to_string(file).unwrap(), original);
+}
+
+#[test]
+fn persists_section_preferences_and_imports_without_applying() {
+    let (root, file, mut workspace) = fixture();
+    let original = "# user configuration\n";
+    fs::write(&file, original).unwrap();
+    let before = workspace.snapshot();
+    assert!(!before.sections.projects);
+    assert!(before.sections.catalog && before.sections.github && before.sections.official);
+    workspace
+        .change(Action::Sections {
+            sections: super::super::Sections {
+                projects: true,
+                github: false,
+                ..before.sections
+            },
+        })
+        .unwrap();
+    let snapshot = workspace
+        .change(
+            serde_json::from_value(json!({
+                "type": "add",
+                "disabled": true,
+                "name": "notes",
+                "description": "Search notes",
+                "connection": { "type": "http", "url": "https://example.test/mcp" }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+    assert!(!snapshot.servers[0].enabled);
+    assert!(snapshot.servers[0].agents.is_empty());
+    assert_eq!(fs::read_to_string(file).unwrap(), original);
+    let reopened = Workspace::open(root.path().into(), root.path().join("patchbay"))
+        .unwrap()
+        .snapshot();
+    assert!(!reopened.servers[0].enabled);
+    assert!(reopened.sections.projects && !reopened.sections.github);
+}
+
+#[test]
+fn applies_sse_by_server_key_without_writing_library_metadata_to_agents() {
+    let (root, codex, mut workspace) = fixture();
+    let gemini = root.path().join(".gemini");
+    let claude = root.path().join(".claude");
+    fs::create_dir(&gemini).unwrap();
+    fs::create_dir(&claude).unwrap();
+    for agent in ["codex", "claude_code", "gemini"] {
+        workspace
+            .change(Action::Manage {
+                agent: agent.into(),
+                enabled: true,
+            })
+            .unwrap();
+    }
+    let snapshot = workspace
+        .change(
+            serde_json::from_value(json!({
+                "type": "add",
+                "key": "news-feed",
+                "name": "Лента новостей",
+                "description": "",
+                "homepage": "https://example.test/",
+                "documentation": "https://example.test/docs",
+                "connection": {"type":"sse", "url":"https://example.test/sse"}
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    let server = snapshot.servers[0].id.clone();
+    let assign = |agent: &str| Action::Assign {
+        server: server.clone(),
+        agent: agent.into(),
+        enabled: true,
+    };
+    assert!(workspace.change(assign("codex")).is_err());
+    assert!(!codex.exists());
+
+    for (agent, path, expected) in [
+        (
+            "claude_code",
+            root.path().join(".claude.json"),
+            json!({"type":"sse", "url":"https://example.test/sse"}),
+        ),
+        (
+            "gemini",
+            gemini.join("settings.json"),
+            json!({"url":"https://example.test/sse"}),
+        ),
+    ] {
+        let original = r#"{"mcpServers":{"other":{"command":"keep"}},"setting":true}"#;
+        fs::write(&path, original).unwrap();
+        let updated = workspace.change(assign(agent)).unwrap();
+        assert!(updated.issues.is_empty());
+        let mut actual: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        let value = actual["mcpServers"]
+            .as_object_mut()
+            .unwrap()
+            .remove("news-feed")
+            .unwrap();
+        assert_eq!(value, expected);
+        assert_eq!(
+            actual,
+            serde_json::from_str::<serde_json::Value>(original).unwrap()
+        );
+        assert_eq!(
+            adapters::get(agent).unwrap().decode(&value),
+            Some(updated.servers[0].connection.clone())
+        );
+    }
+    let reopened = Workspace::open(root.path().into(), root.path().join("patchbay"))
+        .unwrap()
+        .snapshot();
+    assert_eq!(reopened.servers[0].key, "news-feed");
+    assert_eq!(reopened.servers[0].name, "Лента новостей");
+    assert_eq!(reopened.servers[0].homepage, "https://example.test/");
+    assert_eq!(
+        reopened.servers[0].documentation,
+        "https://example.test/docs"
+    );
 }

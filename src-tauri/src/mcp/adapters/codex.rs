@@ -1,4 +1,4 @@
-use super::{Adapter, Entries};
+use super::{Adapter, Connection, Entries};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, Table, de, ser};
@@ -6,10 +6,34 @@ use toml_edit::{DocumentMut, Item, Table, de, ser};
 pub struct Codex;
 
 impl Adapter for Codex {
+    fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
+        super::header_template("codex")
+    }
+
+    fn project_path(&self, root: &Path) -> Option<PathBuf> {
+        Some(root.join(".codex/config.toml"))
+    }
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf {
         folder.join("config.toml")
     }
 
+    fn decode(&self, value: &Value) -> Option<Connection> {
+        let mut connection = super::decode_standard(value)?;
+        if let Connection::Http { headers, .. } = &mut connection
+            && let Some(template) = self.header_template()
+        {
+            *headers = template.decode(value);
+        }
+        Some(connection)
+    }
+    fn encode(&self, connection: &Connection) -> Result<Value, String> {
+        let mut value = super::encode_standard(connection);
+        value["enabled"] = Value::Bool(true);
+        if let Some(template) = self.header_template() {
+            template.encode(connection, &mut value);
+        }
+        Ok(value)
+    }
     fn read(&self, source: &str) -> Result<Entries, String> {
         let document: Value = de::from_str(source)
             .map_err(|error| format!("Invalid TOML configuration at bytes {:?}", error.span()))?;

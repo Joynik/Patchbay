@@ -10,8 +10,8 @@ export type AdoptionOption = {
 };
 
 export function sameConnection(first: Connection, second: Connection) {
-    if (first.type === "http") {
-        return second.type === "http" && first.url === second.url;
+    if (first.type !== "stdio") {
+        return second.type === first.type && first.url === second.url;
     }
     return (
         second.type === "stdio" &&

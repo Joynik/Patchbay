@@ -9,6 +9,7 @@ export function Modal({
     children,
     closeLabel,
     wide = false,
+    showCloseIcon = true,
 }: {
     title: string;
     open: boolean;
@@ -16,6 +17,7 @@ export function Modal({
     children: ReactNode;
     closeLabel: string;
     wide?: boolean;
+    showCloseIcon?: boolean;
 }) {
     return (
         <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -27,9 +29,11 @@ export function Modal({
                 >
                     <div className="flex items-center justify-between gap-4">
                         <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>
-                        <Dialog.Close className="icon-button" aria-label={closeLabel}>
-                            <X size={18} />
-                        </Dialog.Close>
+                        {showCloseIcon && (
+                            <Dialog.Close className="icon-button" aria-label={closeLabel}>
+                                <X size={18} />
+                            </Dialog.Close>
+                        )}
                     </div>
                     {children}
                 </Dialog.Content>

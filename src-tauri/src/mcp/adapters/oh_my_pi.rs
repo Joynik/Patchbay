@@ -8,6 +8,7 @@ impl Adapter for OhMyPi {
     fn encode(&self, connection: &super::Connection) -> Result<Value, String> {
         let mut value = super::encode_standard(connection);
         value["type"] = match connection {
+            super::Connection::Sse { .. } => return Err("SSE is unavailable for this agent".into()),
             super::Connection::Http { .. } => "http",
             super::Connection::Stdio { .. } => "stdio",
         }

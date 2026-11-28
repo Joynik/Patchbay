@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+### Added
+
+- Hide discovered MCP servers by agent and restore them from a collapsed list.
+- View each agent’s MCP configuration in Settings.
+- Edit HTTP headers that reference environment variables in the Library form or its JSON view.
+- Import HTTP headers that reference environment variables for Codex, Claude Code, OpenCode, and Pi.
+- Test one or all managed MCP server connections from the library.
+- Configure SSE MCP servers for Claude Code and Gemini CLI.
+- Edit MCP connections as fields or JSON, and store a title, homepage and documentation link.
+- Search the official and GitHub MCP registries and import servers into the library.
+- Choose whether to show Catalog and Projects in the sidebar.
+- Manage project-only MCP assignments for Codex, Claude Code, Pi, and OpenCode.
+- See whether an MCP server is configured globally or in the selected project.
+- Show the installed version in Settings.
+- Preview MCP configuration JSON by hovering over a server name in the library.
+- Show each managed server's transport in the library.
+
+### Changed
+
+- Show catalog results in a full-width table with server details and installation options in a
+  dialog.
+- Import registry packages with arguments from npm, PyPI, or OCI, and show environment variables
+  used by registry connections.
+- Show errors in dismissible dialogs and keep retry actions in the same window.
+- Group catalog sources in compact Settings rows above the version and agent controls.
+- Search each registry in its own catalog tab and use a shared table style on the dashboard.
+- Show each managed server’s ID and title in the library and open connection results in a dialog.
+- Place the project folder picker inside the path field.
+- Refresh the dashboard, library, and project data from their configuration files.
+
+### Fixed
+
+- Use GitHub MCP Registry page numbers when the registry reports a page count.
+- Let users remove discovered MCP entries without clearing saved assignments for disabled servers.
+- Identify the assigned agent that prevents saving HTTP headers from environment variables.
+- Show configuration and form errors in the selected interface language.
+- Discover OpenCode MCP servers in both JSON and JSONC and consolidate matching entries into JSON on
+  adoption.
+- Keep the sidebar in place when scrolling and show the saved theme on launch.
+
 ## 0.3.1 — 2026-11-26
 
 ### Added

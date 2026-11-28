@@ -1,0 +1,44 @@
+import type { ReactNode } from "react";
+
+import type { Messages } from "../../i18n";
+import { Modal } from "./Modal";
+
+export function ErrorDialog({
+    t,
+    title,
+    children,
+    close,
+    action,
+}: {
+    t: Messages;
+    title?: string;
+    children: ReactNode;
+    close: () => void;
+    action?: ReactNode;
+}) {
+    return (
+        <Modal
+            open
+            showCloseIcon={false}
+            title={title ?? t.errorTitle}
+            closeLabel={t.close}
+            setOpen={(open) => {
+                if (!open) {
+                    close();
+                }
+            }}
+        >
+            <div className="stack mt-4">
+                <div role="alert" className="error">
+                    {children}
+                </div>
+                <div className="actions">
+                    {action}
+                    <button type="button" className="button" onClick={close}>
+                        {t.close}
+                    </button>
+                </div>
+            </div>
+        </Modal>
+    );
+}

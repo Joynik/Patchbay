@@ -1,62 +1,325 @@
-import { Braces } from "lucide-react";
-import { useRef, useState } from "react";
+import { Braces, Plus, Trash2 } from "lucide-react";
+import { Tabs } from "radix-ui";
+import { useId, useRef, useState } from "react";
 
-import type { Server } from "../../app/api";
+import type { Connection, Server } from "../../app/api";
 import { Select } from "../../components/ui/Select";
 import type { Messages } from "../../i18n";
-import { parseServerJson } from "./server-json";
-import { serverNamePattern } from "./server-validation";
+import { formatServerJson, parseHeaderEntries, parseServerJson } from "./server-json";
+import { parseArguments, serverNamePattern } from "./server-validation";
 
 const transports: [string, string][] = [
     ["stdio", "stdio"],
     ["http", "Streamable HTTP"],
+    ["sse", "SSE"],
 ];
 
-export function ServerFields({ t, busy, server }: { t: Messages; busy: boolean; server?: Server }) {
+export function ServerFields({
+    t,
+    busy,
+    editing,
+    onError,
+    server,
+}: {
+    t: Messages;
+    busy: boolean;
+    editing: boolean;
+    onError: (message: string) => void;
+    server?: Omit<Server, "id" | "enabled" | "agents">;
+}) {
+    const transportId = useId();
     const connection = server?.connection;
-    const [name, setName] = useState(server?.name ?? "");
-    const [description, setDescription] = useState(server?.description ?? "");
+    const [key, setKey] = useState(server?.key ?? "");
+    const [serverTitle, setServerTitle] = useState(server?.name ?? "");
     const [transport, setTransport] = useState<string>(connection?.type ?? "stdio");
     const [command, setCommand] = useState(connection?.type === "stdio" ? connection.command : "");
     const [args, setArgs] = useState(
         connection?.type === "stdio" ? connection.args.join("\n") : "",
     );
-    const [url, setUrl] = useState(connection?.type === "http" ? connection.url : "");
+    const [url, setUrl] = useState(connection && connection.type !== "stdio" ? connection.url : "");
+    const [headerRows, setHeaderRows] = useState(() =>
+        Object.entries(connection?.type === "http" ? (connection.headers ?? {}) : {}).map(
+            ([name, { env }], id) => ({ name, env, id }),
+        ),
+    );
+    const nextHeaderId = useRef(headerRows.length);
+    const [mode, setMode] = useState("fields");
+    const [json, setJson] = useState<string>();
+    const [invalidJson, setInvalidJson] = useState(false);
     const [source, setSource] = useState("");
-    const [invalid, setInvalid] = useState(false);
+    const [invalidImport, setInvalidImport] = useState(false);
     const importPanel = useRef<HTMLDetailsElement>(null);
-    const nameInput = useRef<HTMLInputElement>(null);
+    const keyInput = useRef<HTMLInputElement>(null);
+    let headers: ReturnType<typeof parseHeaderEntries> | undefined;
+    try {
+        headers = parseHeaderEntries(headerRows.map(({ name, env }) => [name, { env }]));
+    } catch {
+        // Keep incomplete and duplicate rows in the form until the user corrects them.
+    }
+    const invalidHeaders = transport === "http" && !headers;
+    const hasHeaders = headers && Object.keys(headers).length > 0;
+    const preview: Connection =
+        transport === "http" || transport === "sse"
+            ? { type: transport, url, ...(transport === "http" && hasHeaders ? { headers } : {}) }
+            : { type: "stdio", command, args: parseArguments(args) };
 
-    function fillFromJson() {
+    function applyJson(value: string, importing: boolean) {
         try {
-            const fields = parseServerJson(source);
-            setName(fields.name ?? name);
-            setDescription(fields.description ?? description);
+            const fields = parseServerJson(value);
+            if (editing && fields.key !== undefined && fields.key !== key) {
+                return false;
+            }
+            if (fields.key !== undefined) {
+                setKey(fields.key);
+            }
+            if (fields.name !== undefined || importing) {
+                setServerTitle(fields.name ?? (serverTitle || fields.key || ""));
+            }
             setTransport(fields.transport);
-            if (fields.transport === "http") {
-                setUrl(fields.url ?? "");
-            } else {
+            setHeaderRows(
+                Object.entries(fields.headers ?? {}).map(([name, { env }], id) => ({
+                    name,
+                    env,
+                    id,
+                })),
+            );
+            nextHeaderId.current = Object.keys(fields.headers ?? {}).length;
+            if (fields.transport === "stdio") {
                 setCommand(fields.command ?? "");
                 setArgs(fields.args ?? "");
+            } else {
+                setUrl(fields.url ?? "");
             }
-            setInvalid(false);
-            for (const field of ["command", "args"]) {
-                const input = nameInput.current?.form?.elements.namedItem(field);
-                if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
-                    input.setCustomValidity("");
-                }
-            }
-            if (importPanel.current) {
-                importPanel.current.open = false;
-            }
-            nameInput.current?.focus();
+            return true;
         } catch {
-            setInvalid(true);
+            return false;
         }
+    }
+
+    function fillFromJson() {
+        if (!applyJson(source, true)) {
+            setInvalidImport(true);
+            onError(t.invalidJson);
+            return;
+        }
+        setSource("");
+        setInvalidImport(false);
+        setInvalidJson(false);
+        setJson(undefined);
+        setMode("fields");
+        if (importPanel.current) {
+            importPanel.current.open = false;
+        }
+        keyInput.current?.focus();
     }
 
     return (
         <>
+            <input
+                type="hidden"
+                name="http-headers"
+                aria-invalid={invalidHeaders}
+                value={hasHeaders ? JSON.stringify(headers) : ""}
+            />
+            <div className="server-field-row">
+                <label className="field">
+                    ID
+                    <input
+                        ref={keyInput}
+                        name="key"
+                        required
+                        readOnly={editing}
+                        pattern={editing ? undefined : serverNamePattern}
+                        title={t.invalidServerName}
+                        value={key}
+                        onChange={(event) => {
+                            setKey(event.target.value);
+                            if (!invalidJson) {
+                                setJson(undefined);
+                            }
+                        }}
+                    />
+                </label>
+                <label className="field">
+                    {t.serverTitle}
+                    <input
+                        name="name"
+                        value={serverTitle}
+                        onChange={(event) => setServerTitle(event.target.value)}
+                    />
+                </label>
+            </div>
+            <div className="server-field-row">
+                <label className="field">
+                    {t.homepage}
+                    <input name="homepage" type="url" defaultValue={server?.homepage} />
+                </label>
+                <label className="field">
+                    {t.documentation}
+                    <input name="documentation" type="url" defaultValue={server?.documentation} />
+                </label>
+            </div>
+            <Tabs.Root
+                value={mode}
+                className="stack"
+                onValueChange={(next) => {
+                    if (next === "json" && invalidHeaders) {
+                        onError(t.invalidHttpHeaders);
+                        return;
+                    }
+                    if (!invalidJson) {
+                        setJson(undefined);
+                        setMode(next);
+                    }
+                }}
+            >
+                <Tabs.List className="server-editor-tabs" aria-label={t.transport}>
+                    <Tabs.Trigger value="fields" className="button" disabled={invalidJson}>
+                        {t.editorFields}
+                    </Tabs.Trigger>
+                    <Tabs.Trigger value="json" className="button">
+                        JSON
+                    </Tabs.Trigger>
+                </Tabs.List>
+                <input type="hidden" name="transport" value={transport} />
+                <Tabs.Content value="fields" className="stack">
+                    <div className="field">
+                        <label htmlFor={transportId}>{t.transport}</label>
+                        <Select
+                            id={transportId}
+                            value={transport}
+                            options={transports}
+                            disabled={busy}
+                            onChange={setTransport}
+                        />
+                    </div>
+                    {transport === "stdio" ? (
+                        <>
+                            <label className="field">
+                                {t.command}
+                                <input
+                                    name="command"
+                                    required
+                                    value={command}
+                                    onChange={(event) => setCommand(event.target.value)}
+                                />
+                            </label>
+                            <label className="field">
+                                {t.args}
+                                <textarea
+                                    name="args"
+                                    rows={3}
+                                    value={args}
+                                    onChange={(event) => setArgs(event.target.value)}
+                                />
+                            </label>
+                        </>
+                    ) : (
+                        <label className="field">
+                            {t.url}
+                            <input
+                                name="url"
+                                type="url"
+                                required
+                                value={url}
+                                onChange={(event) => setUrl(event.target.value)}
+                            />
+                        </label>
+                    )}
+                    {transport === "http" && (
+                        <fieldset className="stack">
+                            <legend>{t.httpHeaders}</legend>
+                            {headerRows.map(({ id, name, env }) => (
+                                <div key={id} className="flex items-end gap-2">
+                                    <label className="field min-w-0 flex-1">
+                                        {t.httpHeaderName}
+                                        <input
+                                            className="mono"
+                                            value={name}
+                                            onChange={(event) => {
+                                                const value = event.target.value;
+                                                setHeaderRows((rows) =>
+                                                    rows.map((row) =>
+                                                        row.id === id
+                                                            ? { ...row, name: value }
+                                                            : row,
+                                                    ),
+                                                );
+                                            }}
+                                        />
+                                    </label>
+                                    <label className="field min-w-0 flex-1">
+                                        {t.httpHeaderEnv}
+                                        <input
+                                            className="mono"
+                                            value={env}
+                                            onChange={(event) => {
+                                                const value = event.target.value;
+                                                setHeaderRows((rows) =>
+                                                    rows.map((row) =>
+                                                        row.id === id
+                                                            ? { ...row, env: value }
+                                                            : row,
+                                                    ),
+                                                );
+                                            }}
+                                        />
+                                    </label>
+                                    <button
+                                        type="button"
+                                        className="icon-button"
+                                        aria-label={
+                                            name
+                                                ? `${t.removeHttpHeader} · ${name}`
+                                                : t.removeHttpHeader
+                                        }
+                                        disabled={busy}
+                                        onClick={() =>
+                                            setHeaderRows((rows) =>
+                                                rows.filter((row) => row.id !== id),
+                                            )
+                                        }
+                                    >
+                                        <Trash2 size={16} aria-hidden="true" />
+                                    </button>
+                                </div>
+                            ))}
+                            <button
+                                type="button"
+                                className="button justify-self-start"
+                                disabled={busy}
+                                onClick={() => {
+                                    const id = nextHeaderId.current++;
+                                    setHeaderRows((rows) => [...rows, { id, name: "", env: "" }]);
+                                }}
+                            >
+                                <Plus size={16} aria-hidden="true" />
+                                {t.addHttpHeader}
+                            </button>
+                        </fieldset>
+                    )}
+                </Tabs.Content>
+                <Tabs.Content value="json" className="stack">
+                    <label className="field">
+                        JSON
+                        <textarea
+                            data-server-json=""
+                            className="mono"
+                            spellCheck={false}
+                            rows={10}
+                            aria-invalid={invalidJson}
+                            value={json ?? formatServerJson(key, preview)}
+                            onChange={(event) => {
+                                setJson(event.target.value);
+                                setInvalidJson(!applyJson(event.target.value, false));
+                            }}
+                        />
+                    </label>
+                    <input type="hidden" name="command" value={command} />
+                    <input type="hidden" name="args" value={args} />
+                    <input type="hidden" name="url" value={url} />
+                </Tabs.Content>
+            </Tabs.Root>
             <details className="json-import" ref={importPanel}>
                 <summary>
                     <Braces size={17} />
@@ -66,22 +329,15 @@ export function ServerFields({ t, busy, server }: { t: Messages; busy: boolean; 
                     <textarea
                         className="mono"
                         aria-label={t.importJson}
-                        aria-invalid={invalid}
+                        aria-invalid={invalidImport}
                         value={source}
                         rows={4}
-                        placeholder={
-                            '{ "my-server": { "command": "my-command", "args": ["--flag"] } }'
-                        }
+                        placeholder={'{ "my-server": { "command": "my-command" } }'}
                         onChange={(event) => {
                             setSource(event.target.value);
-                            setInvalid(false);
+                            setInvalidImport(false);
                         }}
                     />
-                    {invalid && (
-                        <p role="alert" className="error text-sm">
-                            {t.invalidJson}
-                        </p>
-                    )}
                     <button
                         type="button"
                         className="button justify-self-start"
@@ -92,73 +348,6 @@ export function ServerFields({ t, busy, server }: { t: Messages; busy: boolean; 
                     </button>
                 </div>
             </details>
-            <div className="server-field-row">
-                <label className="field">
-                    {t.name}
-                    <input
-                        ref={nameInput}
-                        name="name"
-                        required
-                        pattern={name === server?.name ? undefined : serverNamePattern}
-                        title={t.invalidServerName}
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                    />
-                </label>
-                <div className="field">
-                    <label htmlFor="server-transport">{t.transport}</label>
-                    <Select
-                        id="server-transport"
-                        value={transport}
-                        options={transports}
-                        disabled={busy}
-                        onChange={setTransport}
-                    />
-                    <input type="hidden" name="transport" value={transport} />
-                </div>
-            </div>
-            {transport === "http" ? (
-                <label className="field">
-                    {t.url}
-                    <input
-                        name="url"
-                        type="url"
-                        required
-                        value={url}
-                        onChange={(event) => setUrl(event.target.value)}
-                    />
-                </label>
-            ) : (
-                <>
-                    <label className="field">
-                        {t.command}
-                        <input
-                            name="command"
-                            required
-                            value={command}
-                            onChange={(event) => setCommand(event.target.value)}
-                        />
-                    </label>
-                    <label className="field">
-                        {t.args}
-                        <textarea
-                            name="args"
-                            rows={3}
-                            value={args}
-                            onChange={(event) => setArgs(event.target.value)}
-                        />
-                    </label>
-                </>
-            )}
-            <label className="field">
-                {t.description}
-                <textarea
-                    name="description"
-                    rows={2}
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                />
-            </label>
         </>
     );
 }
