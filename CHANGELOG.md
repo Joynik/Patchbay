@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 — 2026-11-28
+
 ### Added
 
 - Manage reusable subagents across supported agents and projects, with project instructions, tool
@@ -23,7 +25,6 @@
 
 - Read MCP HTTP header variables from the zsh startup environment when Patchbay is opened from the
   Dock and its process lacks those variables.
-
 - Allow editing the address of imported Codex HTTP servers that include a redundant transport
   marker.
 
