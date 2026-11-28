@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.4.1 — 2026-11-28
+
+### Fixed
+
+- Apply an ad-hoc signature to the complete macOS app before packaging it for Homebrew and GitHub.
+
 ## 0.4.0 — 2026-11-28
 
 ### Added
