@@ -8,7 +8,7 @@ mod hermes;
 mod oh_my_pi;
 mod opencode;
 mod pi;
-mod yaml;
+pub(crate) mod yaml;
 
 use super::Connection;
 use jsonc_parser::{
@@ -27,6 +27,9 @@ use std::{
 pub type Entries = Map<String, Value>;
 
 pub trait Adapter: Sync {
+    fn has_redundant_type(&self, _value: &Value, _connection: &Connection) -> bool {
+        false
+    }
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf;
     fn additional_paths(&self, _folder: &Path) -> Vec<PathBuf> {
         Vec::new()

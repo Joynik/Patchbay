@@ -1,4 +1,5 @@
 mod projects;
+mod subagents;
 
 use super::{
     Connection, Library, Local, Server,
@@ -69,6 +70,7 @@ pub struct AgentView {
 
 #[derive(Serialize)]
 pub struct Snapshot {
+    subagents: subagents::View,
     servers: Vec<Server>,
     projects: Vec<projects::ProjectView>,
     agents: Vec<AgentView>,
@@ -89,6 +91,9 @@ struct Issue {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
+    Subagents {
+        action: subagents::Action,
+    },
     Add {
         key: Option<String>,
         #[serde(default)]
@@ -174,30 +179,44 @@ pub enum Action {
     Retry,
 }
 
+const MCP_FILE: &str = "mcp.json";
+const SETTINGS_FILE: &str = "settings.json";
+const PROJECT_FILE: &str = "project.json";
+
 pub struct Workspace {
     home: PathBuf,
     data: PathBuf,
+    config: PathBuf,
     definitions: Vec<Definition>,
     library: Library,
     local: Local,
     applied: AppliedMap,
     issues: Vec<Issue>,
     projects: Vec<projects::Project>,
+    subagents: subagents::Store,
 }
 
 impl Workspace {
     pub fn open(home: PathBuf, data: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(&data).map_err(|error| error.to_string())?;
-        let library = load_library(&data)?;
-        if !data.join("library.json").exists() {
-            storage::save(&data.join("library.json"), &library)?;
-        }
+        let config = home.join(".config/patchbay");
+        fs::create_dir_all(&config).map_err(|error| error.to_string())?;
+        let applied = storage::load(&data.join("applied.json"))?;
+        let library = load_library(&config)?;
+        let local = storage::load(&config.join(SETTINGS_FILE))?;
+        let projects = storage::load(&config.join(PROJECT_FILE))?;
+        let subagents = subagents::Store::load(&config)?;
+        storage::create_json_if_missing(&config.join(MCP_FILE), &library)?;
+        storage::create_json_if_missing(&config.join(SETTINGS_FILE), &local)?;
+        storage::create_json_if_missing(&config.join(PROJECT_FILE), &projects)?;
         let mut workspace = Self {
             home,
-            local: storage::load(&data.join("local.json"))?,
-            applied: storage::load(&data.join("applied.json"))?,
-            projects: storage::load(&data.join("projects.json"))?,
+            local,
+            applied,
+            projects,
+            subagents,
             data,
+            config,
             definitions: agents::definitions()?,
             library,
             issues: Vec::new(),
@@ -266,7 +285,7 @@ impl Workspace {
     }
 
     pub fn probe_connection(&self, id: &str) -> Result<Connection, String> {
-        load_library(&self.data)?
+        load_library(&self.config)?
             .servers
             .into_iter()
             .find(|server| server.id == id)
@@ -283,10 +302,11 @@ impl Workspace {
     }
 
     fn reload(&mut self) -> Result<(), String> {
-        let library = load_library(&self.data)?;
-        let local = storage::load(&self.data.join("local.json"))?;
+        let library = load_library(&self.config)?;
+        let local = storage::load(&self.config.join(SETTINGS_FILE))?;
         let applied = storage::load(&self.data.join("applied.json"))?;
-        self.projects = storage::load(&self.data.join("projects.json"))?;
+        self.projects = storage::load(&self.config.join(PROJECT_FILE))?;
+        self.subagents = subagents::Store::load(&self.config)?;
         self.library = library;
         self.local = local;
         self.applied = applied;
@@ -413,6 +433,7 @@ impl Workspace {
                 .unwrap_or(usize::MAX)
         });
         Snapshot {
+            subagents: self.subagent_view(),
             projects: self.project_views(&agents),
             servers: self.library.servers.clone(),
             agents,
@@ -437,6 +458,10 @@ impl Workspace {
         self.reload()?;
         let mut sync = true;
         match action {
+            Action::Subagents { action } => {
+                self.change_subagents(action)?;
+                return Ok(self.snapshot());
+            }
             Action::Add {
                 key,
                 disabled,
@@ -532,7 +557,7 @@ impl Workspace {
                 }
                 item.connection = connection;
                 let item = item.clone();
-                storage::save(&self.data.join("library.json"), &self.library)?;
+                storage::save(&self.config.join(MCP_FILE), &self.library)?;
                 if changed {
                     self.issues.retain(|issue| issue.server != server);
                     self.reconcile_server(&item, true);
@@ -542,13 +567,13 @@ impl Workspace {
             Action::Remove { server } => {
                 self.check_project_assignments(&server, None)?;
                 self.server_mut(&server)?.enabled = false;
-                storage::save(&self.data.join("library.json"), &self.library)?;
+                storage::save(&self.config.join(MCP_FILE), &self.library)?;
                 self.reconcile(true);
                 if self.issues.iter().any(|issue| issue.server == server) {
                     return Ok(self.snapshot());
                 }
                 self.library.servers.retain(|item| item.id != server);
-                storage::save(&self.data.join("library.json"), &self.library)?;
+                storage::save(&self.config.join(MCP_FILE), &self.library)?;
                 self.applied.remove(&server);
                 self.save_applied()?;
                 return Ok(self.snapshot());
@@ -557,7 +582,7 @@ impl Workspace {
                 self.check_project_assignments(&server, None)?;
                 self.server_mut(&server)?;
                 self.library.servers.retain(|item| item.id != server);
-                storage::save(&self.data.join("library.json"), &self.library)?;
+                storage::save(&self.config.join(MCP_FILE), &self.library)?;
                 self.applied.remove(&server);
                 self.save_applied()?;
                 self.reconcile(false);
@@ -677,7 +702,7 @@ impl Workspace {
                         }
                     }
                 }
-                storage::save(&self.data.join("local.json"), &self.local)?;
+                storage::save(&self.config.join(SETTINGS_FILE), &self.local)?;
                 return Ok(self.snapshot());
             }
             Action::Settings { theme, locale } => {
@@ -726,8 +751,8 @@ impl Workspace {
                 return self.refresh();
             }
         }
-        storage::save(&self.data.join("library.json"), &self.library)?;
-        storage::save(&self.data.join("local.json"), &self.local)?;
+        storage::save(&self.config.join(MCP_FILE), &self.library)?;
+        storage::save(&self.config.join(SETTINGS_FILE), &self.local)?;
         if sync {
             self.reconcile(true);
         }
@@ -1207,8 +1232,8 @@ impl Workspace {
     }
 }
 
-fn load_library(data: &Path) -> Result<Library, String> {
-    let stored = storage::read(&data.join("library.json"))?;
+fn load_library(config: &Path) -> Result<Library, String> {
+    let stored = storage::read(&config.join(MCP_FILE))?;
     let source = stored
         .as_deref()
         .unwrap_or(include_str!("../../resources/library.json"));
@@ -1238,6 +1263,9 @@ fn edit_imported_connection(
     let new = adapter.encode(connection)?;
     for key in old.as_object().ok_or("Expected a server object")?.keys() {
         value.remove(key);
+    }
+    if adapter.has_redundant_type(original, &previous) {
+        value.remove("type");
     }
     let changes_destination = match (&previous, connection) {
         (Connection::Stdio { .. }, Connection::Stdio { .. }) => false,

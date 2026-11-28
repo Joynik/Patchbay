@@ -1,0 +1,60 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "models"
+    },
+    {
+        "key": "effort",
+        "native": "thinking-level",
+        "kind": "select",
+        "choices": ["inherit", "auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"],
+        "aliases": ["thinking", "thinkingLevel"]
+    },
+    {
+        "key": "tools",
+        "native": "tools",
+        "kind": "list"
+    },
+    {
+        "key": "spawns",
+        "native": "spawns",
+        "kind": "list"
+    },
+    {
+        "key": "output",
+        "native": "output",
+        "kind": "json"
+    },
+    {
+        "key": "blocking",
+        "native": "blocking",
+        "kind": "boolean"
+    },
+    {
+        "key": "autoloadSkills",
+        "native": "autoloadSkills",
+        "kind": "list"
+    },
+    {
+        "key": "readSummarize",
+        "native": "read-summarize",
+        "kind": "boolean",
+        "aliases": ["readSummarize"]
+    },
+    {
+        "key": "prewalk",
+        "native": "prewalk",
+        "kind": "json"
+    },
+    {
+        "key": "advisor",
+        "native": "advisor",
+        "kind": "json"
+    },
+    {
+        "key": "structured",
+        "native": "structured",
+        "kind": "boolean"
+    }
+]

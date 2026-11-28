@@ -1,0 +1,522 @@
+use super::*;
+
+fn definition() -> Definition {
+    Definition {
+        id: "test-reviewer".into(),
+        name: "Review tests".into(),
+        description: "Review a project test suite".into(),
+        instructions: "Read existing tests.".into(),
+        permissions: None,
+        settings: Default::default(),
+        profiles: Default::default(),
+        color: Some("green".into()),
+    }
+}
+
+fn fixture() -> (
+    tempfile::TempDir,
+    Workspace,
+    PathBuf,
+    PathBuf,
+    Target,
+    Target,
+) {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let claude = home.join(".claude");
+    let project = home.join("work");
+    fs::create_dir(&claude).unwrap();
+    fs::create_dir(&project).unwrap();
+    let mut workspace = Workspace::open(home.clone(), home.join("data")).unwrap();
+    workspace
+        .local
+        .agents
+        .entry("claude_code".into())
+        .or_default()
+        .enabled = true;
+    workspace
+        .save_project(None, "Example".into(), project.clone())
+        .unwrap();
+    let global = Target {
+        agent: "claude_code".into(),
+        project: None,
+    };
+    let local = Target {
+        project: Some(workspace.projects[0].id.clone()),
+        ..global.clone()
+    };
+    (
+        temp,
+        workspace,
+        claude.join("agents/test-reviewer.md"),
+        project.join(".claude/agents/test-reviewer.md"),
+        global,
+        local,
+    )
+}
+
+fn assign(workspace: &mut Workspace, target: Target, options: Option<Options>) {
+    workspace
+        .change_subagents(Action::Assign {
+            id: definition().id,
+            target,
+            options,
+        })
+        .unwrap();
+}
+
+#[test]
+fn updates_project_supplement_and_permissions_independently_of_global_switch() {
+    let (_temp, mut workspace, global_file, local_file, global, local) = fixture();
+    let mut definition = definition();
+    workspace
+        .change_subagents(Action::Save {
+            previous: None,
+            definition: definition.clone(),
+        })
+        .unwrap();
+    assign(
+        &mut workspace,
+        global.clone(),
+        Some(Options {
+            supplement: String::new(),
+            permissions: Some(vec!["read".into()]),
+            ..Options::default()
+        }),
+    );
+    assign(
+        &mut workspace,
+        local.clone(),
+        Some(Options {
+            supplement: "Use the project test runner.".into(),
+            permissions: None,
+            ..Options::default()
+        }),
+    );
+    let first = fs::read_to_string(&local_file).unwrap();
+    assert!(first.contains("Read existing tests.\n\nUse the project test runner."));
+    assert!(first.contains("tools: [\"Read\"]"));
+    assert!(
+        fs::read_to_string(&global_file)
+            .unwrap()
+            .contains("color: \"green\"")
+    );
+
+    workspace
+        .change_subagents(Action::Enable {
+            id: definition.id.clone(),
+            enabled: false,
+        })
+        .unwrap();
+    assert!(!global_file.exists());
+    assert_eq!(fs::read_to_string(&local_file).unwrap(), first);
+
+    definition.instructions = "Review regression coverage.".into();
+    workspace
+        .change_subagents(Action::Save {
+            previous: Some(definition.id.clone()),
+            definition: definition.clone(),
+        })
+        .unwrap();
+    assert!(
+        fs::read_to_string(&local_file)
+            .unwrap()
+            .contains("Review regression coverage.\n\nUse the project test runner.")
+    );
+    workspace
+        .change_subagents(Action::Enable {
+            id: definition.id.clone(),
+            enabled: true,
+        })
+        .unwrap();
+    assign(&mut workspace, local, None);
+    assert!(global_file.exists());
+    assert!(!local_file.exists());
+
+    let old_id = definition.id.clone();
+    definition.id = "test-inspector".into();
+    workspace
+        .change_subagents(Action::Save {
+            previous: Some(old_id),
+            definition: definition.clone(),
+        })
+        .unwrap();
+    assert!(!global_file.exists());
+    let renamed = global_file.with_file_name("test-inspector.md");
+    assert!(
+        fs::read_to_string(&renamed)
+            .unwrap()
+            .contains("name: \"test-inspector\"")
+    );
+    workspace.reload().unwrap();
+    assert!(workspace.subagents.entries.contains_key(&definition.id));
+}
+
+#[test]
+fn adopts_supported_definition_without_rewriting_and_protects_external_changes() {
+    let (_temp, mut workspace, global_file, local_file, global, local) = fixture();
+    fs::create_dir_all(global_file.parent().unwrap()).unwrap();
+    let raw = "---\nname: test-reviewer\ndescription: Review tests\ntools: [Read]\n---\nInspect the tests.\n";
+    fs::write(&global_file, raw).unwrap();
+    let discovered = workspace.subagent_discoveries();
+    assert_eq!(discovered.len(), 1);
+    assert_eq!(
+        discovered[0].permissions.as_deref(),
+        Some(["read".to_owned()].as_slice())
+    );
+    workspace
+        .change_subagents(Action::Adopt {
+            target: global,
+            id: definition().id,
+            revision: discovered[0].revision.clone(),
+        })
+        .unwrap();
+    assert_eq!(fs::read_to_string(&global_file).unwrap(), raw);
+    assert!(workspace.subagent_discoveries().is_empty());
+    assign(&mut workspace, local, Some(Options::default()));
+    let local_raw = fs::read_to_string(&local_file).unwrap();
+    assert!(local_raw.contains("tools: [\"Read\"]"));
+    fs::write(&global_file, format!("{raw}An external change.\n")).unwrap();
+    assert!(
+        workspace
+            .change_subagents(Action::Remove {
+                id: definition().id
+            })
+            .is_err()
+    );
+    assert!(
+        fs::read_to_string(&global_file)
+            .unwrap()
+            .ends_with("An external change.\n")
+    );
+    assert_eq!(fs::read_to_string(&local_file).unwrap(), local_raw);
+}
+
+#[test]
+fn every_adapter_can_export_and_read_a_basic_definition() {
+    for name in [
+        "codex",
+        "claude_code",
+        "opencode",
+        "gemini",
+        "antigravity",
+        "oh_my_pi",
+        "pi",
+    ] {
+        let adapter = adapters::get(name).unwrap();
+        let definition = definition();
+        let raw = (adapter.render)(&definition, &definition.instructions, None).unwrap();
+        let (parsed, permissions) =
+            adapters::parse(adapter, name, &definition.id, &raw).expect(name);
+        assert_eq!(parsed.description, definition.description);
+        assert_eq!(parsed.instructions, definition.instructions);
+        assert!(permissions.is_none());
+        if adapter.tools.is_some() {
+            let requested = vec!["read".into(), "search".into()];
+            let raw =
+                (adapter.render)(&definition, &definition.instructions, Some(&requested)).unwrap();
+            let (_, permissions) =
+                adapters::parse(adapter, name, &definition.id, &raw).expect(name);
+            assert_eq!(permissions, Some(requested));
+        }
+    }
+}
+
+#[test]
+fn refuses_existing_subagent_and_never_writes_through_a_project_symlink() {
+    use std::os::unix::fs::symlink;
+
+    let (_temp, mut workspace, global_file, local_file, global, local) = fixture();
+    let definition = definition();
+    workspace
+        .change_subagents(Action::Save {
+            previous: None,
+            definition: definition.clone(),
+        })
+        .unwrap();
+    let existing = "Manual file.";
+    fs::create_dir_all(global_file.parent().unwrap()).unwrap();
+    fs::write(&global_file, existing).unwrap();
+    let make_assignment = |target| Action::Assign {
+        id: definition.id.clone(),
+        target,
+        options: Some(Options::default()),
+    };
+    assert_eq!(
+        workspace
+            .change_subagents(make_assignment(global))
+            .unwrap_err(),
+        "Subagent file already exists"
+    );
+    assert_eq!(fs::read_to_string(&global_file).unwrap(), existing);
+
+    let external = workspace.home.join("outside");
+    fs::create_dir(&external).unwrap();
+    symlink(&external, local_file.parent().unwrap().parent().unwrap()).unwrap();
+    assert!(
+        workspace
+            .change_subagents(make_assignment(local))
+            .unwrap_err()
+            .contains("symbolic link")
+    );
+    assert!(fs::read_dir(external).unwrap().next().is_none());
+    assert!(
+        workspace.subagents.entries[&definition.id]
+            .assignments
+            .is_empty()
+    );
+}
+
+#[test]
+fn previews_unsupported_files_and_deletes_only_the_selected_revision() {
+    let (_temp, mut workspace, global_file, local_file, global, _) = fixture();
+    let raw = "---\nname: test-reviewer\ndescription: Review tests\ncustom_field: custom\n---\nInspect the tests.\n";
+    for path in [&global_file, &local_file] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, raw).unwrap();
+    }
+    let found = workspace
+        .subagent_discoveries()
+        .into_iter()
+        .find(|item| item.target == global)
+        .unwrap();
+    assert!(found.definition.is_none());
+    assert_eq!(found.raw, raw);
+    assert_eq!(found.import_description.as_deref(), Some("Review tests"));
+    assert_eq!(found.import_instructions, "Inspect the tests.");
+    let delete = || Action::DeleteDiscovered {
+        target: global.clone(),
+        id: found.id.clone(),
+        revision: found.revision.clone(),
+    };
+    fs::write(&global_file, "External edit").unwrap();
+    assert!(workspace.change_subagents(delete()).is_err());
+    assert_eq!(fs::read_to_string(&global_file).unwrap(), "External edit");
+    fs::write(&global_file, raw).unwrap();
+    workspace.change_subagents(delete()).unwrap();
+    assert!(!global_file.exists());
+    assert_eq!(fs::read_to_string(local_file).unwrap(), raw);
+}
+
+#[test]
+fn uses_definition_permissions_for_new_assignments() {
+    let (_temp, mut workspace, global_file, _, global, _) = fixture();
+    let mut definition = definition();
+    definition.permissions = Some(vec!["read".into()]);
+    workspace
+        .change_subagents(Action::Save {
+            previous: None,
+            definition,
+        })
+        .unwrap();
+    assign(&mut workspace, global, Some(Options::default()));
+    assert!(
+        fs::read_to_string(global_file)
+            .unwrap()
+            .contains("tools: [\"Read\"]")
+    );
+}
+
+#[test]
+fn excludes_primary_agents_from_discovery() {
+    let adapter = adapters::get("opencode").unwrap();
+    let primary = "---\nmode: primary\ndescription: Main agent\n---\nRespond to users.\n";
+    assert!(adapters::import_fields(adapter, primary).is_none());
+}
+
+#[test]
+fn templates_map_common_fields_and_preserve_native_tool_restrictions() {
+    let mut definition = definition();
+    definition
+        .settings
+        .insert("effort".into(), serde_json::json!("high"));
+    definition
+        .settings
+        .insert("maxTurns".into(), serde_json::json!(7));
+    definition
+        .settings
+        .insert("background".into(), serde_json::json!(false));
+    let claude = adapters::get("claude_code").unwrap();
+    let exact = serde_json::from_value(serde_json::json!({
+        "model": "sonnet",
+        "effort": "low",
+        "permissionMode": "plan",
+        "tools": ["Grep", "Skill"],
+        "disallowedTools": ["Bash"]
+    }))
+    .unwrap();
+    let generated = adapters::render(
+        claude,
+        &definition,
+        &definition.instructions,
+        Some(&["search".into()]),
+        &exact,
+    )
+    .unwrap();
+    assert!(generated.contains("background: false"));
+    assert!(generated.contains("maxTurns: 7"));
+    let (reloaded, permissions) =
+        adapters::parse(claude, "claude_code", &definition.id, &generated).unwrap();
+    assert!(permissions.is_none());
+    assert_eq!(
+        reloaded.profiles["claude_code"]["tools"],
+        serde_json::json!(["Grep", "Skill"])
+    );
+    assert_eq!(reloaded.profiles["claude_code"]["effort"], "low");
+    assert_eq!(
+        reloaded.profiles["claude_code"]["disallowedTools"],
+        serde_json::json!(["Bash"])
+    );
+
+    let codex = adapters::get("codex").unwrap();
+    let generated = adapters::render(
+        codex,
+        &definition,
+        &definition.instructions,
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(generated.contains("model_reasoning_effort = \"high\""));
+    assert!(!generated.contains("maxTurns"));
+    assert!(!generated.contains("background"));
+    assert!(adapters::parse(codex, "codex", &definition.id, &generated).is_some());
+}
+
+#[test]
+fn scoped_models_override_the_subagent_profile() {
+    let (_temp, mut workspace, global_file, local_file, global, local) = fixture();
+    let mut definition = definition();
+    definition.profiles.insert(
+        "claude_code".into(),
+        serde_json::from_value(serde_json::json!({"model":"sonnet"})).unwrap(),
+    );
+    workspace
+        .change_subagents(Action::Save {
+            previous: None,
+            definition,
+        })
+        .unwrap();
+    assign(&mut workspace, global.clone(), Some(Options::default()));
+    assign(&mut workspace, local.clone(), Some(Options::default()));
+    assert!(
+        fs::read_to_string(&global_file)
+            .unwrap()
+            .contains("model: \"sonnet\"")
+    );
+    assert!(
+        fs::read_to_string(&local_file)
+            .unwrap()
+            .contains("model: \"sonnet\"")
+    );
+    assign(
+        &mut workspace,
+        local,
+        Some(Options {
+            settings: serde_json::from_value(serde_json::json!({"model":"opus"})).unwrap(),
+            ..Options::default()
+        }),
+    );
+    assert!(
+        fs::read_to_string(&local_file)
+            .unwrap()
+            .contains("model: \"opus\"")
+    );
+    assert!(
+        fs::read_to_string(&global_file)
+            .unwrap()
+            .contains("model: \"sonnet\"")
+    );
+}
+
+#[test]
+fn other_templates_round_trip_runtime_settings() {
+    let definition = definition();
+    let cases = [
+        (
+            "antigravity",
+            serde_json::json!({"model":"flash","commandExecutionPolicy":"sandbox"}),
+        ),
+        (
+            "gemini",
+            serde_json::json!({"model":"inherit","maxTurns":12,"timeout":2}),
+        ),
+        (
+            "oh_my_pi",
+            serde_json::json!({"model":["openai/example","@smol"],"effort":"low","tools":[]}),
+        ),
+        (
+            "opencode",
+            serde_json::json!({"model":"anthropic/example#high","maxSteps":8,"permissions":[{"action":"shell","resource":"*","effect":"deny"}]}),
+        ),
+    ];
+    for (agent, input) in cases {
+        let adapter = adapters::get(agent).unwrap();
+        let profile = serde_json::from_value(input.clone()).unwrap();
+        let raw = adapters::render(
+            adapter,
+            &definition,
+            &definition.instructions,
+            None,
+            &profile,
+        )
+        .unwrap();
+        let (reloaded, _) = adapters::parse(adapter, agent, &definition.id, &raw).expect(agent);
+        assert_eq!(
+            serde_json::to_value(&reloaded.profiles[agent]).unwrap(),
+            input
+        );
+    }
+}
+
+#[test]
+fn pi_subagents_use_standard_paths_and_preserve_exact_tools() {
+    let (temp, mut workspace, _, _, _, local) = fixture();
+    let home = temp.path().canonicalize().unwrap();
+    let pi_folder = home.join(".pi/agent");
+    let agents = pi_folder.join("agents");
+    fs::create_dir_all(&agents).unwrap();
+    let chain = agents.join("review.chain.md");
+    fs::write(&chain, "Unmanaged chain").unwrap();
+    workspace.local.agents.insert(
+        "pi".into(),
+        super::super::super::AgentSettings {
+            enabled: true,
+            folder: Some(pi_folder),
+        },
+    );
+    let global = Target {
+        agent: "pi".into(),
+        project: None,
+    };
+    let local = Target {
+        project: local.project,
+        ..global.clone()
+    };
+    let global_file = agents.join("test-reviewer.md");
+    let local_file = home.join("work/.pi/agents/test-reviewer.md");
+    let raw = "---\nname: test-reviewer\ndescription: Review\nmodel: anthropic/example\nthinking: high\nasync: false\ntools:\n  - grep\n  - mcp:docs/search\nexcludeTools: bash\nmaxSubagentDepth: 0\n---\nReview the tests.\n";
+    fs::write(&global_file, raw).unwrap();
+    let found = workspace.subagent_discoveries();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].definition.is_some());
+    workspace
+        .change_subagents(Action::Adopt {
+            target: global,
+            id: definition().id,
+            revision: found[0].revision.clone(),
+        })
+        .unwrap();
+    assert_eq!(fs::read_to_string(&global_file).unwrap(), raw);
+    assign(&mut workspace, local.clone(), Some(Options::default()));
+    let rendered = fs::read_to_string(&local_file).unwrap();
+    assert!(rendered.contains("tools: |-\n  grep, mcp:docs/search"));
+    assert!(rendered.contains("excludeTools: |-\n  bash"));
+    assert!(rendered.contains("model: |-\n  anthropic/example"));
+    assert!(rendered.contains("async: false"));
+    assert!(rendered.contains("maxSubagentDepth: 0"));
+    assign(&mut workspace, local, None);
+    assert!(!local_file.exists());
+    assert_eq!(fs::read_to_string(&global_file).unwrap(), raw);
+    assert_eq!(fs::read_to_string(chain).unwrap(), "Unmanaged chain");
+}

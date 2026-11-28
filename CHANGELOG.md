@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Added
+
+- Manage reusable subagents across supported agents and projects, with project instructions, tool
+  permissions, and adoption of compatible local definitions.
+- Configure subagent models, reasoning, and agent-specific fields in a shared editor. Preserve
+  supported settings when importing native definitions.
+- Manage Pi subagent definitions for the `pi-subagents` extension at user and project scope.
+- Preview, copy, or explicitly remove discovered subagent files. Hide the Subagents section from
+  Settings.
+
+### Changed
+
+- Match subagent editor dropdowns to the Settings language picker.
+- Show locally enabled MCP server names in the Projects list and reveal paths on hover.
+- Store settings, the MCP library, and projects in `~/.config/patchbay`.
+- Load each catalog source on demand and display up to ten servers per search.
+
+### Fixed
+
+- Read MCP HTTP header variables from the zsh startup environment when Patchbay is opened from the
+  Dock and its process lacks those variables.
+
+- Allow editing the address of imported Codex HTTP servers that include a redundant transport
+  marker.
+
 ## 0.4.1 — 2026-11-28
 
 ### Fixed

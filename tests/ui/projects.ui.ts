@@ -8,6 +8,7 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     desktop,
 }) => {
     const pi = { ...codex, id: "pi", name: "Pi" };
+    const server = { ...fixtureServer, name: "Fixture tools" };
     const project: Project = {
         id: "work",
         name: "Work",
@@ -24,9 +25,9 @@ test("creates a project, assigns a server per agent and refreshes the open proje
         },
     };
     await desktop.open({
-        sections: { projects: true, catalog: true, official: true, github: true },
+        sections: { projects: true, catalog: true, subagents: true, official: true, github: true },
         agents: [codex, pi],
-        servers: [fixtureServer],
+        servers: [server],
     });
     await page.getByRole("button", { name: "Projects", exact: true }).click();
     await page.getByRole("button", { name: "Add project" }).click();
@@ -46,9 +47,18 @@ test("creates a project, assigns a server per agent and refreshes the open proje
         { projects: [project] },
     );
     await dialog.getByRole("button", { name: "Save" }).click();
-    await page.getByRole("button", { name: project.name, exact: true }).click();
-    const global = page.getByRole("switch", { name: "Codex · fixture" });
-    const local = page.getByRole("switch", { name: "Pi · fixture" });
+    const projectLink = page.getByRole("button", { name: project.name, exact: true });
+    const localServers = page.getByRole("row", { name: project.name }).getByRole("cell").first();
+    await expect(
+        page.getByRole("columnheader", { name: "Locally enabled MCP servers" }),
+    ).toBeVisible();
+    await expect(localServers).toHaveText("None");
+    await expect(page.getByText(project.folder, { exact: true })).toBeHidden();
+    await projectLink.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(project.folder);
+    await projectLink.click();
+    const global = page.getByRole("switch", { name: "Codex · Fixture tools" });
+    const local = page.getByRole("switch", { name: "Pi · Fixture tools" });
     await expect(global).toBeChecked();
     await expect(global).toBeDisabled();
     await expect(global).toHaveAccessibleDescription("Enabled globally");
@@ -77,8 +87,10 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await local.click();
     await expect(local).toBeChecked();
     await expect(local).toHaveAccessibleDescription("Enabled in this project");
+    await page.getByRole("button", { name: "Back to Projects" }).click();
+    await expect(localServers).toHaveText(server.name);
     await page.getByRole("button", { name: "Library", exact: true }).click();
-    await page.getByRole("switch", { name: "Pi · fixture" }).click();
+    await page.getByRole("switch", { name: "Pi · Fixture tools" }).click();
     const conflict = page.getByRole("dialog", { name: "MCP is assigned to projects" });
     await expect(conflict).toBeVisible();
     await conflict.getByRole("button", { name: "Work", exact: true }).click();
@@ -115,7 +127,7 @@ test("creates a project, assigns a server per agent and refreshes the open proje
 test("edits a project and confirms removing it from the catalog", async ({ page, desktop }) => {
     const project: Project = { id: "work", name: "Work", folder: "/fixture/work", agents: {} };
     await desktop.open({
-        sections: { projects: true, catalog: true, official: true, github: true },
+        sections: { projects: true, catalog: true, subagents: true, official: true, github: true },
         projects: [project],
     });
     await page.getByRole("button", { name: "Projects", exact: true }).click();

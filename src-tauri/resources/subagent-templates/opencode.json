@@ -1,0 +1,37 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "text"
+    },
+    {
+        "key": "maxSteps",
+        "native": "steps",
+        "kind": "integer"
+    },
+    {
+        "key": "permissions",
+        "native": "permissions",
+        "kind": "permissions"
+    },
+    {
+        "key": "nativeColor",
+        "native": "color",
+        "kind": "text"
+    },
+    {
+        "key": "hidden",
+        "native": "hidden",
+        "kind": "boolean"
+    },
+    {
+        "key": "disabled",
+        "native": "disabled",
+        "kind": "boolean"
+    },
+    {
+        "key": "request",
+        "native": "request",
+        "kind": "json"
+    }
+]

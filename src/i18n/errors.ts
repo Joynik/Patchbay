@@ -1,10 +1,22 @@
 import type { Messages } from "./index";
 
 const backendErrors: [RegExp, keyof Messages][] = [
+    [/invalid (generated )?subagent setting/i, "subagentInvalid"],
+    [
+        /invalid subagent definition|invalid subagent permission|select at least one subagent tool|unknown subagent/i,
+        "subagentInvalid",
+    ],
+    [
+        /subagent ID .*catalog|subagent file (already (exists|assigned)|is already assigned)/i,
+        "errorConfigConflict",
+    ],
+    [/subagent (permissions are|assignment is) unsupported/i, "subagentPermissionsUnsupported"],
+    [/subagent has unsupported native settings/i, "subagentNativeUnsupported"],
     [
         /this server name is already in the library|this key belongs to a different library server/i,
         "errorDuplicateServer",
     ],
+    [/the imported server has additional settings/i, "errorImportedDestination"],
     [/configuration changes are pending/i, "errorConfigPending"],
     [
         /MCP ID exists in .*configuration file|different settings for this MCP ID/i,
@@ -20,7 +32,7 @@ const backendErrors: [RegExp, keyof Messages][] = [
     ],
     [/not permitted|permission denied|access denied/i, "errorAccess"],
     [
-        /settings folder not found|configuration was not found|folder is missing|choose an existing .*folder|no such file/i,
+        /agent folder is unavailable|settings folder not found|configuration was not found|folder is missing|choose an existing .*folder|no such file/i,
         "errorMissingFolder",
     ],
     [

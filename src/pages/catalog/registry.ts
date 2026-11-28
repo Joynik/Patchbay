@@ -28,6 +28,8 @@ export type Entry = {
     options: InstallOption[];
 };
 
+export const CATALOG_LIMIT = 10;
+
 export const endpoints = {
     official: "https://registry.modelcontextprotocol.io/v0.1/servers",
     github: "https://api.mcp.github.com/2025-09-15/v0/servers",
@@ -75,7 +77,7 @@ export async function registryPage(
     page?: number,
 ) {
     const url = new URL(endpoints[source]);
-    url.searchParams.set("limit", source === "official" ? "30" : "100");
+    url.searchParams.set("limit", String(page !== undefined || cursor ? 100 : CATALOG_LIMIT));
     if (source === "github" && page !== undefined) {
         url.searchParams.set("per_page", "100");
         url.searchParams.set("page", String(page));

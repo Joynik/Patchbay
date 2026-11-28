@@ -1,0 +1,39 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "text",
+        "choices": ["inherit"]
+    },
+    {
+        "key": "maxTurns",
+        "native": "max_turns",
+        "kind": "integer"
+    },
+    {
+        "key": "tools",
+        "native": "tools",
+        "kind": "list"
+    },
+    {
+        "key": "timeout",
+        "native": "timeout_mins",
+        "kind": "integer"
+    },
+    {
+        "key": "temperature",
+        "native": "temperature",
+        "kind": "number"
+    },
+    {
+        "key": "mcpServers",
+        "native": "mcpServers",
+        "kind": "json"
+    },
+    {
+        "key": "kind",
+        "native": "kind",
+        "kind": "select",
+        "choices": ["local"]
+    }
+]

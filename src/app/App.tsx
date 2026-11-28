@@ -5,6 +5,7 @@ import {
     LibraryBig,
     RefreshCw,
     Settings2,
+    UsersRound,
     Waypoints,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -19,13 +20,15 @@ import { Dashboard } from "../pages/Dashboard";
 import { Library } from "../pages/Library";
 import { Projects } from "../pages/Projects";
 import { Settings } from "../pages/Settings";
+import { Subagents } from "../pages/Subagents";
 import { type Action, change, load, showMainWindow, type Snapshot } from "./api";
 
 const pages = {
     dashboard: LayoutDashboard,
     library: LibraryBig,
-    catalog: Compass,
+    subagents: UsersRound,
     projects: FolderKanban,
+    catalog: Compass,
     settings: Settings2,
 };
 type Page = keyof typeof pages;
@@ -56,6 +59,9 @@ export function App() {
     const visiblePages = Object.entries(pages).filter(([key]) => {
         if (key === "catalog") {
             return data?.sections.catalog && (data.sections.github || data.sections.official);
+        }
+        if (key === "subagents") {
+            return data?.sections.subagents;
         }
         return key !== "projects" || data?.sections.projects;
     });
@@ -184,11 +190,14 @@ export function App() {
                         }}
                     />
                 )}
+                {data && page === "subagents" && (
+                    <Subagents data={data} t={t} busy={busy} act={perform} />
+                )}
                 {data && page === "catalog" && (
                     <Catalog
                         sections={data.sections}
                         t={t}
-                        key={catalogRefresh}
+                        refresh={catalogRefresh}
                         search={catalogSearch}
                         setSearch={(source, query) =>
                             setCatalogSearch((previous) => ({ ...previous, [source]: query }))

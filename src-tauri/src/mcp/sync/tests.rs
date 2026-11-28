@@ -25,7 +25,7 @@ fn hides_discoveries_per_agent_without_editing_configurations() {
     let pi_source = r#"{"mcpServers":{"example":{"command":"pi-tool"}}}"#;
     fs::write(&codex_file, codex_source).unwrap();
     fs::write(&pi_file, pi_source).unwrap();
-    let library = root.path().join("patchbay/library.json");
+    let library = workspace.config.join(MCP_FILE);
     let library_before = fs::read(&library).unwrap();
     let set_hidden = |hidden| Action::DiscoveryVisibility {
         key: "example".into(),
@@ -290,7 +290,7 @@ fn preserves_opencode_jsonc_comments() {
 #[test]
 fn rejected_library_changes_leave_saved_state_and_agent_files_intact() {
     let (root, codex_file, mut workspace) = fixture();
-    let library_file = root.path().join("patchbay/library.json");
+    let library_file = workspace.config.join(MCP_FILE);
     let connection = Connection::http("https://example.test/mcp".into());
     let add = |name: &str, connection: Connection| Action::Add {
         key: None,
@@ -546,7 +546,7 @@ fn restores_text_size_and_agent_order_from_local_settings() {
     let (root, config_file, mut workspace) = fixture();
     let data = root.path().join("patchbay");
     fs::write(
-        data.join("local.json"),
+        workspace.config.join(SETTINGS_FILE),
         r#"{"theme":"light","locale":"en","agents":{}}"#,
     )
     .unwrap();
@@ -821,7 +821,7 @@ fn ignores_retired_agent_assignments_without_changing_pi_configuration() {
     let server = &mut workspace.library.servers[0];
     server.agents.insert("thinkrail".into());
     let id = server.id.clone();
-    storage::save(&workspace.data.join("library.json"), &workspace.library).unwrap();
+    storage::save(&workspace.config.join(MCP_FILE), &workspace.library).unwrap();
 
     let snapshot = workspace.change(Action::Remove { server: id }).unwrap();
     assert!(snapshot.servers.is_empty());
@@ -974,6 +974,64 @@ fn edits_adopted_pi_connection_to_use_environment_headers() {
     assert_eq!(entries["context7"]["exposure"], "direct");
     assert_eq!(entries["neighbor"], json!({"command": "keep"}));
     assert_eq!(adapter.decode(&entries["context7"]), Some(connection));
+}
+
+#[test]
+fn rejects_port_changes_when_adopted_codex_http_server_has_custom_headers() {
+    let adapter = adapters::get("codex").unwrap();
+    let original = json!({
+        "type": "http",
+        "url": "http://127.0.0.1:9876",
+        "http_headers": {"X-Custom": "fixture"}
+    });
+    let connection = Connection::http("http://127.0.0.1:9877".into());
+    assert!(
+        edit_imported_connection(adapter, &original, &connection)
+            .unwrap_err()
+            .contains("additional settings")
+    );
+}
+
+#[test]
+fn edits_port_of_disabled_adopted_codex_http_server() {
+    let (_root, file, mut workspace) = fixture();
+    let original = "[mcp_servers.blender]\ntype = 'http'\nurl = 'http://127.0.0.1:9876'\nenabled = false\n\n[mcp_servers.other]\ncommand = 'keep'\n";
+    fs::write(&file, original).unwrap();
+    let adopted = workspace
+        .change(Action::Adopt {
+            agents: vec!["codex".into()],
+            key: "blender".into(),
+            expected: None,
+        })
+        .unwrap();
+    let connection = Connection::http("http://127.0.0.1:9877".into());
+    let updated = workspace
+        .change(Action::Edit {
+            server: adopted.servers[0].id.clone(),
+            name: "Blender".into(),
+            description: String::new(),
+            homepage: None,
+            documentation: None,
+            connection: connection.clone(),
+        })
+        .unwrap();
+    assert!(!updated.servers[0].enabled);
+    assert_eq!(updated.servers[0].connection, connection);
+    assert_eq!(
+        load_library(&workspace.config).unwrap().servers[0].connection,
+        connection
+    );
+    let entries = adapters::get("codex")
+        .unwrap()
+        .read(&fs::read_to_string(file).unwrap())
+        .unwrap();
+    assert_eq!(
+        entries,
+        adapters::get("codex")
+            .unwrap()
+            .read("[mcp_servers.other]\ncommand = 'keep'\n")
+            .unwrap()
+    );
 }
 
 #[test]
@@ -1267,6 +1325,7 @@ fn persists_section_preferences_and_imports_without_applying() {
     workspace
         .change(Action::Sections {
             sections: super::super::Sections {
+                subagents: true,
                 projects: true,
                 github: false,
                 ..before.sections

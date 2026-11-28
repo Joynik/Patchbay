@@ -505,9 +505,9 @@ test("updates a settings folder and enables the agent", async ({ page, desktop }
     await page.getByRole("button", { name: "Settings" }).click();
     const heading = page.getByRole("heading", { name: "Codex" });
     await expect(heading).toBeVisible();
-    await expect(page.getByRole("navigation").getByRole("button", { name: "Agents" })).toHaveCount(
-        0,
-    );
+    await expect(
+        page.getByRole("navigation").getByRole("button", { name: "Agents", exact: true }),
+    ).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Manage · Codex" })).toBeDisabled();
     await page.getByRole("button", { name: "Set folder" }).click();
     const dialog = page.getByRole("dialog");

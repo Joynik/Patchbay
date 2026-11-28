@@ -3,10 +3,27 @@ import { useId, useState } from "react";
 
 import { type Action, pickProjectFolder, type Project, type Snapshot } from "../app/api";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
+import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
 import type { Messages } from "../i18n";
 import { backendError, inputError } from "../i18n/errors";
 import { ProjectServers } from "./projects/ProjectServers";
+import { SubagentTable } from "./subagents/SubagentTable";
+
+function localServerNames(project: Project, servers: Snapshot["servers"]) {
+    const enabled = new Set<string>();
+    for (const agent of Object.values(project.agents)) {
+        for (const [id, status] of Object.entries(agent.servers)) {
+            if (status.state === "local") {
+                enabled.add(id);
+            }
+        }
+    }
+    return servers
+        .filter((server) => enabled.has(server.id))
+        .map((server) => server.name)
+        .join(", ");
+}
 
 export function Projects({
     data,
@@ -62,6 +79,12 @@ export function Projects({
                     back={() => setSelected(undefined)}
                     {...{ data, t, busy, act }}
                 />
+                {data.sections.subagents && (
+                    <section className="stack mt-6" aria-label={t.subagents}>
+                        <h3 className="section-heading">{t.subagents}</h3>
+                        <SubagentTable project={project.id} {...{ data, t, busy, act }} />
+                    </section>
+                )}
                 {errors.length > 0 && key !== dismissedProjectErrors && (
                     <ErrorDialog t={t} close={() => setDismissedProjectErrors(key)}>
                         <ul>
@@ -98,7 +121,10 @@ export function Projects({
                         <thead>
                             <tr>
                                 <th scope="col">{t.name}</th>
-                                <th scope="col">{t.projectFolder}</th>
+                                <th scope="col">{t.projectLocalServers}</th>
+                                {data.sections.subagents && (
+                                    <th scope="col">{t.projectLocalSubagents}</th>
+                                )}
                                 <th scope="col">
                                     <span className="sr-only">{t.actions}</span>
                                 </th>
@@ -107,16 +133,33 @@ export function Projects({
                         <tbody>
                             {data.projects.map((item) => (
                                 <tr key={item.id}>
-                                    <th scope="row">
-                                        <button
-                                            type="button"
-                                            className="project-link"
-                                            onClick={() => setSelected(item.id)}
-                                        >
-                                            {item.name}
-                                        </button>
+                                    <th scope="row" aria-label={item.name}>
+                                        <HoverTooltip content={item.folder}>
+                                            <button
+                                                type="button"
+                                                className="project-link"
+                                                onClick={() => setSelected(item.id)}
+                                            >
+                                                {item.name}
+                                            </button>
+                                        </HoverTooltip>
                                     </th>
-                                    <td className="path">{item.folder}</td>
+                                    <td>
+                                        {localServerNames(item, data.servers) || t.noLocalServers}
+                                    </td>
+                                    {data.sections.subagents && (
+                                        <td>
+                                            {data.subagents?.entries
+                                                .filter((entry) =>
+                                                    entry.assignments.some(
+                                                        ({ target, active }) =>
+                                                            active && target.project === item.id,
+                                                    ),
+                                                )
+                                                .map(({ definition }) => definition.name)
+                                                .join(", ") || t.noLocalServers}
+                                        </td>
+                                    )}
                                     <td>
                                         <div className="flex justify-end gap-1">
                                             <button

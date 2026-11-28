@@ -1,0 +1,34 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "select",
+        "choices": ["inherit", "flash", "pro"]
+    },
+    {
+        "key": "tools",
+        "native": "tools",
+        "kind": "list"
+    },
+    {
+        "key": "mcpServers",
+        "native": "mcpServers",
+        "kind": "json"
+    },
+    {
+        "key": "commandExecutionPolicy",
+        "native": "commandExecutionPolicy",
+        "kind": "select",
+        "choices": ["off", "auto", "eager", "sandbox"]
+    },
+    {
+        "key": "skills",
+        "native": "skills",
+        "kind": "list"
+    },
+    {
+        "key": "plugins",
+        "native": "plugins",
+        "kind": "list"
+    }
+]

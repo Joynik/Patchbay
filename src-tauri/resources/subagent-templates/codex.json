@@ -1,0 +1,36 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "text",
+        "choices": ["gpt-6-luna", "gpt-6.2-sol"]
+    },
+    {
+        "key": "effort",
+        "native": "model_reasoning_effort",
+        "kind": "select",
+        "choices": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+    },
+    {
+        "key": "reasoningSummary",
+        "native": "model_reasoning_summary",
+        "kind": "select",
+        "choices": ["auto", "concise", "detailed", "none"]
+    },
+    {
+        "key": "verbosity",
+        "native": "model_verbosity",
+        "kind": "select",
+        "choices": ["low", "medium", "high"]
+    },
+    {
+        "key": "features",
+        "native": "features",
+        "kind": "json"
+    },
+    {
+        "key": "skills",
+        "native": "skills",
+        "kind": "json"
+    }
+]

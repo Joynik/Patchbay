@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { SubagentAction, SubagentSnapshot } from "./subagents";
+
 export type EnvHeaders = Record<string, { env: string }>;
 
 export type Connection =
@@ -87,12 +89,14 @@ export interface Project {
 
 export interface Sections {
     projects: boolean;
+    subagents: boolean;
     catalog: boolean;
     official: boolean;
     github: boolean;
 }
 
 export interface Snapshot {
+    subagents?: SubagentSnapshot;
     sections: Sections;
     projects: Project[];
     servers: Server[];
@@ -104,6 +108,7 @@ export interface Snapshot {
 }
 
 export type Action =
+    | { type: "subagents"; action: SubagentAction }
     | ({ type: "add"; key: string; disabled?: boolean } & ServerDetails)
     | ({ type: "edit"; server: string } & ServerDetails)
     | { type: "remove"; server: string }

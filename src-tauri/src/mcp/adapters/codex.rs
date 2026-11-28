@@ -6,6 +6,10 @@ use toml_edit::{DocumentMut, Item, Table, de, ser};
 pub struct Codex;
 
 impl Adapter for Codex {
+    fn has_redundant_type(&self, value: &Value, connection: &Connection) -> bool {
+        matches!(connection, Connection::Http { .. }) && value["type"] == "http"
+    }
+
     fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
         super::header_template("codex")
     }

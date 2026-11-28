@@ -174,6 +174,7 @@ pub enum TextSize {
 #[serde(default)]
 pub struct Sections {
     pub projects: bool,
+    pub subagents: bool,
     pub catalog: bool,
     pub official: bool,
     pub github: bool,
@@ -183,6 +184,7 @@ impl Default for Sections {
     fn default() -> Self {
         Self {
             projects: false,
+            subagents: true,
             catalog: true,
             official: true,
             github: true,

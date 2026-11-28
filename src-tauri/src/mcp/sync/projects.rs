@@ -2,9 +2,9 @@ use super::*;
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct Project {
-    id: String,
+    pub(super) id: String,
     name: String,
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
     #[serde(default)]
     assignments: BTreeMap<String, BTreeMap<String, ProjectEntry>>,
 }
@@ -39,7 +39,7 @@ struct ProjectStatus {
 
 impl Workspace {
     fn save_projects(&self) -> Result<(), String> {
-        storage::save(&self.data.join("projects.json"), &self.projects)
+        storage::save(&self.config.join(PROJECT_FILE), &self.projects)
     }
 
     pub(super) fn save_project(
@@ -72,7 +72,9 @@ impl Workspace {
                 .iter_mut()
                 .find(|project| project.id == id)
                 .ok_or("Unknown project")?;
-            if project.folder != folder && !project.assignments.is_empty() {
+            if project.folder != folder
+                && (!project.assignments.is_empty() || self.subagents.uses_project(&project.id))
+            {
                 return Err(
                     "Remove the project's MCP assignments before changing its folder".into(),
                 );
@@ -96,7 +98,7 @@ impl Workspace {
             .iter()
             .position(|project| project.id == id)
             .ok_or("Unknown project")?;
-        if !self.projects[index].assignments.is_empty() {
+        if !self.projects[index].assignments.is_empty() || self.subagents.uses_project(id) {
             return Err("Remove the project's MCP assignments before deleting the project".into());
         }
         self.projects.remove(index);

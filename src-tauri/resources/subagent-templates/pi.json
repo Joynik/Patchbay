@@ -1,0 +1,200 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "text"
+    },
+    {
+        "key": "effort",
+        "native": "thinking",
+        "kind": "select",
+        "choices": ["off", "minimal", "low", "medium", "high", "xhigh"]
+    },
+    {
+        "key": "background",
+        "native": "async",
+        "kind": "boolean"
+    },
+    {
+        "key": "tools",
+        "native": "tools",
+        "kind": "list"
+    },
+    {
+        "key": "disallowedTools",
+        "native": "excludeTools",
+        "kind": "list"
+    },
+    {
+        "key": "timeoutMs",
+        "native": "timeoutMs",
+        "kind": "integer"
+    },
+    {
+        "key": "toolTimeoutMs",
+        "native": "toolTimeoutMs",
+        "kind": "integer"
+    },
+    {
+        "key": "systemPromptMode",
+        "native": "systemPromptMode",
+        "kind": "select",
+        "choices": ["replace", "append"]
+    },
+    {
+        "key": "defaultContext",
+        "native": "defaultContext",
+        "kind": "select",
+        "choices": ["fresh", "fork"]
+    },
+    {
+        "key": "aliases",
+        "native": "aliases",
+        "kind": "list",
+        "aliases": ["alias"]
+    },
+    {
+        "key": "skills",
+        "native": "skills",
+        "kind": "list",
+        "aliases": ["skill"]
+    },
+    {
+        "key": "package",
+        "native": "package",
+        "kind": "text"
+    },
+    {
+        "key": "output",
+        "native": "output",
+        "kind": "text"
+    },
+    {
+        "key": "launcher",
+        "native": "launcher",
+        "kind": "text"
+    },
+    {
+        "key": "inheritProjectContext",
+        "native": "inheritProjectContext",
+        "kind": "boolean"
+    },
+    {
+        "key": "inheritGlobalContext",
+        "native": "inheritGlobalContext",
+        "kind": "boolean"
+    },
+    {
+        "key": "inheritSkills",
+        "native": "inheritSkills",
+        "kind": "boolean"
+    },
+    {
+        "key": "defaultProgress",
+        "native": "defaultProgress",
+        "kind": "boolean"
+    },
+    {
+        "key": "interactive",
+        "native": "interactive",
+        "kind": "boolean"
+    },
+    {
+        "key": "advertise",
+        "native": "advertise",
+        "kind": "boolean"
+    },
+    {
+        "key": "allowNestedSubagents",
+        "native": "allowNestedSubagents",
+        "kind": "boolean"
+    },
+    {
+        "key": "fast",
+        "native": "fast",
+        "kind": "boolean"
+    },
+    {
+        "key": "maxSubagentDepth",
+        "native": "maxSubagentDepth",
+        "kind": "nonnegative"
+    },
+    {
+        "key": "allowedAgents",
+        "native": "allowedAgents",
+        "kind": "list"
+    },
+    {
+        "key": "defaultReads",
+        "native": "defaultReads",
+        "kind": "list"
+    },
+    {
+        "key": "skillPath",
+        "native": "skillPath",
+        "kind": "list"
+    },
+    {
+        "key": "extensions",
+        "native": "extensions",
+        "kind": "list"
+    },
+    {
+        "key": "subagentOnlyExtensions",
+        "native": "subagentOnlyExtensions",
+        "kind": "list"
+    },
+    {
+        "key": "mutationTools",
+        "native": "mutationTools",
+        "kind": "list"
+    },
+    {
+        "key": "acceptance",
+        "native": "acceptance",
+        "kind": "json"
+    },
+    {
+        "key": "outputSchema",
+        "native": "outputSchema",
+        "kind": "json"
+    },
+    {
+        "key": "memory",
+        "native": "memory",
+        "kind": "json"
+    },
+    {
+        "key": "machine",
+        "native": "machine",
+        "kind": "json"
+    },
+    {
+        "key": "runner",
+        "native": "runner",
+        "kind": "json"
+    },
+    {
+        "key": "toolBudget",
+        "native": "toolBudget",
+        "kind": "json"
+    },
+    {
+        "key": "permissions",
+        "native": "permissions",
+        "kind": "json",
+        "aliases": ["permission"]
+    },
+    {
+        "key": "outputMode",
+        "native": "outputMode",
+        "kind": "select",
+        "choices": ["inline", "file-only"]
+    },
+    {
+        "key": "acceptanceRole",
+        "native": "acceptanceRole",
+        "kind": "select",
+        "choices": ["writer", "read-only"]
+    }
+]

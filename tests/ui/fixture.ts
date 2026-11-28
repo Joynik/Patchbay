@@ -57,7 +57,13 @@ export const test = base.extend<{ desktop: Desktop }>({
         let state: Snapshot = {
             agents: [codex],
             projects: [],
-            sections: { projects: false, catalog: true, official: true, github: true },
+            sections: {
+                projects: false,
+                catalog: true,
+                subagents: true,
+                official: true,
+                github: true,
+            },
             servers: [],
             locale: "en",
             theme: "dark",

@@ -1,4 +1,4 @@
-import { Eye, Info, Search, Star } from "lucide-react";
+import { Download, Eye, Info, Search, Star } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,6 +8,7 @@ import { HoverTooltip } from "../components/ui/HoverTooltip";
 import type { Messages } from "../i18n";
 import { CatalogDetails } from "./catalog/CatalogDetails";
 import {
+    CATALOG_LIMIT,
     type Draft,
     type Entry,
     fetchStars,
@@ -28,6 +29,7 @@ export function Catalog({
     setSearch,
     source,
     setSource,
+    refresh,
 }: {
     sections: Sections;
     t: Messages;
@@ -36,10 +38,12 @@ export function Catalog({
     setSearch: (source: Source, query: string) => void;
     source: Source;
     setSource: (source: Source) => void;
+    refresh: number;
 }) {
     const selected = sections[source] ? source : sections.official ? "official" : "github";
     const sources = (["github", "official"] as const).filter((item) => sections[item]);
 
+    const [loaded, setLoaded] = useState<Partial<Record<Source, boolean>>>({});
     const [input, setInput] = useState(search);
     const timers = useRef<Partial<Record<Source, ReturnType<typeof setTimeout>>>>({});
 
@@ -80,7 +84,20 @@ export function Catalog({
                         setSearch(selected, input[selected].trim());
                     }}
                 >
+                    {!loaded[selected] && (
+                        <button
+                            className="button primary"
+                            type="button"
+                            onClick={() =>
+                                setLoaded((previous) => ({ ...previous, [selected]: true }))
+                            }
+                        >
+                            <Download size={16} aria-hidden="true" />
+                            {t.catalogLoad}
+                        </button>
+                    )}
                     <input
+                        disabled={!loaded[selected]}
                         type="search"
                         value={input[selected]}
                         onChange={(event) => {
@@ -101,6 +118,7 @@ export function Catalog({
                     <button
                         className="icon-button"
                         type="submit"
+                        disabled={!loaded[selected]}
                         aria-label={t.catalogSearch}
                         title={t.catalogSearch}
                     >
@@ -108,15 +126,17 @@ export function Catalog({
                     </button>
                 </form>
             </div>
-            <Tabs.Content key={selected} value={selected}>
-                <CatalogSearch
-                    key={JSON.stringify([selected, search[selected]])}
-                    source={selected}
-                    t={t}
-                    add={add}
-                    search={search[selected]}
-                />
-            </Tabs.Content>
+            {loaded[selected] && (
+                <Tabs.Content key={selected} value={selected}>
+                    <CatalogSearch
+                        key={JSON.stringify([selected, search[selected], refresh])}
+                        source={selected}
+                        t={t}
+                        add={add}
+                        search={search[selected]}
+                    />
+                </Tabs.Content>
+            )}
         </Tabs.Root>
     );
 }
@@ -133,28 +153,24 @@ function CatalogSearch({
     search: string;
 }) {
     const isOfficial = source === "official";
-    const [official, setOfficial] = useState<Entry[]>([]);
-    const [github, setGithub] = useState<Entry[]>([]);
-    const [cursor, setCursor] = useState("");
-    const [limit, setLimit] = useState(30);
+    const [results, setResults] = useState<Entry[]>();
     const [selected, setSelected] = useState("");
-    const [officialState, setOfficialState] = useState<{ query: string; error?: boolean }>();
     const [attempt, setAttempt] = useState(0);
-    const [paging, setPaging] = useState(false);
-    const [githubState, setGithubState] = useState<"ready" | "error">();
+    const [failed, setFailed] = useState(false);
     const [starCounts, setStarCounts] = useState<Record<string, number>>({});
     const [dismissedLoadError, setDismissedLoadError] = useState(false);
-    const githubMatches = github.filter((entry) =>
-        `${entry.name} ${entry.title} ${entry.description}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-    );
-    const officialCurrent = officialState?.query === search;
-    const entries = isOfficial ? (officialCurrent ? official : []) : githubMatches.slice(0, limit);
+    const query = search.toLowerCase();
+    const entries = (results ?? [])
+        .filter(
+            (entry) =>
+                isOfficial ||
+                `${entry.name} ${entry.title} ${entry.description}`.toLowerCase().includes(query),
+        )
+        .slice(0, CATALOG_LIMIT);
     const selectedEntry = entries.find((entry) => entryId(entry) === selected);
     const repository = selectedEntry?.repository;
     const repositoryStars = new Map(
-        github.flatMap((entry) =>
+        entries.flatMap((entry) =>
             entry.repository && entry.stars !== undefined
                 ? [[entry.repository, entry.stars] as const]
                 : [],
@@ -166,53 +182,26 @@ function CatalogSearch({
     const selectedStars = selectedEntry?.stars;
 
     useEffect(() => {
-        if (!isOfficial) {
-            return undefined;
-        }
         const controller = new AbortController();
         async function load() {
             try {
-                const page = await registryPage("official", search, "", controller.signal);
+                const loadedEntries =
+                    source === "github" && search
+                        ? await githubEntries(controller.signal)
+                        : (await registryPage(source, search, "", controller.signal)).entries;
                 if (!controller.signal.aborted) {
-                    setOfficial(page.entries);
-                    setCursor(page.cursor);
-                    setOfficialState({ query: search });
+                    setResults(loadedEntries);
                 }
             } catch {
                 if (!controller.signal.aborted) {
-                    setOfficial([]);
-                    setCursor("");
-                    setOfficialState({ query: search, error: true });
+                    setFailed(true);
                 }
             }
         }
         void load();
         return () => controller.abort();
         // eslint-disable-next-line react-hooks/exhaustive-effect-dependencies -- retry restarts this fetch.
-    }, [isOfficial, search, attempt]);
-
-    useEffect(() => {
-        if (isOfficial) {
-            return undefined;
-        }
-        const controller = new AbortController();
-        async function load() {
-            try {
-                const results = await githubEntries(controller.signal);
-                if (!controller.signal.aborted) {
-                    setGithub(results);
-                    setGithubState("ready");
-                }
-            } catch {
-                if (!controller.signal.aborted) {
-                    setGithubState("error");
-                }
-            }
-        }
-        void load();
-        return () => controller.abort();
-        // eslint-disable-next-line react-hooks/exhaustive-effect-dependencies -- retry restarts this fetch.
-    }, [isOfficial, attempt]);
+    }, [source, search, attempt]);
 
     useEffect(() => {
         if (!repository || knownStars !== undefined || selectedStars !== undefined) {
@@ -229,44 +218,11 @@ function CatalogSearch({
         return () => controller.abort();
     }, [repository, knownStars, selectedStars]);
 
-    async function loadMore() {
-        setDismissedLoadError(false);
-        if (!isOfficial) {
-            setLimit((current) => current + 30);
-            return;
-        }
-        if (!cursor || !officialCurrent) {
-            return;
-        }
-        setPaging(true);
-        try {
-            const page = await registryPage(
-                "official",
-                search,
-                cursor,
-                AbortSignal.timeout(15_000),
-            );
-            setOfficial((previous) => [...previous, ...page.entries]);
-            setCursor(page.cursor === cursor ? "" : page.cursor);
-            setOfficialState({ query: search });
-        } catch {
-            setOfficialState({ query: search, error: true });
-        } finally {
-            setPaging(false);
-        }
-    }
-
-    const loading = (isOfficial ? !officialCurrent : !githubState) || paging;
-    const failed = isOfficial ? officialCurrent && officialState.error : githubState === "error";
+    const loading = !results && !failed;
 
     function retryLoad() {
         setDismissedLoadError(false);
-        if (isOfficial && cursor) {
-            void loadMore();
-            return;
-        }
-        setOfficialState(undefined);
-        setGithubState(undefined);
+        setFailed(false);
         setAttempt((previous) => previous + 1);
     }
 
@@ -332,17 +288,6 @@ function CatalogSearch({
                     <p className="muted">{t.catalogEmpty}</p>
                 )}
                 {loading && <output className="muted">{t.catalogLoading}</output>}
-                {(!failed || dismissedLoadError) &&
-                    ((officialCurrent && cursor) || githubMatches.length > limit) && (
-                        <button
-                            className="button"
-                            type="button"
-                            onClick={() => void loadMore()}
-                            disabled={paging}
-                        >
-                            {t.catalogMore}
-                        </button>
-                    )}
             </section>
             {selectedEntry && (
                 <CatalogDetails

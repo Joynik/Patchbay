@@ -662,6 +662,9 @@ input[type="checkbox"] {
     gap: 9px;
     margin: 0;
 }
+.subagent-discovery-heading {
+    margin-top: 14px;
+}
 .section-heading svg {
     color: var(--display-accent);
 }
@@ -897,6 +900,11 @@ input[type="checkbox"] {
     flex: 1 1 15rem;
     max-width: 25rem;
     margin-inline-start: auto;
+}
+
+.catalog-search > .button {
+    flex: none;
+    margin-inline-end: var(--space-3);
 }
 
 .catalog-search input {

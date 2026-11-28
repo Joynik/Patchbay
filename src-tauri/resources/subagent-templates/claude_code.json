@@ -1,0 +1,90 @@
+[
+    {
+        "key": "model",
+        "native": "model",
+        "kind": "text",
+        "choices": ["inherit", "haiku", "sonnet", "opus"]
+    },
+    {
+        "key": "effort",
+        "native": "effort",
+        "kind": "select",
+        "choices": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+        "key": "permissionMode",
+        "native": "permissionMode",
+        "kind": "select",
+        "choices": [
+            "default",
+            "acceptEdits",
+            "auto",
+            "dontAsk",
+            "bypassPermissions",
+            "plan",
+            "manual"
+        ]
+    },
+    {
+        "key": "maxTurns",
+        "native": "maxTurns",
+        "kind": "integer"
+    },
+    {
+        "key": "background",
+        "native": "background",
+        "kind": "boolean"
+    },
+    {
+        "key": "tools",
+        "native": "tools",
+        "kind": "list"
+    },
+    {
+        "key": "disallowedTools",
+        "native": "disallowedTools",
+        "kind": "list"
+    },
+    {
+        "key": "skills",
+        "native": "skills",
+        "kind": "list"
+    },
+    {
+        "key": "mcpServers",
+        "native": "mcpServers",
+        "kind": "json"
+    },
+    {
+        "key": "hooks",
+        "native": "hooks",
+        "kind": "json"
+    },
+    {
+        "key": "autoCompactWindow",
+        "native": "autoCompactWindow",
+        "kind": "integer"
+    },
+    {
+        "key": "initialPrompt",
+        "native": "initialPrompt",
+        "kind": "text"
+    },
+    {
+        "key": "omitClaudeMd",
+        "native": "omitClaudeMd",
+        "kind": "boolean"
+    },
+    {
+        "key": "memory",
+        "native": "memory",
+        "kind": "select",
+        "choices": ["user", "project", "local"]
+    },
+    {
+        "key": "isolation",
+        "native": "isolation",
+        "kind": "select",
+        "choices": ["worktree"]
+    }
+]

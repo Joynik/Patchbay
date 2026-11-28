@@ -1,6 +1,8 @@
 import { Check, ChevronDown } from "lucide-react";
 import { Select as Primitive } from "radix-ui";
 
+const emptyOption = "__patchbay_empty_option__";
+
 export function Select({
     id,
     labelledBy,
@@ -16,8 +18,13 @@ export function Select({
     disabled?: boolean;
     onChange: (value: string) => void;
 }) {
+    const hasEmptyOption = options.some(([key]) => key === "");
     return (
-        <Primitive.Root value={value} onValueChange={onChange} disabled={disabled}>
+        <Primitive.Root
+            value={hasEmptyOption && value === "" ? emptyOption : value}
+            onValueChange={(next) => onChange(next === emptyOption ? "" : next)}
+            disabled={disabled}
+        >
             <Primitive.Trigger id={id} aria-labelledby={labelledBy} className="select-trigger">
                 <Primitive.Value />
                 <Primitive.Icon asChild>
@@ -29,7 +36,11 @@ export function Select({
                     <Primitive.Viewport>
                         <Primitive.Group>
                             {options.map(([key, label]) => (
-                                <Primitive.Item key={key} value={key} className="select-option">
+                                <Primitive.Item
+                                    key={key}
+                                    value={key || emptyOption}
+                                    className="select-option"
+                                >
                                     <Primitive.ItemText>{label}</Primitive.ItemText>
                                     <Primitive.ItemIndicator>
                                         <Check size={15} />

@@ -1,0 +1,227 @@
+import { Globe2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useState } from "react";
+
+import type { Action, Snapshot } from "../../app/api";
+import {
+    assignmentFor,
+    type SubagentEntry,
+    type SubagentOptions,
+    type SubagentTarget,
+} from "../../app/subagents";
+import { AgentIcon } from "../../components/ui/AgentIcon";
+import type { Messages } from "../../i18n";
+import { AssignmentEditor } from "./AssignmentEditor";
+
+const defaultOptions: SubagentOptions = { supplement: "", permissions: null };
+
+export type TableProps = {
+    data: Snapshot;
+    t: Messages;
+    busy: boolean;
+    act: (action: Action) => Promise<boolean>;
+};
+
+export function SubagentTable({
+    data,
+    t,
+    busy,
+    act,
+    project = null,
+    edit,
+    remove,
+}: TableProps & {
+    project?: string | null;
+    edit?: (entry: SubagentEntry) => void;
+    remove?: (entry: SubagentEntry) => void;
+}) {
+    const [editing, setEditing] = useState<{ entry: SubagentEntry; target: SubagentTarget }>();
+    const view = data.subagents;
+    const entries = view?.entries ?? [];
+    if (!view || entries.length === 0) {
+        return <p className="panel muted">{t.subagentEmpty}</p>;
+    }
+    function assign(entry: SubagentEntry, target: SubagentTarget, options: SubagentOptions | null) {
+        return act({
+            type: "subagents",
+            action: { type: "assign", id: entry.definition.id, target, options },
+        });
+    }
+
+    return (
+        <>
+            <div className="table-frame">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">ID</th>
+                            <th scope="col">{t.name}</th>
+                            <th scope="col">{t.agents}</th>
+                            {project === null && <th scope="col">{t.subagentGlobal}</th>}
+                            {edit && (
+                                <th scope="col">
+                                    <span className="sr-only">{t.actions}</span>
+                                </th>
+                            )}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {entries.map((entry) => {
+                            const { id, name } = entry.definition;
+                            const agents = data.agents.filter(
+                                (agent) =>
+                                    Object.hasOwn(view.adapters, agent.id) &&
+                                    (agent.enabled || assignmentFor(entry, agent.id, project)),
+                            );
+                            return (
+                                <tr key={id}>
+                                    <td className="path">{id}</td>
+                                    <th scope="row">{name}</th>
+                                    <td>
+                                        <div className="agent-assignments">
+                                            {agents.map((agent) => {
+                                                const target = { agent: agent.id, project };
+                                                const local = assignmentFor(
+                                                    entry,
+                                                    agent.id,
+                                                    project,
+                                                );
+                                                const inherited =
+                                                    project !== null &&
+                                                    assignmentFor(entry, agent.id, null)?.active;
+                                                const hint = local?.conflict
+                                                    ? t.errorConfigChanged
+                                                    : inherited
+                                                      ? t.globallyEnabled
+                                                      : undefined;
+                                                const label = `${agent.name} · ${name}`;
+                                                return (
+                                                    <span
+                                                        key={agent.id}
+                                                        className="flex items-center gap-1"
+                                                    >
+                                                        <button
+                                                            className="agent-assignment"
+                                                            type="button"
+                                                            role="switch"
+                                                            aria-label={label}
+                                                            aria-checked={!!local}
+                                                            title={hint ?? label}
+                                                            disabled={
+                                                                busy || (!agent.enabled && !local)
+                                                            }
+                                                            onClick={() =>
+                                                                void assign(
+                                                                    entry,
+                                                                    target,
+                                                                    local
+                                                                        ? null
+                                                                        : {
+                                                                              supplement: "",
+                                                                              permissions: null,
+                                                                          },
+                                                                )
+                                                            }
+                                                        >
+                                                            <AgentIcon id={agent.id} />
+                                                            {inherited && !local && (
+                                                                <Globe2
+                                                                    size={12}
+                                                                    aria-label={t.globallyEnabled}
+                                                                />
+                                                            )}
+                                                        </button>
+                                                        {local && (
+                                                            <button
+                                                                className="icon-button"
+                                                                type="button"
+                                                                disabled={busy}
+                                                                aria-label={`${t.subagentAssignment} · ${label}`}
+                                                                title={hint ?? t.subagentAssignment}
+                                                                onClick={() =>
+                                                                    setEditing({ entry, target })
+                                                                }
+                                                            >
+                                                                <SlidersHorizontal
+                                                                    size={14}
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </button>
+                                                        )}
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                    </td>
+                                    {project === null && (
+                                        <td>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={entry.enabled}
+                                                disabled={busy}
+                                                className="switch"
+                                                data-state={entry.enabled ? "checked" : "unchecked"}
+                                                aria-label={`${t.subagentGlobal} · ${name}`}
+                                                onClick={() =>
+                                                    void act({
+                                                        type: "subagents",
+                                                        action: {
+                                                            type: "enable",
+                                                            id,
+                                                            enabled: !entry.enabled,
+                                                        },
+                                                    })
+                                                }
+                                            >
+                                                <span className="switch-thumb" />
+                                            </button>
+                                        </td>
+                                    )}
+                                    {edit && (
+                                        <td>
+                                            <div className="flex justify-end gap-1">
+                                                <button
+                                                    className="icon-button"
+                                                    type="button"
+                                                    disabled={busy}
+                                                    aria-label={`${t.subagentEditDefinition} · ${name}`}
+                                                    onClick={() => edit(entry)}
+                                                >
+                                                    <Pencil size={15} aria-hidden="true" />
+                                                </button>
+                                                <button
+                                                    className="icon-button"
+                                                    type="button"
+                                                    disabled={busy}
+                                                    aria-label={`${t.subagentRemove} · ${name}`}
+                                                    onClick={() => remove?.(entry)}
+                                                >
+                                                    <Trash2 size={15} aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    )}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+            {editing && (
+                <AssignmentEditor
+                    title={`${t.subagentAssignment} · ${editing.entry.definition.name}`}
+                    initial={
+                        assignmentFor(editing.entry, editing.target.agent, editing.target.project)
+                            ?.options ?? defaultOptions
+                    }
+                    project={project !== null}
+                    tools={view.adapters[editing.target.agent]}
+                    agent={editing.target.agent}
+                    save={(options) => assign(editing.entry, editing.target, options)}
+                    close={() => setEditing(undefined)}
+                    {...{ busy, t }}
+                />
+            )}
+        </>
+    );
+}

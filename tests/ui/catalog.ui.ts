@@ -4,7 +4,13 @@ import type { Sections } from "../../src/app/api";
 import { installOptions } from "../../src/pages/catalog/install-options";
 import { test } from "./fixture";
 
-const sections: Sections = { projects: false, catalog: true, official: true, github: true };
+const sections: Sections = {
+    projects: false,
+    catalog: true,
+    subagents: true,
+    official: true,
+    github: true,
+};
 
 test("keeps each registry search separate and imports the chosen connection disabled", async ({
     page,
@@ -29,11 +35,15 @@ test("keeps each registry search separate and imports the chosen connection disa
         ],
     };
     await page.route("https://registry.modelcontextprotocol.io/**", async (route) => {
-        const query = new URL(route.request().url()).searchParams.get("search");
+        const params = new URL(route.request().url()).searchParams;
+        expect(params.get("limit")).toBe("10");
+        const query = params.get("search");
         await route.fulfill({ json: { servers: query === "notes" ? [{ server: offer }] : [] } });
     });
     let failGithub = true;
+    let githubRequests = 0;
     await page.route("https://api.mcp.github.com/**", async (route) => {
+        githubRequests += 1;
         if (failGithub) {
             failGithub = false;
             await route.fulfill({ status: 503 });
@@ -41,6 +51,18 @@ test("keeps each registry search separate and imports the chosen connection disa
         }
         const params = new URL(route.request().url()).searchParams;
         expect(params.get("cursor")).toBeNull();
+        if (!params.has("page")) {
+            expect(params.get("limit")).toBe("10");
+            await route.fulfill({
+                json: {
+                    servers: Array.from({ length: 11 }, (_, index) => ({
+                        name: `fixture/server-${index + 1}`,
+                    })),
+                    metadata: { total_pages: 2 },
+                },
+            });
+            return;
+        }
         expect(params.get("per_page")).toBe("100");
         await route.fulfill({
             json:
@@ -68,7 +90,11 @@ test("keeps each registry search separate and imports the chosen connection disa
 
     await desktop.open();
     await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeHidden();
-    await page.getByRole("button", { name: "Catalog", exact: true }).click();
+    await page.getByRole("button", { name: "MCP Catalog", exact: true }).click();
+    await expect(page.getByRole("searchbox")).toBeDisabled();
+    await expect(page.getByRole("table")).toHaveCount(0);
+    expect(githubRequests).toBe(0);
+    await page.getByRole("button", { name: "Load", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText("Could not load data");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("tab").first()).toHaveText("GitHub MCP Registry");
@@ -77,9 +103,13 @@ test("keeps each registry search separate and imports the chosen connection disa
         "true",
     );
     await expect(page.getByText("Curated by GitHub", { exact: true })).toBeVisible();
-    await expect(page.getByRole("row", { name: /GitHub Notes.*45/ })).toBeVisible();
+    await expect(page.getByRole("rowheader")).toHaveCount(10);
+    expect(githubRequests).toBe(2);
+
     await page.getByRole("tab", { name: "MCP Registry", exact: true }).click();
     await expect(page.getByText("Added by the community. Review before running.")).toBeVisible();
+    await expect(page.getByRole("searchbox")).toBeDisabled();
+    await page.getByRole("button", { name: "Load", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search servers" }).fill("notes");
     await expect(
         page.getByRole("button", { name: "View details · Notes", exact: true }),
@@ -177,17 +207,17 @@ test("hides Catalog when all sources are disabled and restores it independently 
 }) => {
     await desktop.open();
     await page.getByRole("button", { name: "Settings", exact: true }).click();
-    const catalogGroup = page.getByRole("group", { name: "Catalog" });
+    const catalogGroup = page.getByRole("group", { name: "MCP Catalog" });
     await expect(catalogGroup.getByRole("switch")).toHaveCount(3);
     await expect(page.locator(".preferences .preference-row").last()).toContainText("Version");
     const officialOff = { ...sections, official: false };
     const sourcesOff = { ...officialOff, github: false };
     desktop.reply({ type: "sections", sections: officialOff }, { sections: officialOff });
     await page.getByRole("switch", { name: "MCP Registry", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Catalog", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "MCP Catalog", exact: true })).toBeVisible();
     desktop.reply({ type: "sections", sections: sourcesOff }, { sections: sourcesOff });
     await page.getByRole("switch", { name: "GitHub MCP Registry" }).click();
-    await expect(page.getByRole("button", { name: "Catalog", exact: true })).toBeHidden();
+    await expect(page.getByRole("button", { name: "MCP Catalog", exact: true })).toBeHidden();
 
     const projectsOn = { ...sourcesOff, projects: true };
     desktop.reply({ type: "sections", sections: projectsOn }, { sections: projectsOn });
@@ -196,5 +226,5 @@ test("hides Catalog when all sources are disabled and restores it independently 
     const restored = { ...projectsOn, github: true };
     desktop.reply({ type: "sections", sections: restored }, { sections: restored });
     await page.getByRole("switch", { name: "GitHub MCP Registry" }).click();
-    await expect(page.getByRole("button", { name: "Catalog", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "MCP Catalog", exact: true })).toBeVisible();
 });

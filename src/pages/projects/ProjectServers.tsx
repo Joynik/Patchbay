@@ -49,6 +49,7 @@ export function ProjectServers({
                 </h2>
                 <p className="path muted">{project.folder}</p>
             </div>
+            <h3 className="section-heading">{t.dashboardMcpTotal}</h3>
             {servers.length === 0 ? (
                 <p className="panel muted">{t.empty}</p>
             ) : (
