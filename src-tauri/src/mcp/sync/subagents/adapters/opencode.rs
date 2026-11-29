@@ -5,28 +5,37 @@ pub(super) const ADAPTER: Adapter = Adapter {
     project: ".opencode/agents",
     format: "md",
     name_from_filename: true,
-    tools: Some([
-        &["read"],
-        &["glob", "grep"],
-        &["edit"],
-        &["shell"],
-        &["git *"],
-    ]),
+    tool_agent: Some("opencode"),
+    // Subagent field reference: https://opencode.ai/docs/agents/#options
     template: include_str!("../../../../../resources/subagent-templates/opencode.json"),
     render,
-    markdown,
+    markdown: render_markdown,
 };
 
-pub(super) const COLORS: &[(&str, &str)] = &[
-    ("red", "#ef4444"),
-    ("blue", "#3b82f6"),
-    ("green", "#22c55e"),
-    ("yellow", "#eab308"),
-    ("purple", "#a855f7"),
-    ("orange", "#f97316"),
-    ("pink", "#ec4899"),
-    ("cyan", "#06b6d4"),
-];
+fn render_markdown(mut fields: Map<String, Value>, prompt: &str) -> Result<String, String> {
+    if let Some(variant) = fields.remove("modelVariant") {
+        let model = fields
+            .get("model")
+            .and_then(Value::as_str)
+            .ok_or("Invalid subagent setting: model")?;
+        let id = model.split_once('#').map_or(model, |(id, _)| id);
+        let variant = variant
+            .as_str()
+            .ok_or("Invalid subagent setting: modelVariant")?;
+        fields.insert("model".into(), json!(format!("{id}#{variant}")));
+    }
+    markdown(fields, prompt)
+}
+
+pub(super) fn colors() -> &'static BTreeMap<String, String> {
+    static COLORS: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
+    COLORS.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../../../resources/subagent-colors.json"
+        ))
+        .expect("valid bundled subagent palette")
+    })
+}
 
 fn render(
     definition: &Definition,
@@ -37,7 +46,7 @@ fn render(
     fields.remove("name");
     fields.insert("mode".into(), json!("subagent"));
     if let Some(color) = definition.color.as_deref()
-        && let Some((_, hex)) = COLORS.iter().find(|(name, _)| *name == color)
+        && let Some(hex) = colors().get(color)
     {
         fields.insert("color".into(), json!(hex));
     }

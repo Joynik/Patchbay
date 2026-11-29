@@ -9,6 +9,7 @@ mod pi;
 use super::{Definition, templates};
 use crate::mcp::adapters::yaml;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) const CAPABILITIES: &[&str] = &["read", "search", "edit", "shell", "git"];
@@ -22,21 +23,28 @@ pub(super) struct Adapter {
     pub project: &'static str,
     pub format: &'static str,
     pub name_from_filename: bool,
-    pub tools: Option<[&'static [&'static str]; 5]>,
+    pub tool_agent: Option<&'static str>,
     pub template: &'static str,
     pub render: Render,
     pub markdown: Markdown,
 }
 
 impl Adapter {
-    pub fn available_tools(
-        &self,
-    ) -> std::collections::BTreeMap<&'static str, &'static [&'static str]> {
-        self.tools
-            .into_iter()
-            .flatten()
-            .zip(CAPABILITIES.iter().copied())
-            .filter_map(|(tools, permission)| (!tools.is_empty()).then_some((permission, tools)))
+    pub fn available_tools(&self) -> BTreeMap<&'static str, Vec<&'static str>> {
+        let Some(agent) = self.tool_agent else {
+            return BTreeMap::new();
+        };
+        tool_mappings()
+            .groups
+            .iter()
+            .filter_map(|(group, tools)| {
+                let names: Vec<_> = tools
+                    .iter()
+                    .filter(|(_, native)| native.contains_key(agent))
+                    .map(|(name, _)| name.as_str())
+                    .collect();
+                (!names.is_empty()).then_some((group.as_str(), names))
+            })
             .collect()
     }
 
@@ -60,23 +68,81 @@ pub(super) fn get(agent: &str) -> Option<&'static Adapter> {
     })
 }
 
-fn native_tools(adapter: &Adapter, permissions: &[String]) -> Result<Vec<&'static str>, String> {
-    let tools = adapter
-        .tools
+type NativeNames = BTreeMap<String, String>;
+type ToolGroups = BTreeMap<String, BTreeMap<String, NativeNames>>;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ToolMappings {
+    groups: ToolGroups,
+    legacy_group_exclusions: BTreeMap<String, Vec<String>>,
+}
+
+fn tool_mappings() -> &'static ToolMappings {
+    static MAPPINGS: std::sync::OnceLock<ToolMappings> = std::sync::OnceLock::new();
+    MAPPINGS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../../resources/subagent-tools.json"))
+            .expect("valid bundled subagent tool mappings")
+    })
+}
+
+fn legacy_group(agent: &str, group: &str) -> impl Iterator<Item = &'static str> {
+    let mappings = tool_mappings();
+    let excluded = mappings.legacy_group_exclusions.get(agent);
+    mappings
+        .groups
+        .get(group)
+        .into_iter()
+        .flatten()
+        .filter_map(move |(name, native)| {
+            (!excluded.is_some_and(|names| names.contains(name)))
+                .then(|| native.get(agent).map(String::as_str))
+                .flatten()
+        })
+}
+
+pub(super) fn valid_permission(permission: &str) -> bool {
+    CAPABILITIES.contains(&permission)
+        || permission.strip_prefix("tool:").is_some_and(|name| {
+            !name.is_empty()
+                && name.len() <= 128
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"_.:/-".contains(&byte))
+        })
+}
+
+fn native_tools<'a>(adapter: &Adapter, permissions: &'a [String]) -> Result<Vec<&'a str>, String> {
+    let agent = adapter
+        .tool_agent
         .ok_or("Subagent permissions are unsupported by this agent")?;
-    if permissions.is_empty() {
-        return Err("Select at least one subagent tool or inherit permissions".into());
-    }
+    let groups = &tool_mappings().groups;
     let mut selected = Vec::new();
     for permission in permissions {
-        let index = CAPABILITIES
-            .iter()
-            .position(|name| name == permission)
-            .ok_or("Invalid subagent permission")?;
-        if tools[index].is_empty() {
-            return Err("Subagent permissions are unsupported by this agent".into());
+        if !valid_permission(permission) {
+            return Err("Invalid subagent permission".into());
         }
-        selected.extend_from_slice(tools[index]);
+        if let Some(name) = permission.strip_prefix("tool:") {
+            let mapped = groups.values().find_map(|tools| tools.get(name));
+            if let Some(native) = mapped {
+                selected.extend(native.get(agent).map(String::as_str));
+            } else {
+                selected.push(name);
+            }
+        } else {
+            let before = selected.len();
+            for name in legacy_group(agent, permission) {
+                selected.push(name);
+            }
+            if before == selected.len() {
+                return Err("Subagent permissions are unsupported by this agent".into());
+            }
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    selected.retain(|name| seen.insert(*name));
+    if selected.is_empty() {
+        return Err("Subagent permissions are unsupported by this agent".into());
     }
     Ok(selected)
 }
@@ -185,10 +251,10 @@ pub(super) fn parse(
         .and_then(Value::as_str)
         .and_then(|value| {
             if adapter.name_from_filename {
-                opencode::COLORS
+                opencode::colors()
                     .iter()
                     .find(|(_, hex)| hex.eq_ignore_ascii_case(value))
-                    .map(|(name, _)| *name)
+                    .map(|(name, _)| name.as_str())
             } else if agent == "claude_code" {
                 Some(value)
             } else {
@@ -274,6 +340,14 @@ pub(super) fn render(
         profile,
         &mut metadata,
     )?;
+    if adapter.name_from_filename
+        && let Some(hex) = metadata
+            .get("color")
+            .and_then(Value::as_str)
+            .and_then(|color| opencode::colors().get(color))
+    {
+        metadata.insert("color".into(), json!(hex));
+    }
     if adapter.format == "toml" {
         metadata.insert("developer_instructions".into(), json!(prompt));
         toml_edit::ser::to_string(&metadata).map_err(|error| error.to_string())
@@ -283,14 +357,31 @@ pub(super) fn render(
 }
 
 fn decode_tools(adapter: &Adapter, tools: &[&str]) -> Option<Vec<String>> {
-    let available = adapter.tools?;
-    let selected: Vec<String> = available
+    let agent = adapter.tool_agent?;
+    let selected: Vec<String> = CAPABILITIES
         .iter()
-        .zip(CAPABILITIES)
-        .filter(|(group, _)| !group.is_empty() && group.iter().all(|tool| tools.contains(tool)))
-        .map(|(_, permission)| (*permission).into())
+        .filter(|group| {
+            let mut native = legacy_group(agent, group).peekable();
+            native.peek().is_some() && native.all(|name| tools.contains(&name))
+        })
+        .map(|group| (*group).into())
         .collect();
-    let native = native_tools(adapter, &selected).ok()?;
-    (tools.len() == native.len() && tools.iter().all(|tool| native.contains(tool)))
-        .then_some(selected)
+    if let Ok(native) = native_tools(adapter, &selected)
+        && tools.len() == native.len()
+        && tools.iter().all(|tool| native.contains(tool))
+    {
+        return Some(selected);
+    }
+    tools
+        .iter()
+        .map(|tool| {
+            tool_mappings().groups.values().find_map(|group| {
+                group.iter().find_map(|(name, native)| {
+                    (native.get(agent).map(String::as_str) == Some(*tool))
+                        .then(|| format!("tool:{name}"))
+                })
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .filter(|tools| !tools.is_empty())
 }

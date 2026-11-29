@@ -7,24 +7,29 @@ export function Modal({
     open,
     setOpen,
     children,
+    trigger,
     closeLabel,
     wide = false,
+    className = "",
     showCloseIcon = true,
 }: {
     title: string;
     open: boolean;
     setOpen: (open: boolean) => void;
     children: ReactNode;
+    trigger?: ReactNode;
     closeLabel: string;
     wide?: boolean;
+    className?: string;
     showCloseIcon?: boolean;
 }) {
     return (
         <Dialog.Root open={open} onOpenChange={setOpen}>
+            {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
             <Dialog.Portal>
                 <Dialog.Overlay className="overlay" />
                 <Dialog.Content
-                    className={wide ? "modal modal-wide" : "modal"}
+                    className={`modal${wide ? " modal-wide" : ""} ${className}`}
                     aria-describedby={undefined}
                 >
                     <div className="flex items-center justify-between gap-4">

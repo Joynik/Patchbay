@@ -1,4 +1,5 @@
 mod projects;
+pub mod resources;
 mod subagents;
 
 use super::{
@@ -50,11 +51,28 @@ pub struct DiscoveredTarget {
     revision: String,
 }
 
+fn home_relative(path: &Path, home: &Path) -> PathBuf {
+    for (levels, ancestor) in home.ancestors().enumerate() {
+        if let Ok(relative) = path.strip_prefix(ancestor) {
+            let mut display = PathBuf::from("~");
+            display.extend(std::iter::repeat_n("..", levels));
+            if !relative.as_os_str().is_empty() {
+                display.push(relative);
+            }
+            return display;
+        }
+    }
+    path.to_path_buf()
+}
+
 #[derive(Serialize)]
 pub struct AgentView {
     id: String,
     name: String,
     folder: Option<PathBuf>,
+    display_folder: Option<PathBuf>,
+    rules_file: Option<String>,
+    supports_hooks: bool,
     override_folder: Option<PathBuf>,
     config_file: Option<PathBuf>,
     enabled: bool,
@@ -71,6 +89,7 @@ pub struct AgentView {
 #[derive(Serialize)]
 pub struct Snapshot {
     subagents: subagents::View,
+    hook_counts: Option<resources::hooks::HookCounts>,
     servers: Vec<Server>,
     projects: Vec<projects::ProjectView>,
     agents: Vec<AgentView>,
@@ -78,6 +97,8 @@ pub struct Snapshot {
     locale: String,
     text_size: super::TextSize,
     sections: super::Sections,
+    format_markdown: bool,
+    formatter_available: bool,
     issues: Vec<Issue>,
 }
 
@@ -155,6 +176,9 @@ pub enum Action {
     },
     Sections {
         sections: super::Sections,
+    },
+    FormatMarkdown {
+        enabled: bool,
     },
     TextSize {
         size: super::TextSize,
@@ -346,6 +370,9 @@ impl Workspace {
                     id: definition.id.clone(),
                     name: definition.name.clone(),
                     folder: folder.clone(),
+                    display_folder: folder.as_deref().map(|path| home_relative(path, &self.home)),
+                    rules_file: definition.rules.clone(),
+                    supports_hooks: definition.hooks.is_some(),
                     override_folder: state.and_then(|state| state.folder.clone()),
                     config_file: None,
                     enabled: state.is_some_and(|state| state.enabled),
@@ -434,6 +461,7 @@ impl Workspace {
         });
         Snapshot {
             subagents: self.subagent_view(),
+            hook_counts: self.hook_counts(),
             projects: self.project_views(&agents),
             servers: self.library.servers.clone(),
             agents,
@@ -441,6 +469,8 @@ impl Workspace {
             locale: self.local.locale.clone(),
             text_size: self.local.text_size,
             sections: self.local.sections,
+            format_markdown: self.local.format_markdown,
+            formatter_available: resources::rules::rumdl_path().is_some(),
             issues: self
                 .issues
                 .iter()
@@ -717,6 +747,13 @@ impl Workspace {
             }
             Action::Sections { sections } => {
                 self.local.sections = sections;
+                sync = false;
+            }
+            Action::FormatMarkdown { enabled } => {
+                if enabled && resources::rules::rumdl_path().is_none() {
+                    return Err("rumdl is not installed".into());
+                }
+                self.local.format_markdown = enabled;
                 sync = false;
             }
             Action::TextSize { size } => {

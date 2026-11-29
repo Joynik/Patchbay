@@ -40,6 +40,7 @@ type Desktop = {
     chooseFolder: (folder: string) => void;
     nextSnapshot: (result: Partial<Snapshot>) => void;
     open: (initial?: Partial<Snapshot>) => Promise<void>;
+    resourceReply: (command: string, args: Record<string, unknown>, result: unknown) => void;
     agentMcp: (agent: string, sections: AgentMcpSection[]) => void;
     probe: (server: Server, result?: ProbeError) => void;
     reply: (action: Action, result: Reply["result"]) => void;
@@ -50,12 +51,18 @@ export const test = base.extend<{ desktop: Desktop }>({
         const agentMcpSections = new Map<string, AgentMcpSection[]>();
         const probes = new Map<string, { connection: Connection; error?: ProbeError }>();
         const replies: Reply[] = [];
+        const resourceReplies: {
+            command: string;
+            args: Record<string, unknown>;
+            result: unknown;
+        }[] = [];
         const shown: string[] = [];
         let selectedFolder: string | undefined;
         let nextSnapshot: Partial<Snapshot> | undefined;
         const unexpected: unknown[] = [];
         let state: Snapshot = {
             agents: [codex],
+            hook_counts: { total: 0, enabled: 0 },
             projects: [],
             sections: {
                 projects: false,
@@ -68,6 +75,8 @@ export const test = base.extend<{ desktop: Desktop }>({
             locale: "en",
             theme: "dark",
             text_size: "small",
+            format_markdown: true,
+            formatter_available: false,
             issues: [],
         };
 
@@ -115,6 +124,17 @@ export const test = base.extend<{ desktop: Desktop }>({
                     }
                     probes.delete(args?.server ?? "");
                     return probe?.error ?? null;
+                }
+                if (["read_rules", "save_rules", "read_hooks", "edit_hooks"].includes(command)) {
+                    const resource = resourceReplies.shift();
+                    try {
+                        expect(resource?.command).toBe(command);
+                        expect(args).toEqual(resource?.args);
+                    } catch (error) {
+                        unexpected.push(error);
+                        throw error;
+                    }
+                    return resource?.result;
                 }
                 const reply = replies.shift();
                 try {
@@ -165,10 +185,13 @@ export const test = base.extend<{ desktop: Desktop }>({
             probe: (server, error) =>
                 probes.set(server.id, { connection: server.connection, error }),
             reply: (action, result) => replies.push({ action, result }),
+            resourceReply: (command, args, result) =>
+                resourceReplies.push({ command, args, result }),
         });
         expect(selectedFolder).toBeUndefined();
         expect(nextSnapshot).toBeUndefined();
         expect(replies).toHaveLength(0);
+        expect(resourceReplies).toHaveLength(0);
         expect(agentMcpSections.size).toBe(0);
         expect(probes.size).toBe(0);
         expect(unexpected).toEqual([]);

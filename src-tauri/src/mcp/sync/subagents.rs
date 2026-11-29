@@ -45,7 +45,7 @@ impl Definition {
                 permissions.is_empty()
                     || permissions
                         .iter()
-                        .any(|permission| !adapters::CAPABILITIES.contains(&permission.as_str()))
+                        .any(|permission| !adapters::valid_permission(permission))
             })
             || self.name.trim().is_empty()
             || self.name.chars().any(char::is_control)
@@ -154,7 +154,7 @@ pub enum Action {
 pub(super) struct View {
     entries: Vec<EntryView>,
     discovered: Vec<Discovery>,
-    adapters: BTreeMap<String, BTreeMap<&'static str, &'static [&'static str]>>,
+    adapters: BTreeMap<String, BTreeMap<&'static str, Vec<&'static str>>>,
 }
 
 #[derive(Serialize)]
@@ -407,7 +407,7 @@ impl Workspace {
                         .ok_or("Subagent assignment is unsupported by this agent")?;
                     templates::validate_profile(adapter.template, &options.settings)?;
                     let permissions = effective_permissions(&target, &options, entry);
-                    if permissions.is_some() && adapter.tools.is_none() {
+                    if permissions.is_some() && adapter.tool_agent.is_none() {
                         return Err("Subagent permissions are unsupported by this agent".into());
                     }
                     adapters::render(
@@ -628,7 +628,7 @@ impl Workspace {
                         prompt.push_str(assignment.options.supplement.trim());
                     }
                     let permissions = effective_permissions(&target, &assignment.options, entry);
-                    if permissions.is_some() && adapter.tools.is_none() {
+                    if permissions.is_some() && adapter.tool_agent.is_none() {
                         return Err(
                             "Subagent permissions are unsupported by this agent".to_string()
                         );

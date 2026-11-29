@@ -1437,3 +1437,45 @@ fn applies_sse_by_server_key_without_writing_library_metadata_to_agents() {
         "https://example.test/docs"
     );
 }
+
+#[test]
+fn shows_agent_folders_relative_to_home() {
+    let home = Path::new("/Users/example");
+    for (path, expected) in [
+        ("/Users/example", "~"),
+        ("/Users/example/.codex", "~/.codex"),
+        ("/Users/another/agents", "~/../another/agents"),
+        ("/Volumes/Data/agents", "~/../../Volumes/Data/agents"),
+    ] {
+        assert_eq!(home_relative(Path::new(path), home), Path::new(expected));
+    }
+}
+
+#[test]
+fn dashboard_counts_managed_hooks_for_current_scopes() {
+    let (root, _, mut workspace) = fixture();
+    let folder = root.path().join("work");
+    fs::create_dir(&folder).unwrap();
+    workspace
+        .change(Action::SaveProject {
+            id: None,
+            name: "Work".into(),
+            folder: folder.clone(),
+        })
+        .unwrap();
+    let enabled = json!({"event": "SessionStart", "group": {}, "enabled": true});
+    let disabled = json!({"event": "SessionStart", "group": {}, "enabled": false});
+    storage::save(
+        &workspace.config.join("hooks.json"),
+        &json!({
+            (root.path().canonicalize().unwrap().join(".codex/hooks.json").to_string_lossy()): {"global": enabled},
+            (folder.canonicalize().unwrap().join(".codex/hooks.json").to_string_lossy()): {
+                "local": disabled
+            },
+            "/removed/.codex/hooks.json": {"orphan": enabled}
+        }),
+    )
+    .unwrap();
+    let snapshot = serde_json::to_value(workspace.snapshot()).unwrap();
+    assert_eq!(snapshot["hook_counts"], json!({"total": 2, "enabled": 1}));
+}

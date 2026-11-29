@@ -1,6 +1,7 @@
 id = "hermes"
 name = "Hermes Agent"
 adapter = "hermes"
+rules = "SOUL.md"
 
 [[paths.macos]]
 root = "$ENV:HERMES_HOME"

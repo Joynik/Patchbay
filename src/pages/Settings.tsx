@@ -139,6 +139,26 @@ export function Settings({
                     </div>
                 </fieldset>
                 <div className="preference-row">
+                    <div>
+                        <h2>
+                            <label htmlFor="format-markdown">{t.formatMarkdown}</label>
+                        </h2>
+                        <p id="format-markdown-hint" className="muted text-sm">
+                            {t.rulesFormat}
+                            {!data.formatter_available && ` ${t.formatterMissing}`}
+                        </p>
+                    </div>
+                    <Switch
+                        id="format-markdown"
+                        aria-describedby="format-markdown-hint"
+                        checked={data.formatter_available && data.format_markdown}
+                        disabled={busy || !data.formatter_available}
+                        onCheckedChange={(enabled) =>
+                            void act({ type: "format_markdown", enabled })
+                        }
+                    />
+                </div>
+                <div className="preference-row">
                     <h2>{t.version}</h2>
                     <span className="muted tabular-nums">{version}</span>
                 </div>

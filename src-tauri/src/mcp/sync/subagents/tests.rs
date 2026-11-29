@@ -211,7 +211,7 @@ fn every_adapter_can_export_and_read_a_basic_definition() {
         assert_eq!(parsed.description, definition.description);
         assert_eq!(parsed.instructions, definition.instructions);
         assert!(permissions.is_none());
-        if adapter.tools.is_some() {
+        if adapter.tool_agent.is_some() {
             let requested = vec!["read".into(), "search".into()];
             let raw =
                 (adapter.render)(&definition, &definition.instructions, Some(&requested)).unwrap();
@@ -384,6 +384,121 @@ fn templates_map_common_fields_and_preserve_native_tool_restrictions() {
 }
 
 #[test]
+fn universal_tools_use_native_names_and_preserve_custom_names() {
+    let definition = definition();
+    let permissions = ["tool:read", "tool:grep", "tool:mcp:docs/search"].map(str::to_owned);
+    for (agent, read, grep, write) in [
+        ("claude_code", "Read", "Grep", "Write"),
+        ("pi", "read", "grep", "write"),
+        ("oh_my_pi", "read", "grep", "write"),
+        ("gemini", "read_file", "grep_search", "write_file"),
+        ("antigravity", "view_file", "grep_search", "write_to_file"),
+    ] {
+        let adapter = adapters::get(agent).unwrap();
+        let raw =
+            (adapter.render)(&definition, &definition.instructions, Some(&permissions)).unwrap();
+        let (_, _, settings) = adapters::import_fields(adapter, &raw).unwrap();
+        let expected = [read, grep, "mcp:docs/search"];
+        let actual = settings["tools"].as_array().map_or_else(
+            || {
+                settings["tools"]
+                    .as_str()
+                    .unwrap()
+                    .split(", ")
+                    .collect::<Vec<_>>()
+            },
+            |tools| tools.iter().map(|value| value.as_str().unwrap()).collect(),
+        );
+        assert_eq!(actual, expected);
+        let raw = (adapter.render)(
+            &definition,
+            &definition.instructions,
+            Some(&["tool:write".into()]),
+        )
+        .unwrap();
+        let (_, _, settings) = adapters::import_fields(adapter, &raw).unwrap();
+        assert!(
+            settings["tools"] == serde_json::json!(write)
+                || settings["tools"] == serde_json::json!([write])
+        );
+    }
+    let opencode = adapters::get("opencode").unwrap();
+    let raw = (opencode.render)(
+        &definition,
+        &definition.instructions,
+        Some(&["tool:write".into(), "tool:edit".into()]),
+    )
+    .unwrap();
+    let (_, _, settings) = adapters::import_fields(opencode, &raw).unwrap();
+    assert_eq!(
+        settings["permissions"],
+        serde_json::json!([
+            {"action":"*","resource":"*","effect":"deny"},
+            {"action":"edit","resource":"*","effect":"ask"}
+        ])
+    );
+    let antigravity = adapters::get("antigravity").unwrap();
+    assert!(
+        (antigravity.render)(
+            &definition,
+            &definition.instructions,
+            Some(&["tool:git".into()])
+        )
+        .is_err()
+    );
+    let raw = (antigravity.render)(
+        &definition,
+        &definition.instructions,
+        Some(&["search".into(), "edit".into()]),
+    )
+    .unwrap();
+    assert!(!raw.contains("find_by_name") && !raw.contains("write_to_file"));
+    for agent in crate::agents::definitions().unwrap() {
+        crate::mcp::adapters::get(&agent.adapter).unwrap();
+        let supports_tools = adapters::get(&agent.adapter)
+            .is_some_and(|adapter| !adapter.available_tools().is_empty());
+        assert_eq!(
+            supports_tools,
+            !matches!(
+                agent.id.as_str(),
+                "codex" | "claude_desktop" | "hermes" | "deepseek_harness"
+            ),
+            "{}",
+            agent.id
+        );
+    }
+    assert!(!adapters::valid_permission("tool:git status"));
+}
+
+#[test]
+fn per_agent_color_overrides_legacy_color_and_uses_the_native_format() {
+    let definition = definition();
+    for (agent, expected) in [("claude_code", "blue"), ("opencode", "#3b82f6")] {
+        let adapter = adapters::get(agent).unwrap();
+        let profile = serde_json::from_value(serde_json::json!({"color":"blue"})).unwrap();
+        let rendered = adapters::render(
+            adapter,
+            &definition,
+            &definition.instructions,
+            None,
+            &profile,
+        )
+        .unwrap();
+        assert!(rendered.contains(&format!("color: \"{expected}\"")));
+        let cleared = serde_json::from_value(serde_json::json!({"color":null})).unwrap();
+        let rendered = adapters::render(
+            adapter,
+            &definition,
+            &definition.instructions,
+            None,
+            &cleared,
+        )
+        .unwrap();
+        assert!(!rendered.contains("color:"));
+    }
+}
+
+#[test]
 fn scoped_models_override_the_subagent_profile() {
     let (_temp, mut workspace, global_file, local_file, global, local) = fixture();
     let mut definition = definition();
@@ -447,7 +562,7 @@ fn other_templates_round_trip_runtime_settings() {
         ),
         (
             "opencode",
-            serde_json::json!({"model":"anthropic/example#high","maxSteps":8,"permissions":[{"action":"shell","resource":"*","effect":"deny"}]}),
+            serde_json::json!({"model":"anthropic/example","modelVariant":"high","maxSteps":8,"permissions":[{"action":"shell","resource":"*","effect":"deny"}]}),
         ),
     ];
     for (agent, input) in cases {
@@ -519,4 +634,17 @@ fn pi_subagents_use_standard_paths_and_preserve_exact_tools() {
     assert!(!local_file.exists());
     assert_eq!(fs::read_to_string(&global_file).unwrap(), raw);
     assert_eq!(fs::read_to_string(chain).unwrap(), "Unmanaged chain");
+}
+
+#[test]
+fn opencode_model_variant_round_trips_separately_from_model() {
+    let adapter = adapters::get("opencode").unwrap();
+    let raw = "---\nmode: subagent\nmodel: openai/gpt-6.1-sol#high\n---\n\nReview changes.\n";
+    let (_, _, settings) = adapters::import_fields(adapter, raw).unwrap();
+    assert_eq!(settings["model"], serde_json::json!("openai/gpt-6.1-sol"));
+    assert_eq!(settings["modelVariant"], serde_json::json!("high"));
+    let rendered =
+        adapters::render(adapter, &definition(), "Review changes.", None, &settings).unwrap();
+    assert!(rendered.contains("model: \"openai/gpt-6.1-sol#high\""));
+    assert!(!rendered.contains("modelVariant:"));
 }

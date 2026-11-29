@@ -1,6 +1,11 @@
 id = "codex"
 name = "Codex"
 adapter = "codex"
+rules = "AGENTS.md"
+
+[hooks]
+global = "hooks.json"
+project = ".codex/hooks.json"
 
 [[paths.macos]]
 root = "$ENV:CODEX_HOME"

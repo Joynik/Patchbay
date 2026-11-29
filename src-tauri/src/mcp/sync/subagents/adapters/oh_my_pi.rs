@@ -5,13 +5,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     project: ".omp/agents",
     format: "md",
     name_from_filename: false,
-    tools: Some([
-        &["read"],
-        &["glob", "grep"],
-        &["edit", "write"],
-        &["bash"],
-        &[],
-    ]),
+    tool_agent: Some("oh_my_pi"),
+    // Subagent field reference: https://github.com/can1357/oh-my-pi/blob/main/docs/task-agent-discovery.md#agent-definition-shape
     template: include_str!("../../../../../resources/subagent-templates/oh_my_pi.json"),
     render,
     markdown,

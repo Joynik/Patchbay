@@ -182,8 +182,11 @@ export function Agents({
                                 />
                             </div>
                             <div className="agent-folder">
-                                <p className="path" title={agent.folder ?? undefined}>
-                                    {agent.folder ?? t.missing}
+                                <p
+                                    className="path"
+                                    title={agent.display_folder ?? agent.folder ?? undefined}
+                                >
+                                    {agent.display_folder ?? agent.folder ?? t.missing}
                                 </p>
                                 <AgentMcpPreview
                                     agent={agent}

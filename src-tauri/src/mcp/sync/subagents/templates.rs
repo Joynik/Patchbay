@@ -21,6 +21,9 @@ pub(super) fn fields(template: &str) -> Vec<Field> {
 fn valid(field: &Field, value: &Value) -> bool {
     match field.kind.as_str() {
         "text" => value.as_str().is_some_and(|value| !value.trim().is_empty()),
+        "variant" => value.as_str().is_some_and(|value| {
+            !value.is_empty() && !value.contains('#') && !value.contains(char::is_whitespace)
+        }),
         "select" => value
             .as_str()
             .is_some_and(|value| field.choices.iter().any(|choice| choice == value)),
@@ -60,19 +63,36 @@ fn string_list(value: &Value) -> bool {
 }
 
 pub(super) fn read(template: &str, metadata: &mut Settings) -> Settings {
-    fields(template)
-        .into_iter()
+    let fields = fields(template);
+    let mut settings: Settings = fields
+        .iter()
+        .filter(|field| field.kind != "variant")
         .filter_map(|field| {
             let mut keys = std::iter::once(&field.native)
                 .chain(&field.aliases)
                 .filter(|key| metadata.contains_key(*key));
             let key = keys.next()?;
-            if keys.next().is_some() || !valid(&field, metadata.get(key)?) {
+            if keys.next().is_some() || !valid(field, metadata.get(key)?) {
                 return None;
             }
-            Some((field.key, metadata.remove(key)?))
+            Some((field.key.clone(), metadata.remove(key)?))
         })
-        .collect()
+        .collect();
+    if let Some(field) = fields.iter().find(|field| field.kind == "variant")
+        && let Some((model, variant)) = settings
+            .get("model")
+            .and_then(Value::as_str)
+            .and_then(|value| value.split_once('#'))
+        && !model.is_empty()
+    {
+        let variant = Value::String(variant.into());
+        if valid(field, &variant) {
+            let model = Value::String(model.into());
+            settings.insert("model".into(), model);
+            settings.insert(field.key.clone(), variant);
+        }
+    }
+    settings
 }
 
 pub(super) fn write(

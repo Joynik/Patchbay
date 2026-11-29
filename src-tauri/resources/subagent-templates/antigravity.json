@@ -2,8 +2,7 @@
     {
         "key": "model",
         "native": "model",
-        "kind": "select",
-        "choices": ["inherit", "flash", "pro"]
+        "kind": "text"
     },
     {
         "key": "tools",

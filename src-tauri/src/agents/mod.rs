@@ -9,7 +9,15 @@ pub struct Definition {
     pub id: String,
     pub name: String,
     pub adapter: String,
+    pub rules: Option<String>,
+    pub hooks: Option<HookPaths>,
     pub paths: BTreeMap<String, Vec<SearchPath>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HookPaths {
+    pub global: String,
+    pub project: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -5,13 +5,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     project: ".agents/agents",
     format: "md",
     name_from_filename: false,
-    tools: Some([
-        &["view_file"],
-        &["grep_search"],
-        &["replace_file_content"],
-        &["run_command"],
-        &[],
-    ]),
+    tool_agent: Some("antigravity"),
+    // Subagent field reference: https://antigravity.google/docs/subagents
     template: include_str!("../../../../../resources/subagent-templates/antigravity.json"),
     render,
     markdown,

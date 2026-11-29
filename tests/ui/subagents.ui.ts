@@ -20,12 +20,19 @@ test("manages a subagent and saves a project supplement with its own tool permis
         name: "Test reviewer",
         description: "Review regression tests",
         instructions: "Inspect test coverage.",
-        color: "green",
-        permissions: ["read"],
-        settings: { effort: "high", maxTurns: 8, background: false, permissionMode: "plan" },
+        color: null,
+        permissions: ["tool:read", "tool:grep", "tool:custom_tool"],
         profiles: {
-            claude_code: { model: "sonnet", tools: ["Read", "Grep"] },
+            claude_code: {
+                model: "claude-haiku-version",
+                color: "green",
+                effort: "high",
+                maxTurns: 8,
+                background: false,
+                permissionMode: "plan",
+            },
             codex: { model: "custom-codex-model" },
+            opencode: { model: "openai/gpt-6.1-sol", modelVariant: "high", nativeColor: "#3b82f6" },
         },
     };
     const target = { agent: claude.id, project: null };
@@ -35,12 +42,22 @@ test("manages a subagent and saves a project supplement with its own tool permis
     const initial: SubagentSnapshot = {
         entries: [],
         discovered: [],
-        adapters: { claude_code: { read: ["Read"], shell: ["Bash"] } },
+        adapters: {
+            codex: {},
+            opencode: {},
+            antigravity: {},
+            claude_code: { read: ["read"], search: ["glob", "grep"], shell: ["bash"] },
+        },
     };
     await desktop.open({
         sections: { projects: true, catalog: true, subagents: true, official: true, github: true },
         projects: [project],
-        agents: [claude, codex],
+        agents: [
+            claude,
+            codex,
+            { ...codex, id: "opencode", name: "OpenCode" },
+            { ...codex, id: "antigravity", name: "Antigravity", enabled: false },
+        ],
         subagents: initial,
     });
     await page.getByRole("button", { name: "Subagents", exact: true }).click();
@@ -51,22 +68,58 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await dialog.getByLabel("When to use").fill(definition.description);
     await dialog.getByLabel("Instructions", { exact: true }).fill(definition.instructions);
     await choose(page, "Color", "Green");
+    await expect(dialog.getByRole("tab", { name: "Antigravity" })).toHaveCount(0);
+    const tabPanel = dialog.getByRole("tabpanel");
+    const height = (await tabPanel.boundingBox())?.height;
     await choose(page, "Reasoning effort", "high");
     await dialog.getByLabel("Maximum turns", { exact: true }).fill("8");
     await choose(page, "Run in background", "No");
     await choose(page, "Permission mode", "plan");
     await choose(page, "Permission mode", "Default");
     await choose(page, "Permission mode", "plan");
-    await choose(page, "Agent-specific settings", "Claude Code");
-    await choose(page, "Model", "sonnet");
-    await dialog.getByLabel("Exact tool names, one per line").fill("Read\nGrep");
-    await choose(page, "Agent-specific settings", "Codex");
-    await choose(page, "Model", "Configure manually");
-    await dialog.getByRole("textbox", { name: "Configure manually" }).fill("custom-codex-model");
-    await choose(page, "Agent-specific settings", "Claude Code");
-    await expect(dialog.getByRole("combobox", { name: "Model", exact: true })).toHaveText("sonnet");
+    await tabPanel
+        .getByRole("textbox", { name: "Model", exact: true })
+        .fill("claude-haiku-version");
+    await dialog.getByRole("tab", { name: "Codex", exact: true }).click();
+    expect((await tabPanel.boundingBox())?.height).toBe(height);
+    await expect(tabPanel.getByRole("combobox", { name: "Permission mode" })).toHaveCount(0);
+    await tabPanel.getByRole("textbox", { name: "Model", exact: true }).fill("custom-codex-model");
+    await tabPanel.getByRole("button", { name: /Disables specific Codex features/ }).focus();
+    await expect(page.getByRole("tooltip")).toContainText("shell tool");
+    await expect(page.getByRole("tooltip")).toContainText('{"shell_tool": false}');
+    await tabPanel.getByRole("button", { name: /Codex subagents inherit skills/ }).hover();
+    await expect(tabPanel.getByText("(skills)", { exact: true })).toBeVisible();
+    await expect(tabPanel.getByPlaceholder('{"bundled": {"enabled": false}}')).toHaveValue("");
+    await expect(page.getByRole("tooltip")).toContainText(
+        /"bundled": \{"enabled": false\}.*"name": "release-check", "enabled": false.*"include_instructions": false/s,
+    );
+    await dialog.getByRole("tab", { name: "OpenCode", exact: true }).click();
+    const model = tabPanel.getByRole("textbox", { name: "Model", exact: true });
+    await choose(page, "Reasoning effort", "medium");
+    await model.fill("openai/gpt-6.1-sol");
+    const variant = tabPanel.getByRole("combobox", { name: "Reasoning effort", exact: true });
+    await expect(variant).toHaveText("medium");
+    await expect(tabPanel.getByText("(model#variant)", { exact: true })).toBeVisible();
+    await choose(page, "Reasoning effort", "high");
+    const color = tabPanel.getByRole("textbox", { name: "Color", exact: true });
+    await expect(color).toHaveCount(1);
+    await expect(tabPanel.getByRole("combobox", { name: "Color", exact: true })).toHaveCount(0);
+    await color.fill("#3b82f6");
+    await dialog.getByRole("tab", { name: "Claude Code", exact: true }).click();
+    await expect(tabPanel.getByRole("textbox", { name: "Model", exact: true })).toHaveValue(
+        "claude-haiku-version",
+    );
     await dialog.getByLabel("Inherit permissions").uncheck();
-    await dialog.getByRole("checkbox", { name: "Read files" }).check();
+    await dialog.getByRole("checkbox", { name: "read", exact: true }).check();
+    await expect(dialog.getByRole("rowheader", { name: "Search", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "Search", exact: true })).toHaveCount(0);
+    await dialog.getByRole("checkbox", { name: "grep", exact: true }).check();
+    await expect(dialog.getByRole("checkbox", { name: "glob", exact: true })).not.toBeChecked();
+    await dialog.getByRole("textbox", { name: "Tool name" }).fill("Read");
+    await expect(dialog.getByRole("button", { name: "Add tool" })).toBeDisabled();
+    await dialog.getByRole("textbox", { name: "Tool name" }).fill("custom_tool");
+    await dialog.getByRole("button", { name: "Add tool" }).click();
+    await expect(dialog.getByRole("button", { name: "custom_tool ×" })).toBeVisible();
     desktop.reply(
         { type: "subagents", action: { type: "save", previous: null, definition } },
         { subagents: { ...initial, entries: [entry] } },
@@ -110,12 +163,11 @@ test("manages a subagent and saves a project supplement with its own tool permis
     );
     await agent.click();
     await page.getByRole("button", { name: /Assignment settings.*Test reviewer/ }).click();
-    const options = { supplement: "Use mise run test.", permissions: ["read"] };
+    const options = { supplement: "Use mise run test.", permissions: ["tool:read"] };
     await dialog.getByLabel("Project instructions supplement").fill(options.supplement);
     await dialog.getByRole("checkbox", { name: "Inherit permissions" }).uncheck();
-    await dialog.getByRole("searchbox", { name: "Tool permissions" }).fill("Read");
-    await dialog.getByRole("checkbox", { name: "Read files" }).check();
-    await expect(dialog.getByRole("button", { name: "Read files ×" })).toBeVisible();
+    await dialog.getByRole("checkbox", { name: "read", exact: true }).check();
+    await expect(dialog.getByRole("button", { name: "read ×" })).toBeVisible();
     desktop.reply(
         {
             type: "subagents",
@@ -157,9 +209,12 @@ test("previews, copies, and confirms removal of a discovered definition", async 
         import_instructions: "Read the tests",
         import_settings: { model: "gpt-6-luna", effort: "high" },
     };
-    const view = { entries: [], discovered: [item], adapters: {} };
-    await desktop.open({ subagents: view });
+    const view = { entries: [], discovered: [item], adapters: { codex: {} } };
+    await desktop.open({ subagents: { ...view, discovered: [] } });
     await page.getByRole("button", { name: "Subagents", exact: true }).click();
+    await expect(page.getByText(item.id, { exact: true })).toHaveCount(0);
+    desktop.nextSnapshot({ subagents: view });
+    await page.getByRole("button", { name: "Refresh" }).click();
     await page
         .getByRole("button", { name: "View details · reviewer · Codex · Global", exact: true })
         .click();
@@ -169,7 +224,7 @@ test("previews, copies, and confirms removal of a discovered definition", async 
     dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("ID", { exact: true })).toHaveValue("reviewer-copy");
     await expect(dialog.getByLabel("Instructions", { exact: true })).toHaveValue("Read the tests");
-    await expect(dialog.getByRole("combobox", { name: "Model", exact: true })).toHaveText(
+    await expect(dialog.getByRole("textbox", { name: "Model", exact: true })).toHaveValue(
         "gpt-6-luna",
     );
     await dialog.getByLabel("When to use").fill("Review tests");
@@ -225,6 +280,8 @@ test("hides and restores Subagents without changing the other sections", async (
         "Dashboard",
         "Library",
         "Subagents",
+        "Hooks",
+        "Rules",
         "Projects",
         "MCP Catalog",
         "Settings",

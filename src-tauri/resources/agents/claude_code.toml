@@ -1,6 +1,11 @@
 id = "claude_code"
 name = "Claude Code"
 adapter = "claude_code"
+rules = "CLAUDE.md"
+
+[hooks]
+global = "settings.json"
+project = ".claude/settings.json"
 
 [[paths.macos]]
 root = "$ENV:CLAUDE_CONFIG_DIR"

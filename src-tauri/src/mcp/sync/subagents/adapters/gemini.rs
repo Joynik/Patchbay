@@ -5,13 +5,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     project: ".gemini/agents",
     format: "md",
     name_from_filename: false,
-    tools: Some([
-        &["read_file"],
-        &["glob", "grep_search"],
-        &["replace", "write_file"],
-        &["run_shell_command"],
-        &[],
-    ]),
+    tool_agent: Some("gemini"),
+    // Subagent field reference: https://geminicli.com/docs/core/subagents/
     template: include_str!("../../../../../resources/subagent-templates/gemini.json"),
     render,
     markdown,

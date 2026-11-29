@@ -1,13 +1,24 @@
-import { useMemo, useState } from "react";
+import { Info } from "lucide-react";
+import { Tabs } from "radix-ui";
+import { useState } from "react";
 
-import type { SubagentDefinition } from "../../app/subagents";
+import type { SubagentDefinition, SubagentSettings } from "../../app/subagents";
+import { AgentIcon } from "../../components/ui/AgentIcon";
+import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { Modal } from "../../components/ui/Modal";
-import { Select } from "../../components/ui/Select";
 import type { Messages } from "../../i18n";
 import { PermissionPicker } from "./PermissionPicker";
 import { subagentTemplates, TemplateFields } from "./TemplateFields";
 
-const colors = ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"];
+function inheritedSettings(value: SubagentDefinition | null, agent: string): SubagentSettings {
+    const defaults = value?.settings ?? {};
+    return Object.fromEntries(
+        subagentTemplates[agent].flatMap(({ key }) => {
+            const inherited = key === "color" ? value?.color : defaults[key];
+            return inherited === null || inherited === undefined ? [] : [[key, inherited]];
+        }),
+    );
+}
 
 export function DefinitionEditor({
     value,
@@ -28,10 +39,13 @@ export function DefinitionEditor({
     save: (definition: SubagentDefinition) => Promise<boolean>;
     close: () => void;
 }) {
-    const [color, setColor] = useState(value?.color ?? "");
-    const [settings, setSettings] = useState(value?.settings ?? {});
+    const agents = Object.entries(agentNames).filter(
+        ([id]) => Object.hasOwn(adapters, id) && Object.hasOwn(subagentTemplates, id),
+    );
+    const [profile, setProfile] = useState(agents[0]?.[0] ?? "");
+    const active = agents.some(([id]) => id === profile) ? profile : (agents[0]?.[0] ?? "");
     const [profiles, setProfiles] = useState(value?.profiles ?? {});
-    const [profile, setProfile] = useState(() => Object.keys(value?.profiles ?? {})[0] ?? "");
+    const draft = (agent: string) => ({ ...inheritedSettings(value, agent), ...profiles[agent] });
     const [permissions, setPermissions] = useState(value?.permissions ?? null);
     const tools: Record<string, string[]> = {};
     for (const adapter of Object.values(adapters)) {
@@ -39,27 +53,30 @@ export function DefinitionEditor({
             tools[permission] = [...new Set([...(tools[permission] ?? []), ...names])];
         }
     }
-    const colorOptions = useMemo<[string, string][]>(() => {
-        const names = t.subagentColors.split("|");
-        return [
-            ["", t.noLocalServers],
-            ...colors.map<[string, string]>((id, index) => [id, names[index]]),
-        ];
-    }, [t.subagentColors, t.noLocalServers]);
-    const profileOptions = useMemo<[string, string][]>(
-        () => [
-            ["", t.subagentDefaultValue],
-            ...Object.keys(subagentTemplates).map<[string, string]>((id) => [
-                id,
-                agentNames[id] ?? id,
-            ]),
-        ],
-        [agentNames, t.subagentDefaultValue],
-    );
+    function updateProfile(agent: string, next: SubagentSettings) {
+        const inherited = inheritedSettings(value, agent);
+        const updated = { ...next };
+        for (const key of Object.keys(inherited)) {
+            if (!Object.hasOwn(next, key)) {
+                updated[key] = null;
+            }
+        }
+        setProfiles((previous) => {
+            const all = { ...previous };
+            if (Object.keys(updated).length) {
+                all[agent] = updated;
+            } else {
+                delete all[agent];
+            }
+            return all;
+        });
+    }
+
     return (
         <Modal
             open
             wide
+            className="subagent-editor"
             title={importing ? t.subagentImport : value ? t.subagentEditDefinition : t.subagentAdd}
             closeLabel={t.close}
             setOpen={(open) => !open && !busy && close()}
@@ -77,9 +94,9 @@ export function DefinitionEditor({
                             description: field("description"),
                             instructions: field("instructions"),
                             permissions,
-                            ...(Object.keys(settings).length ? { settings } : {}),
+                            ...(value?.settings ? { settings: value.settings } : {}),
                             ...(Object.keys(profiles).length ? { profiles } : {}),
-                            color: color || null,
+                            color: value?.color ?? null,
                         })
                     ) {
                         close();
@@ -87,24 +104,42 @@ export function DefinitionEditor({
                 }}
             >
                 {importing && <p className="muted">{t.subagentImportHint}</p>}
-                <label className="field">
-                    ID
+                <div className="server-field-row">
+                    <label className="field">
+                        ID
+                        <input
+                            name="id"
+                            pattern="[a-z][a-z0-9\x2d]*"
+                            maxLength={64}
+                            required
+                            defaultValue={value?.id}
+                        />
+                    </label>
+                    <label className="field">
+                        {t.name}
+                        <input name="name" required defaultValue={value?.name} />
+                    </label>
+                </div>
+                <div className="field">
+                    <div className="flex items-center gap-2">
+                        <label htmlFor="subagent-description">{t.subagentWhen}</label>
+                        <HoverTooltip content={t.subagentWhenHint}>
+                            <button
+                                className="field-help"
+                                type="button"
+                                aria-label={t.subagentWhenHint}
+                            >
+                                <Info size={14} aria-hidden="true" />
+                            </button>
+                        </HoverTooltip>
+                    </div>
                     <input
-                        name="id"
-                        pattern="[a-z][a-z0-9\x2d]*"
-                        maxLength={64}
+                        id="subagent-description"
+                        name="description"
                         required
-                        defaultValue={value?.id}
+                        defaultValue={value?.description}
                     />
-                </label>
-                <label className="field">
-                    {t.name}
-                    <input name="name" required defaultValue={value?.name} />
-                </label>
-                <label className="field">
-                    {t.subagentWhen}
-                    <input name="description" required defaultValue={value?.description} />
-                </label>
+                </div>
                 <div className="field">
                     <label htmlFor="subagent-instructions">{t.subagentInstructions}</label>
                     <textarea
@@ -115,58 +150,61 @@ export function DefinitionEditor({
                         defaultValue={value?.instructions}
                     />
                 </div>
-                <div className="field">
-                    <label id="subagent-color-label" htmlFor="subagent-color">
-                        {t.subagentColor}
-                    </label>
-                    <Select
-                        id="subagent-color"
-                        labelledBy="subagent-color-label"
-                        value={color}
-                        options={colorOptions}
-                        onChange={setColor}
-                        disabled={busy}
-                    />
-                </div>
-                <details open>
-                    <summary>{t.subagentRuntimeSettings}</summary>
-                    <div className="stack mt-4">
-                        <TemplateFields value={settings} change={setSettings} t={t} />
-                        <div className="field">
-                            <label id="subagent-profile-label" htmlFor="subagent-profile">
-                                {t.subagentAgentSettings}
-                            </label>
-                            <Select
-                                id="subagent-profile"
-                                labelledBy="subagent-profile-label"
-                                value={profile}
-                                options={profileOptions}
-                                onChange={setProfile}
-                                disabled={busy}
-                            />
-                        </div>
-                        {profile && (
-                            <TemplateFields
-                                key={profile}
-                                agent={profile}
-                                value={profiles[profile]}
-                                change={(next) =>
-                                    setProfiles((previous) => {
-                                        const updated = { ...previous };
-                                        if (Object.keys(next).length) {
-                                            updated[profile] = next;
-                                        } else {
-                                            delete updated[profile];
-                                        }
-                                        return updated;
-                                    })
-                                }
-                                t={t}
-                            />
-                        )}
-                    </div>
-                </details>
+                {agents.length > 0 && (
+                    <section className="stack">
+                        <h3>{t.subagentAgentSettings}</h3>
+                        <Tabs.Root value={active} onValueChange={setProfile}>
+                            <Tabs.List
+                                className="server-editor-tabs subagent-tabs"
+                                aria-label={t.subagentAgentSettings}
+                            >
+                                {agents.map(([agent, name]) => {
+                                    const { model, effort } = draft(agent);
+                                    return (
+                                        <Tabs.Trigger
+                                            className="button subagent-tab"
+                                            key={agent}
+                                            value={agent}
+                                            aria-label={name}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <AgentIcon id={agent} />
+                                                {name}
+                                            </span>
+                                            <small className="muted">
+                                                {typeof model === "string"
+                                                    ? model
+                                                    : t.subagentDefaultValue}
+                                                {typeof effort === "string" && ` · ${effort}`}
+                                            </small>
+                                        </Tabs.Trigger>
+                                    );
+                                })}
+                            </Tabs.List>
+                            {agents.map(([agent]) => (
+                                <Tabs.Content
+                                    key={agent}
+                                    value={agent}
+                                    forceMount
+                                    className="subagent-tab-panel"
+                                    onInvalidCapture={() => setProfile(agent)}
+                                >
+                                    <TemplateFields
+                                        agent={agent}
+                                        value={draft(agent)}
+                                        change={(next) => updateProfile(agent, next)}
+                                        fields="settings"
+                                        t={t}
+                                    />
+                                </Tabs.Content>
+                            ))}
+                        </Tabs.Root>
+                    </section>
+                )}
                 <PermissionPicker {...{ permissions, setPermissions, tools, t, busy }} />
+                {Object.values(profiles).some(
+                    (saved) => saved.tools !== undefined || saved.permissions !== undefined,
+                ) && <p className="muted">{t.subagentNativeToolsNote}</p>}
                 <div className="actions">
                     <button
                         className="button primary"

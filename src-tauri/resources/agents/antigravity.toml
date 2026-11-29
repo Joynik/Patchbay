@@ -1,6 +1,7 @@
 id = "antigravity"
 name = "Antigravity"
 adapter = "antigravity"
+rules = "GEMINI.md"
 
 [[paths.macos]]
 root = "$HOME"

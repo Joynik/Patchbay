@@ -7,6 +7,14 @@ or for individual agents. You can also stop managing a server and leave its agen
 Patchbay supports Codex, Claude Code, Claude Desktop, Pi, OpenCode, Antigravity, Gemini CLI, Oh My
 Pi, Hermes Agent, and DeepSeek Harness. Transport support varies by agent.
 
+**Rules** edits a supported agent’s global Markdown instructions. Install rumdl with
+`brew install rumdl` to format the document before saving.
+
+**Hooks** manages native hook groups in Codex `hooks.json`, Claude Code `settings.json`, and Gemini
+CLI `settings.json`. Select Global or a project from the project catalog. Patchbay records ownership
+and disabled groups in `~/.config/patchbay/hooks.json`. The agent runs the hooks and controls any
+trust prompts.
+
 ## Install
 
 Patchbay requires a Mac with Apple Silicon. Install it with Homebrew.
@@ -31,5 +39,28 @@ bun x --no-install tauri build
 ```
 
 The build writes `Patchbay.app` to `src-tauri/target/release/bundle/macos/`.
+
+## Add an agent
+
+1. **Discovery.** Create a TOML file in [agent definitions](src-tauri/resources/agents). Set a
+   stable `id`, `name`, `adapter`, and config folder search paths for each supported OS. Include the
+   file in `CONFIGS` in [agents/mod.rs](src-tauri/src/agents/mod.rs).
+2. **MCP.** Add a file in [MCP adapters](src-tauri/src/mcp/adapters) and register it in `mod.rs`.
+   Implement file discovery, supported transports, decoding, and safe updates. Add connection field
+   or header mappings to [mcp-templates.json](src-tauri/resources/mcp-templates.json).
+3. **Subagents.** If supported, add a [subagent adapter](src-tauri/src/mcp/sync/subagents/adapters)
+   and register it in [adapters.rs](src-tauri/src/mcp/sync/subagents/adapters.rs). Define global and
+   project paths. Add field names and types to a matching JSON file in
+   [subagent templates](src-tauri/resources/subagent-templates).
+4. **Tools.** If the agent supports tool selection, set `tool_agent` in its subagent adapter. In
+   [subagent-tools.json](src-tauri/resources/subagent-tools.json), add the agent under each
+   supported tool. Use exact native names, including case. Omit unsupported tools. Keep existing
+   group permissions compatible when introducing additional tools.
+5. **Rules and hooks.** For global instructions, set `rules` to the Markdown filename in the agent
+   definition. For compatible JSON hook groups, add `[hooks]` with `global` and `project` paths.
+   Document native events in [HookEditor.tsx](src/pages/resources/HookEditor.tsx).
+6. **Icons and checks.** Add light and dark icons using the
+   [icon instructions](src/assets/agents/README.md). Use temporary config files to check discovery,
+   import, round trips, and safe updates. Run `mise run verify`.
 
 [releases]: https://github.com/Joynik/Patchbay/releases

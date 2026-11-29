@@ -1,6 +1,7 @@
 id = "opencode"
 name = "OpenCode"
 adapter = "opencode"
+rules = "AGENTS.md"
 
 [[paths.macos]]
 root = "$CONFIG"

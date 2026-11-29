@@ -1,0 +1,68 @@
+{
+    "groups": {
+        "read": {
+            "read": {
+                "claude_code": "Read",
+                "opencode": "read",
+                "pi": "read",
+                "oh_my_pi": "read",
+                "gemini": "read_file",
+                "antigravity": "view_file"
+            }
+        },
+        "search": {
+            "glob": {
+                "claude_code": "Glob",
+                "opencode": "glob",
+                "pi": "find",
+                "oh_my_pi": "glob",
+                "gemini": "glob",
+                "antigravity": "find_by_name"
+            },
+            "grep": {
+                "claude_code": "Grep",
+                "opencode": "grep",
+                "pi": "grep",
+                "oh_my_pi": "grep",
+                "gemini": "grep_search",
+                "antigravity": "grep_search"
+            }
+        },
+        "edit": {
+            "edit": {
+                "claude_code": "Edit",
+                "opencode": "edit",
+                "pi": "edit",
+                "oh_my_pi": "edit",
+                "gemini": "replace",
+                "antigravity": "replace_file_content"
+            },
+            "write": {
+                "claude_code": "Write",
+                "pi": "write",
+                "oh_my_pi": "write",
+                "gemini": "write_file",
+                "opencode": "edit",
+                "antigravity": "write_to_file"
+            }
+        },
+        "shell": {
+            "bash": {
+                "claude_code": "Bash",
+                "opencode": "shell",
+                "pi": "bash",
+                "oh_my_pi": "bash",
+                "gemini": "run_shell_command",
+                "antigravity": "run_command"
+            }
+        },
+        "git": {
+            "git": {
+                "opencode": "git *"
+            }
+        }
+    },
+    "legacyGroupExclusions": {
+        "antigravity": ["glob", "write"]
+    }
+}

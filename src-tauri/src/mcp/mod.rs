@@ -192,6 +192,10 @@ impl Default for Sections {
     }
 }
 
+fn default_format_markdown() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Local {
     pub theme: String,
@@ -202,6 +206,8 @@ pub struct Local {
     pub agent_order: Vec<String>,
     #[serde(default)]
     pub sections: Sections,
+    #[serde(default = "default_format_markdown")]
+    pub format_markdown: bool,
     #[serde(default)]
     pub hidden_discoveries: BTreeMap<String, BTreeSet<String>>,
     pub agents: BTreeMap<String, AgentSettings>,
@@ -214,6 +220,7 @@ impl Default for Local {
             text_size: TextSize::default(),
             agent_order: Vec::new(),
             sections: Sections::default(),
+            format_markdown: default_format_markdown(),
             hidden_discoveries: BTreeMap::new(),
             agents: BTreeMap::new(),
         }

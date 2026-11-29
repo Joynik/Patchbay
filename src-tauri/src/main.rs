@@ -3,7 +3,10 @@ mod commands;
 mod mcp;
 mod storage;
 
-use mcp::sync::Workspace;
+use mcp::sync::{
+    Workspace,
+    resources::{hooks, rules},
+};
 use std::sync::Mutex;
 use tauri::Manager;
 
@@ -24,6 +27,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
+            rules::read_rules,
+            rules::save_rules,
+            hooks::read_hooks,
+            hooks::edit_hooks,
             commands::agent_mcp_sections,
             commands::change,
             commands::show_main_window,

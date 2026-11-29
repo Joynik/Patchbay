@@ -1,0 +1,278 @@
+import { useId, useMemo, useState } from "react";
+
+import type { HookGroup } from "../../app/resources";
+import { Modal } from "../../components/ui/Modal";
+import { Select } from "../../components/ui/Select";
+import type { Messages } from "../../i18n";
+
+export interface Draft {
+    id: string | null;
+    event: string;
+    group: HookGroup;
+}
+
+// Native lifecycle names. Existing hooks can carry events added by later agent versions.
+const events: Record<string, string[]> = {
+    // https://learn.chatgpt.com/docs/hooks
+    codex: [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PermissionRequest",
+        "SubagentStart",
+        "SubagentStop",
+        "Stop",
+    ],
+    // https://code.claude.com/docs/en/hooks
+    claude_code: [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "Notification",
+        "SubagentStart",
+        "SubagentStop",
+        "Stop",
+        "PreCompact",
+        "PostCompact",
+        "ConfigChange",
+    ],
+    // https://geminicli.com/docs/hooks/
+    gemini: [
+        "SessionStart",
+        "SessionEnd",
+        "BeforeAgent",
+        "AfterAgent",
+        "BeforeModel",
+        "AfterModel",
+        "BeforeToolSelection",
+        "BeforeTool",
+        "AfterTool",
+        "PreCompress",
+        "Notification",
+    ],
+};
+
+function eventLabel(event: string, t: Messages) {
+    switch (event) {
+        case "SessionStart":
+            return t.hooksSessionStart;
+        case "SessionEnd":
+            return t.hooksSessionEnd;
+        case "PreToolUse":
+        case "BeforeTool":
+            return t.hooksBeforeTool;
+        case "PostToolUse":
+        case "AfterTool":
+            return t.hooksAfterTool;
+        case "UserPromptSubmit":
+        case "BeforeAgent":
+            return t.hooksBeforeAgent;
+        case "Stop":
+        case "AfterAgent":
+            return t.hooksAfterAgent;
+        default:
+            return event;
+    }
+}
+
+function singleCommand(group: HookGroup) {
+    const handlers: unknown = group.hooks;
+    if (!Array.isArray(handlers) || handlers.length !== 1) {
+        return undefined;
+    }
+    const handler: HookGroup | null = handlers[0];
+    return handler?.type === "command" && typeof handler.command === "string" ? handler : undefined;
+}
+
+export function HookEditor({
+    draft,
+    agent,
+    t,
+    pending,
+    close,
+    save,
+}: {
+    draft: Draft;
+    agent: string;
+    t: Messages;
+    pending: boolean;
+    close: () => void;
+    save: (event: string, group: HookGroup) => void;
+}) {
+    const id = useId();
+    const [event, setEvent] = useState(draft.event || events[agent]?.[0] || "");
+    const [matcher, setMatcher] = useState(
+        typeof draft.group.matcher === "string" ? draft.group.matcher : "",
+    );
+    const existingCommand = singleCommand(draft.group);
+    const [commandFields, setCommandFields] = useState(existingCommand);
+    const [command, setCommand] = useState(String(existingCommand?.command ?? ""));
+    const [handlers, setHandlers] = useState(
+        draft.group.hooks ? JSON.stringify(draft.group.hooks, null, 2) : "",
+    );
+    const [advanced, setAdvanced] = useState(Boolean(draft.id && !existingCommand));
+    const [invalid, setInvalid] = useState(false);
+
+    const options = useMemo(() => {
+        const names = [...new Set([...(events[agent] ?? []), draft.event].filter(Boolean))];
+        return names.map<[string, string]>((name) => {
+            const label = eventLabel(name, t);
+            return [name, label === name ? name : `${label} (${name})`];
+        });
+    }, [agent, draft.event, t]);
+
+    return (
+        <Modal
+            open
+            wide
+            title={draft.id ? t.hooksEdit : t.hooksAdd}
+            closeLabel={t.close}
+            setOpen={(open) => {
+                if (!open && !pending) {
+                    close();
+                }
+            }}
+        >
+            <form
+                className="stack hook-editor mt-4"
+                onSubmit={(submit) => {
+                    submit.preventDefault();
+                    try {
+                        const values: unknown = advanced
+                            ? JSON.parse(handlers)
+                            : [{ ...commandFields, type: "command", command: command.trim() }];
+                        if (
+                            !Array.isArray(values) ||
+                            values.length === 0 ||
+                            !event ||
+                            (!advanced && !command.trim())
+                        ) {
+                            throw new Error();
+                        }
+                        const group: HookGroup = { ...draft.group, hooks: values };
+                        if (matcher.trim()) {
+                            group.matcher = matcher.trim();
+                        } else if (typeof group.matcher !== "string" || group.matcher !== "") {
+                            delete group.matcher;
+                        }
+                        save(event, group);
+                    } catch {
+                        setInvalid(true);
+                    }
+                }}
+            >
+                <div className="field">
+                    <label id={`${id}-event-label`} htmlFor={`${id}-event`}>
+                        {t.hooksEvent}
+                    </label>
+                    <Select
+                        id={`${id}-event`}
+                        labelledBy={`${id}-event-label`}
+                        value={event}
+                        options={options}
+                        onChange={setEvent}
+                        disabled={pending}
+                    />
+                </div>
+                <label className="field">
+                    {t.hooksMatcher}
+                    <input
+                        placeholder={agent === "gemini" ? "run_shell_command" : "Bash"}
+                        value={matcher}
+                        onChange={(input) => setMatcher(input.target.value)}
+                        disabled={pending}
+                    />
+                    <span className="muted">{t.hooksMatcherHint}</span>
+                </label>
+                {(!draft.id || existingCommand) && (
+                    <label className="flex items-center gap-2">
+                        <input
+                            type="checkbox"
+                            checked={advanced}
+                            onChange={(input) => {
+                                if (input.target.checked) {
+                                    setHandlers(
+                                        JSON.stringify(
+                                            [{ ...commandFields, type: "command", command }],
+                                            null,
+                                            2,
+                                        ),
+                                    );
+                                } else {
+                                    try {
+                                        const current: unknown = JSON.parse(handlers);
+                                        const restored = singleCommand({ hooks: current });
+                                        if (!restored) {
+                                            return;
+                                        }
+                                        setCommandFields(restored);
+                                        setCommand(String(restored.command));
+                                    } catch {
+                                        return;
+                                    }
+                                }
+                                setAdvanced(input.target.checked);
+                                setInvalid(false);
+                            }}
+                            disabled={pending}
+                        />
+                        {t.hooksAdvanced}
+                    </label>
+                )}
+                {advanced ? (
+                    <label className="field">
+                        {t.hooksHandlers}
+                        <span className="muted">{t.hooksHandlersHint}</span>
+                        <textarea
+                            rows={9}
+                            spellCheck={false}
+                            required
+                            placeholder={
+                                '[\n  {"type": "command", "command": "./scripts/check.sh"}\n]'
+                            }
+                            value={handlers}
+                            disabled={pending}
+                            onChange={(input) => {
+                                setHandlers(input.target.value);
+                                setInvalid(false);
+                            }}
+                        />
+                    </label>
+                ) : (
+                    <label className="field">
+                        {t.hooksCommand}
+                        <input
+                            required
+                            placeholder="./scripts/check.sh"
+                            value={command}
+                            disabled={pending}
+                            onChange={(input) => {
+                                setCommand(input.target.value);
+                                setInvalid(false);
+                            }}
+                        />
+                    </label>
+                )}
+                {invalid && (
+                    <p role="alert" className="error">
+                        {t.hooksInvalid}
+                    </p>
+                )}
+                <div className="actions">
+                    <button className="button" type="button" disabled={pending} onClick={close}>
+                        {t.cancel}
+                    </button>
+                    <button className="button primary" type="submit" disabled={pending}>
+                        {t.save}
+                    </button>
+                </div>
+            </form>
+        </Modal>
+    );
+}

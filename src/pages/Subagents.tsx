@@ -14,7 +14,9 @@ export function Subagents({ data, t, busy, act }: TableProps) {
     const [importing, setImporting] = useState<SubagentDefinition>();
     const [deleting, setDeleting] = useState<SubagentDiscovery>();
     const [discovery, setDiscovery] = useState<SubagentDiscovery>();
-    const agentNames = Object.fromEntries(data.agents.map(({ id, name }) => [id, name]));
+    const agentNames = Object.fromEntries(
+        data.agents.filter(({ enabled }) => enabled).map(({ id, name }) => [id, name]),
+    );
     const discovered = data.subagents?.discovered ?? [];
     const current = data.subagents?.entries.find(
         ({ definition }) => definition.id === discovery?.id,

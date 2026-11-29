@@ -2,8 +2,7 @@
     {
         "key": "model",
         "native": "model",
-        "kind": "text",
-        "choices": ["inherit"]
+        "kind": "text"
     },
     {
         "key": "maxTurns",

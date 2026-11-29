@@ -1,4 +1,5 @@
 import {
+    BookOpen,
     Compass,
     FolderKanban,
     LayoutDashboard,
@@ -7,26 +8,41 @@ import {
     Settings2,
     UsersRound,
     Waypoints,
+    Workflow,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ErrorDialog } from "../components/ui/ErrorDialog";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { labels } from "../i18n";
 import { backendError } from "../i18n/errors";
-import { Catalog } from "../pages/Catalog";
-import { type Draft, invalidateGithubCache, type Source } from "../pages/catalog/registry";
+import { type Draft, type Source } from "../pages/catalog/registry";
 import { Dashboard } from "../pages/Dashboard";
 import { Library } from "../pages/Library";
-import { Projects } from "../pages/Projects";
 import { Settings } from "../pages/Settings";
-import { Subagents } from "../pages/Subagents";
 import { type Action, change, load, showMainWindow, type Snapshot } from "./api";
+
+const Catalog = lazy(() =>
+    import("../pages/Catalog").then((module) => ({ default: module.Catalog })),
+);
+
+const Subagents = lazy(() =>
+    import("../pages/Subagents").then((module) => ({ default: module.Subagents })),
+);
+
+const Projects = lazy(() =>
+    import("../pages/Projects").then((module) => ({ default: module.Projects })),
+);
+
+const Rules = lazy(() => import("../pages/Rules").then((module) => ({ default: module.Rules })));
+const Hooks = lazy(() => import("../pages/Hooks").then((module) => ({ default: module.Hooks })));
 
 const pages = {
     dashboard: LayoutDashboard,
     library: LibraryBig,
     subagents: UsersRound,
+    hooks: Workflow,
+    rules: BookOpen,
     projects: FolderKanban,
     catalog: Compass,
     settings: Settings2,
@@ -38,7 +54,6 @@ export function App() {
     const [draft, setDraft] = useState<Draft>();
     const [catalogSearch, setCatalogSearch] = useState({ official: "", github: "" });
     const [catalogSource, setCatalogSource] = useState<Source>("github");
-    const [catalogRefresh, setCatalogRefresh] = useState(0);
     const [projectId, setProjectId] = useState<string>();
     const [data, setData] = useState<Snapshot>();
     const [busy, setBusy] = useState(true);
@@ -152,24 +167,19 @@ export function App() {
             <main>
                 <header className="page-header">
                     <h1>{t[page]}</h1>
-                    <HoverTooltip content={t.refresh}>
-                        <button
-                            className="button"
-                            type="button"
-                            aria-label={t.refresh}
-                            disabled={busy}
-                            onClick={() => {
-                                if (page === "catalog") {
-                                    invalidateGithubCache();
-                                    setCatalogRefresh((current) => current + 1);
-                                } else {
-                                    void perform();
-                                }
-                            }}
-                        >
-                            <RefreshCw size={16} aria-hidden="true" />
-                        </button>
-                    </HoverTooltip>
+                    {page !== "catalog" && page !== "rules" && page !== "hooks" && (
+                        <HoverTooltip content={t.refresh}>
+                            <button
+                                className="button"
+                                type="button"
+                                aria-label={t.refresh}
+                                disabled={busy}
+                                onClick={() => void perform()}
+                            >
+                                <RefreshCw size={16} aria-hidden="true" />
+                            </button>
+                        </HoverTooltip>
+                    )}
                 </header>
                 {!data && busy && !error && <output className="muted">{t.loading}</output>}
                 {data && page === "dashboard" && <Dashboard data={data} t={t} />}
@@ -191,33 +201,47 @@ export function App() {
                     />
                 )}
                 {data && page === "subagents" && (
-                    <Subagents data={data} t={t} busy={busy} act={perform} />
+                    <Suspense fallback={t.loading}>
+                        <Subagents data={data} t={t} busy={busy} act={perform} />
+                    </Suspense>
+                )}
+                {data && (page === "rules" || page === "hooks") && (
+                    <Suspense fallback={t.loading}>
+                        {page === "rules" ? (
+                            <Rules data={data} t={t} />
+                        ) : (
+                            <Hooks data={data} t={t} onChange={perform} />
+                        )}
+                    </Suspense>
                 )}
                 {data && page === "catalog" && (
-                    <Catalog
-                        sections={data.sections}
-                        t={t}
-                        refresh={catalogRefresh}
-                        search={catalogSearch}
-                        setSearch={(source, query) =>
-                            setCatalogSearch((previous) => ({ ...previous, [source]: query }))
-                        }
-                        source={catalogSource}
-                        setSource={setCatalogSource}
-                        add={(value) => {
-                            setDraft(value);
-                            setPage("library");
-                        }}
-                    />
+                    <Suspense fallback={t.loading}>
+                        <Catalog
+                            sections={data.sections}
+                            t={t}
+                            search={catalogSearch}
+                            setSearch={(source, query) =>
+                                setCatalogSearch((previous) => ({ ...previous, [source]: query }))
+                            }
+                            source={catalogSource}
+                            setSource={setCatalogSource}
+                            add={(value) => {
+                                setDraft(value);
+                                setPage("library");
+                            }}
+                        />
+                    </Suspense>
                 )}
                 {data && page === "projects" && (
-                    <Projects
-                        data={data}
-                        t={t}
-                        act={perform}
-                        busy={busy}
-                        initialProject={projectId}
-                    />
+                    <Suspense fallback={t.loading}>
+                        <Projects
+                            data={data}
+                            t={t}
+                            act={perform}
+                            busy={busy}
+                            initialProject={projectId}
+                        />
+                    </Suspense>
                 )}
                 {data && page === "settings" && (
                     <Settings data={data} t={t} act={perform} busy={busy} />

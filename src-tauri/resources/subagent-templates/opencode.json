@@ -5,6 +5,23 @@
         "kind": "text"
     },
     {
+        "key": "modelVariant",
+        "native": "modelVariant",
+        "kind": "variant",
+        "choices": ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+    },
+    {
+        "key": "color",
+        "native": "color",
+        "kind": "select",
+        "choices": ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]
+    },
+    {
+        "key": "nativeColor",
+        "native": "color",
+        "kind": "text"
+    },
+    {
         "key": "maxSteps",
         "native": "steps",
         "kind": "integer"
@@ -13,11 +30,6 @@
         "key": "permissions",
         "native": "permissions",
         "kind": "permissions"
-    },
-    {
-        "key": "nativeColor",
-        "native": "color",
-        "kind": "text"
     },
     {
         "key": "hidden",

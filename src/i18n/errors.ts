@@ -1,6 +1,11 @@
 import type { Messages } from "./index";
 
 const backendErrors: [RegExp, keyof Messages][] = [
+    [/rumdl is not installed/i, "formatterMissing"],
+    [/rumdl could not format|Markdown formatting timed out/i, "formatterFailed"],
+    [/invalid hook group/i, "hooksInvalid"],
+    [/hook was changed on disk/i, "errorConfigChanged"],
+    [/duplicate hook|matching hook group already exists/i, "errorConfigConflict"],
     [/invalid (generated )?subagent setting/i, "subagentInvalid"],
     [
         /invalid subagent definition|invalid subagent permission|select at least one subagent tool|unknown subagent/i,

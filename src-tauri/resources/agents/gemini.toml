@@ -1,6 +1,11 @@
 id = "gemini"
 name = "Gemini CLI"
 adapter = "gemini"
+rules = "GEMINI.md"
+
+[hooks]
+global = "settings.json"
+project = ".gemini/settings.json"
 
 [[paths.macos]]
 root = "$ENV:GEMINI_CLI_HOME"

@@ -1,14 +1,20 @@
+import { Info } from "lucide-react";
 import { useId, useState } from "react";
 
+import colors from "../../../src-tauri/resources/subagent-colors.json";
 import type { SubagentSettings } from "../../app/subagents";
+import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { Select } from "../../components/ui/Select";
-import type { Messages } from "../../i18n";
+import { labels as localeLabels, type Messages } from "../../i18n";
+import fieldHints from "./field-hints.json";
+import russianFieldLabels from "./field-labels.ru.json";
 
 interface Field {
     key: string;
     native: string;
     kind:
         | "text"
+        | "variant"
         | "select"
         | "integer"
         | "nonnegative"
@@ -30,25 +36,9 @@ export const subagentTemplates = Object.fromEntries(
     Object.entries(files).map(([path, fields]) => [path.split("/").at(-1)!.slice(0, -5), fields]),
 );
 
-const manualOption = "__patchbay_manual_model__";
-
-const commonFields: Field[] = [
-    { key: "model", native: "model", kind: "text" },
-    {
-        key: "effort",
-        native: "effort",
-        kind: "select",
-        choices: ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
-    },
-    {
-        key: "permissionMode",
-        native: "permissionMode",
-        kind: "select",
-        choices: subagentTemplates.claude_code.find(({ key }) => key === "permissionMode")?.choices,
-    },
-    { key: "maxTurns", native: "maxTurns", kind: "integer" },
-    { key: "background", native: "background", kind: "boolean" },
-];
+function isToolField({ key }: Field) {
+    return ["tools", "disallowedTools", "mutationTools", "permissions"].includes(key);
+}
 
 function fieldOptions(kind: Field["kind"], choices: string[] | undefined, t: Messages) {
     const options: [string, string][] = [["", t.subagentDefaultValue]];
@@ -56,41 +46,76 @@ function fieldOptions(kind: Field["kind"], choices: string[] | undefined, t: Mes
         options.push(["true", t.subagentTrue], ["false", t.subagentFalse]);
     } else if (choices) {
         options.push(...choices.map<[string, string]>((choice) => [choice, choice]));
-        if (kind === "text") {
-            options.push([manualOption, t.catalogManual]);
-        }
     }
     return options;
 }
 
 export function TemplateFields({
     agent,
+    fields: scope,
     value,
     change,
     t,
 }: {
-    agent?: string;
+    agent: string;
+    fields?: "settings";
     value?: SubagentSettings;
     change: (next: SubagentSettings) => void;
     t: Messages;
 }) {
     const id = useId();
     const [invalid, setInvalid] = useState<Record<string, string>>({});
-    const [manual, setManual] = useState<Record<string, boolean>>({});
-    const fields = agent ? (subagentTemplates[agent] ?? []) : commonFields;
+    const fields = (subagentTemplates[agent] ?? []).filter(
+        (field) =>
+            (!scope || !isToolField(field)) && !(agent === "opencode" && field.key === "color"),
+    );
+    const model = agent === "opencode" && typeof value?.model === "string" ? value.model : "";
+    const variantSeparator = model.indexOf("#");
+    const modelId = variantSeparator < 0 ? model : model.slice(0, variantSeparator);
+    const modelVariant =
+        value?.modelVariant ?? (variantSeparator < 0 ? "" : model.slice(variantSeparator + 1));
+    const hintLanguage = t === localeLabels("ru") ? "ru" : "en";
     const labels: Record<string, string> = {
         model: t.subagentModel,
         effort: t.subagentEffort,
+        modelVariant: t.subagentEffort,
         permissionMode: t.subagentPermissionMode,
         maxTurns: t.subagentMaxTurns,
         background: t.subagentBackground,
         tools: t.subagentTools,
+        color: t.subagentColor,
+        nativeColor: t.subagentColor,
+        reasoningSummary: t.subagentSummary,
+        verbosity: t.subagentVerbosity,
     };
 
     return (
-        <div className="stack">
+        <div className="server-field-row">
             {fields.map(({ key, native, kind, choices }) => {
-                const current = value?.[key];
+                const fieldLabel =
+                    labels[key] ??
+                    (hintLanguage === "ru"
+                        ? (russianFieldLabels as Record<string, string>)[key]
+                        : undefined) ??
+                    key
+                        .replace(/([a-z])([A-Z])/g, "$1 $2")
+                        .replace(/^./, (first) => first.toUpperCase());
+                const configurationKey = kind === "variant" ? "model#variant" : native;
+                const customColor = agent === "opencode" && key === "nativeColor";
+                let current = value?.[key];
+                if (agent === "opencode" && key === "model") {
+                    current = modelId;
+                }
+                if (kind === "variant") {
+                    current = modelVariant;
+                }
+                if (
+                    customColor &&
+                    value?.nativeColor === undefined &&
+                    typeof value?.color === "string"
+                ) {
+                    current = (colors as Record<string, string>)[value.color];
+                }
                 const numeric = kind === "integer" || kind === "nonnegative" || kind === "number";
                 const structured = kind === "json" || kind === "permissions";
                 const text =
@@ -103,11 +128,71 @@ export function TemplateFields({
                                 ? "[]"
                                 : current.join("\n")
                             : String(current);
-                const useManual = manual[key] ?? (text !== "" && !choices?.includes(text));
                 const options = fieldOptions(kind, choices, t);
+                if (kind === "variant" && text && !choices?.includes(text)) {
+                    options.push([text, text]);
+                }
+                if (key === "color" && choices) {
+                    t.subagentColors.split("|").forEach((label, index) => {
+                        options[index + 1] = [choices[index], label];
+                    });
+                }
+                const descriptions: Record<
+                    string,
+                    {
+                        en?: string;
+                        ru?: string;
+                        example?: string;
+                        examples?: { en: string; ru: string; code: string }[];
+                    }
+                > = fieldHints;
+                const details = descriptions[`${agent}.${key}`] ?? descriptions[key];
+                const placeholderExample = details?.examples?.[0]?.code ?? details?.example;
+                const lineList = kind === "list" || kind === "models";
+                const format =
+                    hintLanguage === "ru"
+                        ? structured
+                            ? "Введите JSON."
+                            : "По одному значению на строку."
+                        : structured
+                          ? "Enter JSON."
+                          : "Enter one value per line.";
+                const hint =
+                    details?.[hintLanguage] ??
+                    (
+                        {
+                            model: t.subagentModelHint,
+                            reasoningSummary: t.subagentSummaryHint,
+                            verbosity: t.subagentVerbosityHint,
+                            effort: t.subagentEffortHint,
+                            permissionMode: t.subagentPermissionModeHint,
+                            tools: t.subagentToolsHint,
+                            color: t.subagentColorHint,
+                            maxTurns: t.subagentMaxTurnsHint,
+                            background: t.subagentBackgroundHint,
+                        } as Record<string, string>
+                    )[key] ??
+                    native;
                 function update(input: string) {
                     const next = { ...value };
-                    if (!input.trim()) {
+                    if (kind === "variant" || (agent === "opencode" && key === "model")) {
+                        const [name, pastedVariant] = input.split("#", 2);
+                        const nextModel = key === "model" ? name.trim() : modelId;
+                        const nextVariant =
+                            key === "model" ? (pastedVariant ?? modelVariant) : input;
+                        if (nextModel) {
+                            next.model = nextModel;
+                        } else {
+                            delete next.model;
+                        }
+                        if (typeof nextVariant === "string" && nextVariant.trim()) {
+                            next.modelVariant = nextVariant.trim();
+                        } else {
+                            delete next.modelVariant;
+                        }
+                    } else if (customColor) {
+                        next.nativeColor = input.trim() || null;
+                    } else if (!input.trim()) {
                         delete next[key];
                     } else if (structured) {
                         next[key] = JSON.parse(input);
@@ -130,11 +215,48 @@ export function TemplateFields({
                 }
 
                 return (
-                    <div className="field" key={key}>
-                        <label id={`${id}-${key}-label`} htmlFor={`${id}-${key}`}>
-                            {labels[key] ?? native}
-                        </label>
-                        {kind === "select" || kind === "boolean" ? (
+                    <div
+                        className={
+                            structured || kind === "list" || kind === "models"
+                                ? "field col-span-full"
+                                : "field"
+                        }
+                        key={key}
+                    >
+                        <div className="flex items-center gap-2">
+                            <label id={`${id}-${key}-label`} htmlFor={`${id}-${key}`}>
+                                {fieldLabel}
+                            </label>
+                            <code className="muted text-xs">({configurationKey})</code>
+                            <HoverTooltip
+                                content={
+                                    <>
+                                        {hint}
+                                        {(structured || lineList) && (
+                                            <div className="mt-2">{format}</div>
+                                        )}
+                                        {details?.examples?.map((example) => (
+                                            <div className="mt-2" key={example.code}>
+                                                {example[hintLanguage]}
+                                                <code className="block whitespace-pre-wrap break-words">
+                                                    {example.code}
+                                                </code>
+                                            </div>
+                                        ))}
+                                        {details?.example && (
+                                            <code className="mt-2 block whitespace-pre-wrap break-words">
+                                                {details.example}
+                                            </code>
+                                        )}
+                                    </>
+                                }
+                            >
+                                <button className="field-help" type="button" aria-label={hint}>
+                                    <Info size={14} aria-hidden="true" />
+                                </button>
+                            </HoverTooltip>
+                        </div>
+                        {kind === "select" || kind === "boolean" || kind === "variant" ? (
                             <Select
                                 id={`${id}-${key}`}
                                 labelledBy={`${id}-${key}-label`}
@@ -146,6 +268,7 @@ export function TemplateFields({
                             <textarea
                                 id={`${id}-${key}`}
                                 rows={structured ? 4 : 2}
+                                placeholder={placeholderExample}
                                 defaultValue={text}
                                 onChange={(event) => {
                                     const input = event.currentTarget;
@@ -165,30 +288,6 @@ export function TemplateFields({
                                 }}
                                 aria-invalid={!!invalid[key]}
                             />
-                        ) : choices ? (
-                            <>
-                                <Select
-                                    id={`${id}-${key}`}
-                                    labelledBy={`${id}-${key}-label`}
-                                    value={useManual ? manualOption : text}
-                                    options={options}
-                                    onChange={(next) => {
-                                        const custom = next === manualOption;
-                                        setManual((previous) => ({ ...previous, [key]: custom }));
-                                        if (!custom) {
-                                            update(next);
-                                        }
-                                    }}
-                                />
-                                {useManual && (
-                                    <input
-                                        aria-label={t.catalogManual}
-                                        type="text"
-                                        value={text}
-                                        onChange={(event) => update(event.target.value)}
-                                    />
-                                )}
-                            </>
                         ) : (
                             <input
                                 id={`${id}-${key}`}
@@ -197,7 +296,9 @@ export function TemplateFields({
                                     kind === "integer" ? 1 : kind === "nonnegative" ? 0 : undefined
                                 }
                                 step={kind === "number" ? "any" : undefined}
-                                placeholder={t.subagentDefaultValue}
+                                pattern={customColor ? "#[0-9a-fA-F]{6}" : undefined}
+                                required={agent === "opencode" && key === "model" && !!modelVariant}
+                                placeholder={placeholderExample ?? t.subagentDefaultValue}
                                 value={text}
                                 onChange={(event) => update(event.target.value)}
                             />

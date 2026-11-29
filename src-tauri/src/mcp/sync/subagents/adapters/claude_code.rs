@@ -5,13 +5,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     project: ".claude/agents",
     format: "md",
     name_from_filename: false,
-    tools: Some([
-        &["Read"],
-        &["Glob", "Grep"],
-        &["Edit", "Write"],
-        &["Bash"],
-        &[],
-    ]),
+    tool_agent: Some("claude_code"),
+    // Subagent field reference: https://code.claude.com/docs/en/sub-agents#frontmatter-fields
     template: include_str!("../../../../../resources/subagent-templates/claude_code.json"),
     render,
     markdown,

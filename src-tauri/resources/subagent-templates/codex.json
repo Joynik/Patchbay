@@ -2,8 +2,7 @@
     {
         "key": "model",
         "native": "model",
-        "kind": "text",
-        "choices": ["gpt-6-luna", "gpt-6.2-sol"]
+        "kind": "text"
     },
     {
         "key": "effort",

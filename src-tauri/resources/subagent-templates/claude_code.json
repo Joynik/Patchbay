@@ -2,14 +2,19 @@
     {
         "key": "model",
         "native": "model",
-        "kind": "text",
-        "choices": ["inherit", "haiku", "sonnet", "opus"]
+        "kind": "text"
     },
     {
         "key": "effort",
         "native": "effort",
         "kind": "select",
         "choices": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+        "key": "color",
+        "native": "color",
+        "kind": "select",
+        "choices": ["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]
     },
     {
         "key": "permissionMode",

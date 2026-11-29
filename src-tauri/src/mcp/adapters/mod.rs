@@ -88,7 +88,7 @@ pub fn get(id: &str) -> Result<&'static dyn Adapter, String> {
     }
 }
 
-fn parse_options() -> ParseOptions {
+pub(crate) fn parse_options() -> ParseOptions {
     ParseOptions {
         allow_comments: true,
         allow_trailing_commas: true,
@@ -127,7 +127,7 @@ fn check_json_value(value: CstNode) -> Result<(), String> {
     }
 }
 
-fn json_document(source: &str) -> Result<Entries, String> {
+pub(crate) fn json_document(source: &str) -> Result<Entries, String> {
     if source.is_empty() {
         return Ok(Map::new());
     }
@@ -195,7 +195,7 @@ fn update_json_path(
     Ok(root.to_string())
 }
 
-fn cst_value(value: Value) -> CstInputValue {
+pub(crate) fn cst_value(value: Value) -> CstInputValue {
     match value {
         Value::Null => CstInputValue::Null,
         Value::Bool(value) => value.into(),

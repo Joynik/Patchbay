@@ -3,6 +3,7 @@ import { Tabs } from "radix-ui";
 import { useId, useRef, useState } from "react";
 
 import type { Connection, Server } from "../../app/api";
+import { Modal } from "../../components/ui/Modal";
 import { Select } from "../../components/ui/Select";
 import type { Messages } from "../../i18n";
 import { formatServerJson, parseHeaderEntries, parseServerJson } from "./server-json";
@@ -48,8 +49,7 @@ export function ServerFields({
     const [invalidJson, setInvalidJson] = useState(false);
     const [source, setSource] = useState("");
     const [invalidImport, setInvalidImport] = useState(false);
-    const importPanel = useRef<HTMLDetailsElement>(null);
-    const keyInput = useRef<HTMLInputElement>(null);
+    const [importOpen, setImportOpen] = useState(false);
     let headers: ReturnType<typeof parseHeaderEntries> | undefined;
     try {
         headers = parseHeaderEntries(headerRows.map(({ name, env }) => [name, { env }]));
@@ -107,11 +107,16 @@ export function ServerFields({
         setInvalidJson(false);
         setJson(undefined);
         setMode("fields");
-        if (importPanel.current) {
-            importPanel.current.open = false;
-        }
-        keyInput.current?.focus();
+        setImportOpen(false);
     }
+
+    // eslint-disable-next-line react-perf/jsx-no-jsx-as-prop -- Modal uses a Radix trigger slot to restore focus.
+    const importTrigger = (
+        <button className="button justify-self-start" type="button" disabled={busy}>
+            <Braces size={17} aria-hidden="true" />
+            {t.importJson}
+        </button>
+    );
 
     return (
         <>
@@ -125,7 +130,6 @@ export function ServerFields({
                 <label className="field">
                     ID
                     <input
-                        ref={keyInput}
                         name="key"
                         required
                         readOnly={editing}
@@ -320,18 +324,20 @@ export function ServerFields({
                     <input type="hidden" name="url" value={url} />
                 </Tabs.Content>
             </Tabs.Root>
-            <details className="json-import" ref={importPanel}>
-                <summary>
-                    <Braces size={17} />
-                    {t.importJson}
-                </summary>
-                <div className="stack">
+            <Modal
+                title={t.importJson}
+                open={importOpen}
+                setOpen={setImportOpen}
+                closeLabel={t.close}
+                trigger={importTrigger}
+            >
+                <div className="stack mt-4">
                     <textarea
                         className="mono"
                         aria-label={t.importJson}
                         aria-invalid={invalidImport}
                         value={source}
-                        rows={4}
+                        rows={7}
                         placeholder={'{ "my-server": { "command": "my-command" } }'}
                         onChange={(event) => {
                             setSource(event.target.value);
@@ -340,14 +346,14 @@ export function ServerFields({
                     />
                     <button
                         type="button"
-                        className="button justify-self-start"
+                        className="button primary justify-self-end"
                         disabled={busy || !source.trim()}
                         onClick={fillFromJson}
                     >
                         {t.fillFields}
                     </button>
                 </div>
-            </details>
+            </Modal>
         </>
     );
 }

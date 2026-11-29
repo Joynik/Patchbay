@@ -1,0 +1,298 @@
+{
+    "features": {
+        "en": "Disables specific Codex features for this subagent, such as plugins or the shell tool. Omit to keep the parent session’s features.",
+        "ru": "Отключает отдельные возможности Codex для этого субагента, например плагины или инструмент терминала. Без настройки действуют возможности основной сессии.",
+        "example": "{\"shell_tool\": false}"
+    },
+    "codex.skills": {
+        "en": "Codex subagents inherit skills from the parent session. You can exclude individual skills by exact name or absolute path to SKILL.md. To make another skill available, enable it in the parent session.",
+        "ru": "Субагент Codex наследует навыки основной сессии. Здесь можно исключить навык по точному имени или абсолютному пути к SKILL.md. Чтобы добавить доступный навык, включите его в основной сессии.",
+        "examples": [
+            {
+                "en": "Exclude Codex’s bundled skills.",
+                "ru": "Исключить встроенные навыки Codex.",
+                "code": "{\"bundled\": {\"enabled\": false}}"
+            },
+            {
+                "en": "Block access to the release-check skill.",
+                "ru": "Запретить использовать навык release-check.",
+                "code": "{\"config\": [{\"name\": \"release-check\", \"enabled\": false}]}"
+            },
+            {
+                "en": "Omit the automatic skill instructions from context. Skill access stays the same.",
+                "ru": "Убрать автоматическую подсказку о навыках из контекста. Доступ к навыкам сохраняется.",
+                "code": "{\"include_instructions\": false}"
+            }
+        ]
+    },
+    "claude_code.skills": {
+        "en": "Loads the full instructions of the named skills into the subagent’s starting context. Add only skills it needs for its task.",
+        "ru": "Загружает полные инструкции указанных навыков в начальный контекст субагента. Указывайте только навыки, нужные для задачи.",
+        "example": "code-review\nrelease-check"
+    },
+    "skills": {
+        "en": "Lists the skills this subagent can use or load. The agent’s integration defines how it loads them.",
+        "ru": "Задаёт навыки, которые субагент может использовать или загрузить. Способ загрузки зависит от агента."
+    },
+    "claude_code.mcpServers": {
+        "en": "Lists existing MCP server names or inline server definitions for this subagent. Inline servers start with the subagent and stop when it finishes.",
+        "ru": "Задаёт имена существующих MCP-серверов или их конфигурации прямо в описании субагента. Серверы из встроенных конфигураций работают до завершения субагента.",
+        "example": "[\"context7\", \"playwright\"]"
+    },
+    "mcpServers": {
+        "en": "Selects the MCP integrations available to this subagent.",
+        "ru": "Задаёт MCP-интеграции, доступные этому субагенту."
+    },
+    "hooks": {
+        "en": "Defines rules that run actions when this subagent reaches an event, such as before a tool call or when it stops.",
+        "ru": "Задаёт действия по событиям субагента, например перед вызовом инструмента или при завершении работы.",
+        "example": "{\"PostToolUse\": [{\"matcher\": \"Edit|Write\", \"hooks\": [{\"type\": \"command\", \"command\": \"./scripts/run-linter.sh\"}]}]}"
+    },
+    "autoCompactWindow": {
+        "en": "Sets a context size in tokens so Claude Code can summarize earlier messages sooner. Requires version 2.1.296 or later and at least 100,000 tokens.",
+        "ru": "Задаёт размер контекста в токенах, чтобы Claude Code мог раньше свернуть старые сообщения в сводку. Требуется версия 2.1.296 или новее и минимум 100 000 токенов.",
+        "example": "120000"
+    },
+    "initialPrompt": {
+        "en": "Sends the first user message automatically when Claude Code runs this definition as the main agent.",
+        "ru": "Автоматически отправляет первое сообщение пользователя, когда Claude Code запускает это определение как основного агента."
+    },
+    "omitClaudeMd": {
+        "en": "Skips CLAUDE.md instructions in the subagent’s context.",
+        "ru": "Исключает инструкции из CLAUDE.md из контекста субагента."
+    },
+    "claude_code.memory": {
+        "en": "Lets Claude Code give this subagent persistent memory across runs. The scope controls where it stores that memory.",
+        "ru": "Включает память между запусками субагента. Область памяти определяет, где Claude Code её хранит."
+    },
+    "isolation": {
+        "en": "Runs the subagent in a separate Git working tree so it can work independently of the parent’s checkout.",
+        "ru": "Запускает субагента в отдельной рабочей копии Git, чтобы он мог работать независимо от основной копии."
+    },
+    "disallowedTools": {
+        "en": "Excludes named tools even when the subagent would otherwise receive them.",
+        "ru": "Исключает указанные инструменты, даже если они доступны субагенту по другим настройкам."
+    },
+    "permissions": {
+        "en": "Specifies native tool access rules for this subagent. Existing rules take precedence over the shared tool list.",
+        "ru": "Задаёт правила доступа к инструментам в формате агента. Эти правила имеют приоритет над общим списком инструментов."
+    },
+    "nativeColor": {
+        "en": "Sets the display color in OpenCode. Enter a six-digit hex color such as #3b82f6.",
+        "ru": "Задаёт цвет отображения в OpenCode. Введите шесть шестнадцатеричных цифр, например #3b82f6.",
+        "example": "#3b82f6"
+    },
+    "maxSteps": {
+        "en": "Limits the number of agent steps before OpenCode asks the model for a final response.",
+        "ru": "Ограничивает число шагов, после которых OpenCode запрашивает итоговый ответ."
+    },
+    "hidden": {
+        "en": "Hides the subagent from OpenCode’s manual selection list.",
+        "ru": "Скрывает субагента из списка ручного выбора OpenCode."
+    },
+    "disabled": {
+        "en": "Disables this agent when OpenCode loads its configuration.",
+        "ru": "Отключает агента при загрузке конфигурации OpenCode."
+    },
+    "request": {
+        "en": "Stores an OpenCode request overlay for headers or the request body. The V2 session runner currently preserves it without sending it.",
+        "ru": "Хранит настройки заголовков и тела запроса OpenCode. Среда выполнения V2 пока сохраняет их без отправки.",
+        "example": "{\"headers\": {\"x-agent\": \"reviewer\"}}"
+    },
+    "timeout": {
+        "en": "Limits the Gemini CLI subagent’s running time in minutes.",
+        "ru": "Ограничивает время работы субагента Gemini CLI в минутах."
+    },
+    "temperature": {
+        "en": "Controls how much variation Gemini CLI requests in the model’s output.",
+        "ru": "Управляет степенью вариативности ответа модели Gemini CLI."
+    },
+    "kind": {
+        "en": "Chooses whether Gemini CLI runs the subagent locally or connects to a remote agent.",
+        "ru": "Определяет, запускает ли Gemini CLI субагента локально или подключается к удалённому агенту."
+    },
+    "commandExecutionPolicy": {
+        "en": "Sets Antigravity’s policy for executing terminal commands in this subagent.",
+        "ru": "Задаёт политику выполнения команд терминала для субагента Antigravity."
+    },
+    "plugins": {
+        "en": "Lists plugin dependencies for this Antigravity subagent.",
+        "ru": "Задаёт плагины, от которых зависит субагент Antigravity."
+    },
+    "spawns": {
+        "en": "Lists the child agents this Oh My Pi subagent may launch.",
+        "ru": "Задаёт список дочерних агентов, которых может запускать субагент Oh My Pi."
+    },
+    "oh_my_pi.output": {
+        "en": "Describes the expected result schema for structured subagent calls.",
+        "ru": "Описывает схему результата для вызовов субагента со структурированным ответом."
+    },
+    "blocking": {
+        "en": "Makes the parent wait for this Oh My Pi subagent even when tasks normally run asynchronously.",
+        "ru": "Заставляет основного агента дождаться результата субагента Oh My Pi, даже если задачи обычно работают асинхронно."
+    },
+    "autoloadSkills": {
+        "en": "Loads the listed Oh My Pi skills before the first task message.",
+        "ru": "Загружает указанные навыки Oh My Pi перед первым сообщением с задачей."
+    },
+    "readSummarize": {
+        "en": "Controls whether Oh My Pi’s read tool can return structural summaries of large files.",
+        "ru": "Управляет возможностью инструмента read в Oh My Pi возвращать структурные сводки больших файлов."
+    },
+    "prewalk": {
+        "en": "Configures Oh My Pi’s preliminary exploration before it runs the main task.",
+        "ru": "Настраивает предварительное исследование в Oh My Pi перед основной задачей."
+    },
+    "advisor": {
+        "en": "Configures an additional Oh My Pi model that reviews turns and can provide advice.",
+        "ru": "Настраивает дополнительную модель Oh My Pi, которая проверяет ход работы и может дать совет."
+    },
+    "structured": {
+        "en": "Keeps structured output for this Oh My Pi subagent when it is disabled globally.",
+        "ru": "Сохраняет структурированный ответ для этого субагента Oh My Pi, когда он отключён глобально."
+    },
+    "timeoutMs": {
+        "en": "Limits the Pi subagent’s running time in milliseconds.",
+        "ru": "Ограничивает время работы субагента Pi в миллисекундах."
+    },
+    "toolTimeoutMs": {
+        "en": "Limits an individual tool call in milliseconds.",
+        "ru": "Ограничивает время отдельного вызова инструмента в миллисекундах."
+    },
+    "systemPromptMode": {
+        "en": "Determines how the subagent instructions combine with Pi’s base system prompt.",
+        "ru": "Определяет, как инструкция субагента объединяется с базовой системной инструкцией Pi."
+    },
+    "defaultContext": {
+        "en": "Chooses whether a child starts with fresh context or forks the parent session when the caller does not specify a mode.",
+        "ru": "Выбирает начальный контекст при запуске без указанного режима. Субагент начинает с чистого контекста или продолжает копию сессии основного агента."
+    },
+    "aliases": {
+        "en": "Lists additional names people or the parent can use to refer to this Pi subagent.",
+        "ru": "Задаёт дополнительные имена, по которым можно обратиться к субагенту Pi."
+    },
+    "package": {
+        "en": "Places the role in a package namespace so Pi can identify it by a qualified name.",
+        "ru": "Помещает роль в пространство имён пакета. Pi использует полное имя вида пакет.роль."
+    },
+    "pi.output": {
+        "en": "Specifies the default destination for the subagent’s result file.",
+        "ru": "Задаёт место сохранения файла результата по умолчанию."
+    },
+    "launcher": {
+        "en": "Names a launcher already configured in Pi to wrap the background process.",
+        "ru": "Выбирает уже настроенный в Pi способ запуска фонового процесса."
+    },
+    "inheritProjectContext": {
+        "en": "Includes project-level context instructions in the child session.",
+        "ru": "Добавляет инструкции уровня проекта в сессию субагента."
+    },
+    "inheritGlobalContext": {
+        "en": "Includes user-level context instructions in the child session.",
+        "ru": "Добавляет инструкции уровня пользователя в сессию субагента."
+    },
+    "inheritSkills": {
+        "en": "Controls whether the child receives Pi’s normal skill discovery context.",
+        "ru": "Управляет передачей обычного контекста обнаружения навыков Pi в сессию субагента."
+    },
+    "defaultProgress": {
+        "en": "Makes Pi maintain a progress.md file by default.",
+        "ru": "Указывает Pi вести файл progress.md по умолчанию."
+    },
+    "interactive": {
+        "en": "Pi reads this field for compatibility. The current extension does not use it to change the run mode.",
+        "ru": "Pi читает это поле для совместимости. В текущем расширении оно не меняет режим запуска."
+    },
+    "advertise": {
+        "en": "Controls whether Pi includes this subagent in its advertised list of roles.",
+        "ru": "Управляет включением субагента в список ролей, который Pi показывает вызывающей стороне."
+    },
+    "allowNestedSubagents": {
+        "en": "Allows this Pi subagent to call other subagents.",
+        "ru": "Разрешает субагенту Pi вызывать других субагентов."
+    },
+    "fast": {
+        "en": "Requests the model’s fast mode when its provider supports it.",
+        "ru": "Запрашивает быстрый режим модели, если провайдер его поддерживает."
+    },
+    "maxSubagentDepth": {
+        "en": "Limits how many levels of nested Pi subagents can be launched.",
+        "ru": "Ограничивает глубину вложенных запусков субагентов Pi."
+    },
+    "allowedAgents": {
+        "en": "Limits which other roles this Pi subagent may launch.",
+        "ru": "Ограничивает список ролей, которые может запускать субагент Pi."
+    },
+    "defaultReads": {
+        "en": "Lists files Pi reads into the subagent’s context by default.",
+        "ru": "Задаёт файлы, которые Pi по умолчанию читает в контекст субагента."
+    },
+    "skillPath": {
+        "en": "Specifies a skill path to include with the subagent.",
+        "ru": "Указывает путь к навыку, который подключается к субагенту."
+    },
+    "extensions": {
+        "en": "Lists Pi extensions to load for this agent.",
+        "ru": "Задаёт расширения Pi, которые загружаются для этого агента."
+    },
+    "subagentOnlyExtensions": {
+        "en": "Lists extensions that load only in the child session.",
+        "ru": "Задаёт расширения, которые загружаются только в сессии субагента."
+    },
+    "mutationTools": {
+        "en": "Labels extension tools as write activity for diagnostics, timeouts, and recovery. It does not grant access to tools.",
+        "ru": "Помечает инструменты расширений как изменяющие данные для диагностики, тайм-аутов и восстановления. Поле не выдаёт доступ к инструментам."
+    },
+    "acceptance": {
+        "en": "Provides the configuration for checking whether the task result meets acceptance criteria.",
+        "ru": "Задаёт настройки проверки результата по критериям приёмки."
+    },
+    "outputSchema": {
+        "en": "Describes the shape which the structured result should match.",
+        "ru": "Описывает структуру, которой должен соответствовать результат."
+    },
+    "memory": {
+        "en": "Configures the memory available to the Pi subagent.",
+        "ru": "Настраивает память, доступную субагенту Pi."
+    },
+    "machine": {
+        "en": "Identifies the machine configuration associated with this Pi role.",
+        "ru": "Указывает конфигурацию машины, связанную с ролью в Pi."
+    },
+    "runner": {
+        "en": "Configures which runner Pi uses to execute this role.",
+        "ru": "Настраивает среду, в которой Pi выполняет эту роль."
+    },
+    "toolBudget": {
+        "en": "Defines limits for tool calls made by the Pi subagent.",
+        "ru": "Задаёт ограничения на вызовы инструментов субагентом Pi."
+    },
+    "outputMode": {
+        "en": "Selects how Pi handles the result and its output file.",
+        "ru": "Определяет, как Pi обрабатывает результат и его файл."
+    },
+    "acceptanceRole": {
+        "en": "Tells Pi whether to evaluate the result as read-only analysis or an implementation that changes files. This field does not change tool access.",
+        "ru": "Указывает Pi, проверять ли результат как анализ без изменений или как работу с изменением файлов. Поле не меняет доступ к инструментам."
+    },
+    "antigravity.skills": {
+        "en": "Lists paths to the skills this Antigravity subagent uses.",
+        "ru": "Указывает пути к навыкам, которые использует субагент Antigravity.",
+        "example": ".agents/skills/code-review/SKILL.md"
+    },
+    "antigravity.mcpServers": {
+        "en": "Defines additional MCP server configurations available to this Antigravity subagent.",
+        "ru": "Задаёт конфигурации дополнительных MCP-серверов для этого субагента Antigravity."
+    },
+    "background": {
+        "example": "true"
+    },
+    "reasoningSummary": {
+        "example": "concise"
+    },
+    "opencode.modelVariant": {
+        "en": "Selects a named variant of the OpenCode model. Available variants depend on the model and can control reasoning effort.",
+        "ru": "Выбирает вариант модели OpenCode. Доступные варианты зависят от модели и могут задавать уровень рассуждения.",
+        "example": "high"
+    }
+}

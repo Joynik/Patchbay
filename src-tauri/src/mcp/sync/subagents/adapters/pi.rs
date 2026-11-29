@@ -5,13 +5,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     project: ".pi/agents",
     format: "md",
     name_from_filename: false,
-    tools: Some([
-        &["read"],
-        &["find", "grep"],
-        &["edit", "write"],
-        &["bash"],
-        &[],
-    ]),
+    tool_agent: Some("pi"),
+    // Subagent field reference: https://github.com/nicobailon/pi-subagents/blob/main/docs/agents.md#frontmatter-reference
     template: include_str!("../../../../../resources/subagent-templates/pi.json"),
     render,
     markdown: pi_markdown,

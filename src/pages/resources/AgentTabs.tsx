@@ -1,0 +1,53 @@
+import { Tabs } from "radix-ui";
+import { type ReactNode, useState } from "react";
+
+import type { Agent } from "../../app/api";
+import { AgentIcon } from "../../components/ui/AgentIcon";
+import type { Messages } from "../../i18n";
+
+export function AgentTabs({
+    agents,
+    children,
+    preserveDrafts = false,
+    t,
+}: {
+    agents: Agent[];
+    children: (agent: Agent) => ReactNode;
+    preserveDrafts?: boolean;
+    t: Messages;
+}) {
+    const [visited, setVisited] = useState<string[]>([]);
+    if (!agents.length) {
+        return <p className="muted">{t.resourceNoAgents}</p>;
+    }
+    return (
+        <Tabs.Root
+            defaultValue={agents[0].id}
+            key={agents.map((agent) => agent.id).join(",")}
+            onValueChange={(value) => {
+                if (preserveDrafts) {
+                    setVisited((previous) => [...new Set([agents[0].id, ...previous, value])]);
+                }
+            }}
+        >
+            <Tabs.List className="server-editor-tabs mb-4 flex-wrap" aria-label={t.agents}>
+                {agents.map((agent) => (
+                    <Tabs.Trigger className="button" value={agent.id} key={agent.id}>
+                        <AgentIcon id={agent.id} />
+                        {agent.name}
+                    </Tabs.Trigger>
+                ))}
+            </Tabs.List>
+            {agents.map((agent) => (
+                <Tabs.Content
+                    className="resource-tab"
+                    forceMount={preserveDrafts && visited.includes(agent.id) ? true : undefined}
+                    key={agent.id}
+                    value={agent.id}
+                >
+                    {children(agent)}
+                </Tabs.Content>
+            ))}
+        </Tabs.Root>
+    );
+}

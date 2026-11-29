@@ -13,6 +13,7 @@ import {
     type Entry,
     fetchStars,
     githubEntries,
+    invalidateGithubCache,
     registryPage,
     type Source,
 } from "./catalog/registry";
@@ -29,7 +30,6 @@ export function Catalog({
     setSearch,
     source,
     setSource,
-    refresh,
 }: {
     sections: Sections;
     t: Messages;
@@ -38,12 +38,11 @@ export function Catalog({
     setSearch: (source: Source, query: string) => void;
     source: Source;
     setSource: (source: Source) => void;
-    refresh: number;
 }) {
     const selected = sections[source] ? source : sections.official ? "official" : "github";
     const sources = (["github", "official"] as const).filter((item) => sections[item]);
 
-    const [loaded, setLoaded] = useState<Partial<Record<Source, boolean>>>({});
+    const [loaded, setLoaded] = useState({ github: 0, official: 0 });
     const [input, setInput] = useState(search);
     const timers = useRef<Partial<Record<Source, ReturnType<typeof setTimeout>>>>({});
 
@@ -84,18 +83,22 @@ export function Catalog({
                         setSearch(selected, input[selected].trim());
                     }}
                 >
-                    {!loaded[selected] && (
-                        <button
-                            className="button primary"
-                            type="button"
-                            onClick={() =>
-                                setLoaded((previous) => ({ ...previous, [selected]: true }))
+                    <button
+                        className="button primary"
+                        type="button"
+                        onClick={() => {
+                            if (selected === "github") {
+                                invalidateGithubCache();
                             }
-                        >
-                            <Download size={16} aria-hidden="true" />
-                            {t.catalogLoad}
-                        </button>
-                    )}
+                            setLoaded((previous) => ({
+                                ...previous,
+                                [selected]: previous[selected] + 1,
+                            }));
+                        }}
+                    >
+                        <Download size={16} aria-hidden="true" />
+                        {t.catalogLoad}
+                    </button>
                     <input
                         disabled={!loaded[selected]}
                         type="search"
@@ -126,10 +129,10 @@ export function Catalog({
                     </button>
                 </form>
             </div>
-            {loaded[selected] && (
+            {loaded[selected] > 0 && (
                 <Tabs.Content key={selected} value={selected}>
                     <CatalogSearch
-                        key={JSON.stringify([selected, search[selected], refresh])}
+                        key={JSON.stringify([selected, search[selected], loaded[selected]])}
                         source={selected}
                         t={t}
                         add={add}

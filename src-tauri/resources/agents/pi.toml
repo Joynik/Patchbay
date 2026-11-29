@@ -1,6 +1,7 @@
 id = "pi"
 name = "Pi"
 adapter = "pi"
+rules = "AGENTS.md"
 
 [[paths.macos]]
 root = "$ENV:PI_CODING_AGENT_DIR"

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Added
+
+- Show subagent assignments, managed hook counts, and project totals on the Dashboard.
+- Edit global Markdown rules for supported agents, with optional rumdl formatting.
+- Adopt, edit, and toggle native hooks for Codex, Claude Code, and Gemini CLI at user and project
+  scope.
+
+### Changed
+
+- Control Markdown rules formatting from Settings when system rumdl is available.
+- Group subagent model and reasoning settings, including OpenCode model variants.
+- Show input examples in subagent tooltips and display one color field for OpenCode.
+- Select subagent tools by category or name and map them to each agent’s native tool names.
+- Edit subagent profiles in tabs for enabled agents and enter exact model IDs directly.
+- Keep the MCP Catalog load button visible so the search field stays the same width after loading.
+- Open JSON import in a separate dialog and group related subagent settings in two columns.
+- Show an icon alongside the total MCP server count on the Dashboard.
+
+### Fixed
+
+- Show only enabled agents in Rules and Hooks, display Rules paths relative to home, and align
+  fields in the hook editor.
+
 ## 0.5.0 — 2026-11-28
 
 ### Added

@@ -512,16 +512,19 @@ test("updates a settings folder and enables the agent", async ({ page, desktop }
     await page.getByRole("button", { name: "Set folder" }).click();
     const dialog = page.getByRole("dialog");
     const folder = "/fixture/custom-codex";
-    desktop.reply(
-        { type: "folder", agent: codex.id, folder },
-        { agents: [{ ...missing, folder, override_folder: folder }] },
-    );
+    const updated = {
+        ...missing,
+        folder,
+        override_folder: folder,
+        display_folder: "~/custom-codex",
+    };
+    desktop.reply({ type: "folder", agent: codex.id, folder }, { agents: [updated] });
     await dialog.getByLabel("Settings folder").fill(folder);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(folder)).toBeVisible();
+    await expect(page.getByText(updated.display_folder, { exact: true })).toBeVisible();
+    await expect(page.getByText(folder, { exact: true })).toHaveCount(0);
     const manage = page.getByRole("switch", { name: "Manage · Codex" });
     await expect(manage).toBeEnabled();
-    const updated = { ...missing, folder, override_folder: folder };
     desktop.reply(
         { type: "manage", agent: codex.id, enabled: true },
         { agents: [{ ...updated, enabled: true }] },
@@ -619,27 +622,28 @@ test("validates pasted JSON and fills editable server fields", async ({ page, de
     await page.getByRole("button", { name: "Library" }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByText("Import from JSON", { exact: true }).click();
-    const source = dialog.getByRole("textbox", { name: "Import from JSON" });
+    await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
+    const importer = page.getByRole("dialog", { name: "Import from JSON" });
+    const source = importer.getByRole("textbox", { name: "Import from JSON" });
     await source.fill('{"mcpServers":{"fixture":{"command":"fixture","env":{"TOKEN":"value"}}}}');
-    await dialog.getByRole("button", { name: "Fill fields" }).click();
+    await importer.getByRole("button", { name: "Fill fields" }).click();
     await expect(errorDialog(page)).toBeVisible();
     await closeError(page);
-    await expect(dialog.getByRole("textbox", { name: "ID", exact: true })).toBeEmpty();
+    await expect(importer).toBeVisible();
 
     await source.fill(
         '{"mcpServers":{"fixture":{"command":"fixture","args":["--label","two words"]}}}',
     );
-    await dialog.getByRole("button", { name: "Fill fields" }).click();
-    await expect(page.getByRole("alert")).toBeHidden();
+    await importer.getByRole("button", { name: "Fill fields" }).click();
+    await expect(importer).toBeHidden();
     await expect(dialog.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("fixture");
     await expect(dialog.getByRole("textbox", { name: "Command" })).toHaveValue("fixture");
     await expect(dialog.getByLabel("Arguments, one per line")).toHaveValue("--label\ntwo words");
 
     const connection = { type: "http" as const, url: "https://example.test/mcp" };
-    await dialog.getByText("Import from JSON", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
     await source.fill('"fixture": {"type":"http","url":"https://example.test/mcp"}');
-    await dialog.getByRole("button", { name: "Fill fields" }).click();
+    await importer.getByRole("button", { name: "Fill fields" }).click();
     await expect(dialog.getByLabel("Endpoint URL")).toHaveValue(connection.url);
     await dialog.getByLabel("Title", { exact: true }).fill("Remote");
     desktop.reply(
@@ -675,7 +679,9 @@ test("reorders agent cards by dragging and keyboard and restores the order", asy
         { type: "agent_order", ids: ["pi", "codex", "gemini"] },
         { agents: [pi, codex, gemini] },
     );
-    const handle = await page.getByRole("button", { name: "Reorder agent · Codex" }).boundingBox();
+    const dragHandle = page.getByRole("button", { name: "Reorder agent · Codex" });
+    await page.getByRole("region", { name: "Agents", exact: true }).scrollIntoViewIfNeeded();
+    const handle = await dragHandle.boundingBox();
     const sourceSlot = page.locator('[data-agent-card="codex"]');
     const sourceCard = sourceSlot.getByRole("region", { name: "Codex" });
     const beforeDrag = await sourceCard.boundingBox();
@@ -804,8 +810,9 @@ test("imports HTTP headers as environment references and saves them from fields"
     await page.getByRole("button", { name: "Library" }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByText("Import from JSON", { exact: true }).click();
-    const source = dialog.getByRole("textbox", { name: "Import from JSON" });
+    await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
+    const importer = page.getByRole("dialog", { name: "Import from JSON" });
+    const source = importer.getByRole("textbox", { name: "Import from JSON" });
     const connection = {
         type: "http",
         url: "https://example.test/mcp",
@@ -819,7 +826,7 @@ test("imports HTTP headers as environment references and saves them from fields"
     await source.fill(
         JSON.stringify({ example: { ...native, headers: { "X-API-Key": "literal-secret" } } }),
     );
-    await dialog.getByRole("button", { name: "Fill fields" }).click();
+    await importer.getByRole("button", { name: "Fill fields" }).click();
     await expect(errorDialog(page)).toBeVisible();
     await closeError(page);
 
@@ -829,7 +836,7 @@ test("imports HTTP headers as environment references and saves them from fields"
             headers: { "X-API-Key": "{env:MCP_API_KEY}" },
         })}`,
     );
-    await dialog.getByRole("button", { name: "Fill fields" }).click();
+    await importer.getByRole("button", { name: "Fill fields" }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(dialog.getByLabel("Endpoint URL")).toHaveValue(connection.url);
     await expect(dialog.getByLabel("Header name")).toHaveValue("X-API-Key");

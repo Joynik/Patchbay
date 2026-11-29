@@ -1,0 +1,134 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type { Snapshot } from "../app/api";
+import { readRules, type RuleDocument, saveRules } from "../app/resources";
+import { ErrorDialog } from "../components/ui/ErrorDialog";
+import type { Messages } from "../i18n";
+import { backendError } from "../i18n/errors";
+import { AgentTabs } from "./resources/AgentTabs";
+
+export function Rules({ data, t }: { data: Snapshot; t: Messages }) {
+    const agents = useMemo(
+        () => data.agents.filter((agent) => agent.enabled && agent.folder && agent.rules_file),
+        [data.agents],
+    );
+    return (
+        <AgentTabs agents={agents} preserveDrafts t={t}>
+            {(agent) => <RuleEditor agent={agent.id} locale={data.locale} t={t} />}
+        </AgentTabs>
+    );
+}
+
+function RuleEditor({ agent, locale, t }: { agent: string; locale: string; t: Messages }) {
+    const [document, setDocument] = useState<RuleDocument>();
+    const [text, setText] = useState("");
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+    useEffect(() => {
+        let current = true;
+        void readRules(agent)
+            .then((result) => {
+                if (current) {
+                    setDocument(result);
+                    setText(result.text ?? "");
+                }
+                return result;
+            })
+            .catch((cause: unknown) => {
+                if (current) {
+                    setError(String(cause));
+                }
+            });
+        return () => {
+            current = false;
+        };
+    }, [agent]);
+
+    async function refresh() {
+        setPending(true);
+        try {
+            const result = await readRules(agent);
+            setDocument(result);
+            setText(result.text ?? "");
+        } catch (cause) {
+            setError(String(cause));
+        } finally {
+            setPending(false);
+        }
+    }
+
+    async function save() {
+        if (!document || pending) {
+            return;
+        }
+        setPending(true);
+        try {
+            const result = await saveRules(agent, document.revision, text);
+            setDocument(result);
+            setText(result.text ?? "");
+        } catch (cause) {
+            setError(String(cause));
+        } finally {
+            setPending(false);
+        }
+    }
+
+    return (
+        <section className="stack">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <code className="muted break-all">{document?.display_path}</code>
+                <button
+                    className="button"
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                        if (
+                            !document ||
+                            text === (document.text ?? "") ||
+                            window.confirm(t.resourceDiscard)
+                        ) {
+                            void refresh();
+                        }
+                    }}
+                >
+                    {t.refresh}
+                </button>
+            </div>
+            {document && (
+                <form
+                    className="stack"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void save();
+                    }}
+                >
+                    {document.text === null && <p className="muted">{t.rulesCreate}</p>}
+                    <label className="field">
+                        {t.rulesMarkdown}
+                        <textarea
+                            className="resource-editor"
+                            value={text}
+                            onChange={(event) => setText(event.target.value)}
+                            spellCheck={false}
+                            disabled={pending}
+                        />
+                    </label>
+                    <div className="actions">
+                        <button
+                            className="button primary"
+                            disabled={pending || text === document.text}
+                            type="submit"
+                        >
+                            {t.save}
+                        </button>
+                    </div>
+                </form>
+            )}
+            {error && (
+                <ErrorDialog t={t} close={() => setError("")}>
+                    {backendError(error, t, locale)}
+                </ErrorDialog>
+            )}
+        </section>
+    );
+}

@@ -94,6 +94,9 @@ test("keeps each registry search separate and imports the chosen connection disa
     await expect(page.getByRole("searchbox")).toBeDisabled();
     await expect(page.getByRole("table")).toHaveCount(0);
     expect(githubRequests).toBe(0);
+    await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0);
+    const searchWidth = (await page.getByRole("searchbox").boundingBox())?.width;
+    expect(searchWidth).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Load", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText("Could not load data");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -105,6 +108,11 @@ test("keeps each registry search separate and imports the chosen connection disa
     await expect(page.getByText("Curated by GitHub", { exact: true })).toBeVisible();
     await expect(page.getByRole("rowheader")).toHaveCount(10);
     expect(githubRequests).toBe(2);
+    const loadButton = page.getByRole("button", { name: "Load", exact: true });
+    await expect(loadButton).toBeVisible();
+    expect((await page.getByRole("searchbox").boundingBox())?.width).toBe(searchWidth);
+    await loadButton.click();
+    await expect.poll(() => githubRequests).toBe(3);
 
     await page.getByRole("tab", { name: "MCP Registry", exact: true }).click();
     await expect(page.getByText("Added by the community. Review before running.")).toBeVisible();

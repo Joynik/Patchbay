@@ -34,6 +34,9 @@ export interface Agent {
     id: string;
     name: string;
     folder: string | null;
+    display_folder?: string | null;
+    rules_file?: string | null;
+    supports_hooks?: boolean;
     override_folder: string | null;
     config_file: string | null;
     enabled: boolean;
@@ -97,7 +100,10 @@ export interface Sections {
 
 export interface Snapshot {
     subagents?: SubagentSnapshot;
+    hook_counts: { total: number; enabled: number } | null;
     sections: Sections;
+    format_markdown: boolean;
+    formatter_available: boolean;
     projects: Project[];
     servers: Server[];
     agents: Agent[];
@@ -122,6 +128,7 @@ export type Action =
     | { type: "discovery_visibility"; key: string; agents: string[]; hidden: boolean }
     | { type: "settings"; theme: string; locale: string }
     | { type: "sections"; sections: Sections }
+    | { type: "format_markdown"; enabled: boolean }
     | { type: "text_size"; size: TextSize }
     | { type: "agent_order"; ids: string[] }
     | { type: "save_project"; id: string | null; name: string; folder: string }
