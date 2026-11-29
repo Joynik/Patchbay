@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 — 2026-11-29
+
 ### Added
 
 - Show subagent assignments, managed hook counts, and project totals on the Dashboard.
