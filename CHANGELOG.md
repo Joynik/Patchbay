@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-11-30
+
+### Added
+
+- Browse agent memory in a dedicated view. Edit Claude Code and Hermes Agent notes with a check for
+  changes on disk. View Codex and Oh My Pi notes.
+
+- Manage global and project hooks in Pi with the installed `pi-command-hooks` package.
+
+- Manage global hooks separately from project hooks, copy library hooks into projects, and preview,
+  hide, or delete discovered hook entries.
+
+- Toggle visibility of Hooks from Settings.
+
+- Collapse the sidebar to icons to make more room for the current page.
+
+- Show local hooks in the project list and on the project page.
+
+### Changed
+
+- Distribute the Apple Silicon app as a DMG, including Homebrew cask updates.
+
+- Show tooltips for subagent actions and switches.
+
+- Rename Library to MCP and open the MCP Catalog in a dialog from that page.
+
+- Reorder Dashboard cards and show global and local applied counts for MCP servers, hooks, and
+  subagents.
+
 ## 0.6.0 — 2026-11-29
 
 ### Added
