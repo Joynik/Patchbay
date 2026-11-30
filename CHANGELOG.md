@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-01
+
+### Changed
+
+- Show only global discoveries on the Subagents page and shorten action tooltips.
+
+### Fixed
+
+- Omit redundant transport types when applying imported Codex MCP entries.
+
+### Removed
+
+- Remove the agent memory view and its file access.
+
 ## 0.7.0 — 2026-11-30
 
 ### Added
