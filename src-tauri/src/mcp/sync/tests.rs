@@ -1321,11 +1321,14 @@ fn persists_section_preferences_and_imports_without_applying() {
     fs::write(&file, original).unwrap();
     let before = workspace.snapshot();
     assert!(!before.sections.projects);
+    assert!(before.sections.hooks);
+    let legacy: super::super::Sections = serde_json::from_value(json!({"projects": true})).unwrap();
+    assert!(legacy.hooks && legacy.projects);
     assert!(before.sections.catalog && before.sections.github && before.sections.official);
     workspace
         .change(Action::Sections {
             sections: super::super::Sections {
-                subagents: true,
+                hooks: false,
                 projects: true,
                 github: false,
                 ..before.sections
@@ -1352,6 +1355,7 @@ fn persists_section_preferences_and_imports_without_applying() {
         .unwrap()
         .snapshot();
     assert!(!reopened.servers[0].enabled);
+    assert!(!reopened.sections.hooks);
     assert!(reopened.sections.projects && !reopened.sections.github);
 }
 
@@ -1463,19 +1467,42 @@ fn dashboard_counts_managed_hooks_for_current_scopes() {
             folder: folder.clone(),
         })
         .unwrap();
+    let global_file = root
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join(".codex/hooks.json");
+    let local_file = folder.canonicalize().unwrap().join(".codex/hooks.json");
+    fs::create_dir_all(local_file.parent().unwrap()).unwrap();
+    fs::write(&global_file, r#"{"hooks":{"SessionStart":[{}]}}"#).unwrap();
+    fs::write(&local_file, r#"{"hooks":{"SessionStart":[{}]}}"#).unwrap();
     let enabled = json!({"event": "SessionStart", "group": {}, "enabled": true});
     let disabled = json!({"event": "SessionStart", "group": {}, "enabled": false});
     storage::save(
         &workspace.config.join("hooks.json"),
         &json!({
-            (root.path().canonicalize().unwrap().join(".codex/hooks.json").to_string_lossy()): {"global": enabled},
-            (folder.canonicalize().unwrap().join(".codex/hooks.json").to_string_lossy()): {
-                "local": disabled
+            (global_file.to_string_lossy()): {"global": enabled, "missing": {"event": "SessionStart", "group": {"matcher":"missing"}, "enabled": true}},
+            (local_file.to_string_lossy()): {
+                "local": enabled, "disabled": disabled
             },
             "/removed/.codex/hooks.json": {"orphan": enabled}
         }),
     )
     .unwrap();
     let snapshot = serde_json::to_value(workspace.snapshot()).unwrap();
-    assert_eq!(snapshot["hook_counts"], json!({"total": 2, "enabled": 1}));
+    let counts = &snapshot["hook_counts"];
+    assert_eq!(counts["total"], 4);
+    assert_eq!(counts["enabled"], 3);
+    assert_eq!(
+        counts["applied"],
+        json!({"codex": {"global": 1, "local": 1}})
+    );
+    let project_id = snapshot["projects"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        counts["projects"],
+        json!({(project_id): [
+            {"agent": "codex", "id": "disabled", "event": "SessionStart", "matcher": null, "enabled": false, "applied": false},
+            {"agent": "codex", "id": "local", "event": "SessionStart", "matcher": null, "enabled": true, "applied": true}
+        ]})
+    );
 }

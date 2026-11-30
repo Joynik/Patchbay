@@ -2,7 +2,7 @@ use super::*;
 use crate::mcp::adapters::{cst_value, json_document, parse_options};
 use jsonc_parser::cst::CstRootNode;
 use serde_json::json;
-use std::sync::Mutex;
+use std::{collections::BTreeSet, sync::Mutex};
 use tauri::State;
 
 #[derive(Deserialize, Serialize)]
@@ -17,6 +17,7 @@ type ManagedHooks = BTreeMap<String, BTreeMap<String, Managed>>;
 #[derive(Serialize)]
 pub struct HookView {
     path: PathBuf,
+    hidden: BTreeMap<String, Vec<bool>>,
     revision: String,
     managed: BTreeMap<String, Managed>,
     found: BTreeMap<String, Vec<Value>>,
@@ -25,12 +26,23 @@ pub struct HookView {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Edit {
+    RemoveFound {
+        event: String,
+        group: Value,
+    },
+    Visibility {
+        event: String,
+        group: Value,
+        hidden: bool,
+    },
     Adopt {
         event: String,
         group: Value,
     },
     Save {
         id: Option<String>,
+        #[serde(default)]
+        disabled: bool,
         event: String,
         group: Value,
     },
@@ -50,19 +62,48 @@ pub enum Edit {
 pub(in crate::mcp::sync) struct HookCounts {
     total: usize,
     enabled: usize,
+    applied: BTreeMap<String, AppliedHookCounts>,
+    projects: BTreeMap<String, Vec<ProjectHook>>,
+}
+
+#[derive(Serialize)]
+struct ProjectHook {
+    id: String,
+    agent: String,
+    event: String,
+    matcher: Option<String>,
+    enabled: bool,
+    applied: bool,
+}
+
+#[derive(Default, Serialize)]
+struct AppliedHookCounts {
+    global: usize,
+    local: usize,
 }
 
 impl Workspace {
+    pub(in crate::mcp::sync) fn supports_hooks(&self, definition: &Definition) -> bool {
+        definition.hooks.is_some()
+            && (definition.id != "pi"
+                || self
+                    .folder(definition)
+                    .is_some_and(|folder| pi_hooks_installed(&folder)))
+    }
+
     pub(in crate::mcp::sync) fn hook_counts(&self) -> Option<HookCounts> {
-        let mut store: ManagedHooks = storage::load(&self.config.join("hooks.json")).ok()?;
+        let store: ManagedHooks = storage::load(&self.config.join("hooks.json")).ok()?;
         let mut counts = HookCounts {
             total: 0,
             enabled: 0,
+            applied: BTreeMap::new(),
+            projects: BTreeMap::new(),
         };
+        let mut counted_paths = std::collections::BTreeSet::new();
         for definition in self
             .definitions
             .iter()
-            .filter(|definition| definition.hooks.is_some())
+            .filter(|definition| self.supports_hooks(definition))
         {
             let scopes = std::iter::once(None).chain(
                 self.projects
@@ -70,14 +111,56 @@ impl Workspace {
                     .map(|project| Some(project.id.as_str())),
             );
             for scope in scopes {
-                if store.is_empty() {
-                    return Some(counts);
-                }
-                if let Ok(path) = self.hooks_path(&definition.id, scope)
-                    && let Some(hooks) = store.remove(path.to_string_lossy().as_ref())
-                {
+                let Ok(path) = self.hooks_path(&definition.id, scope) else {
+                    continue;
+                };
+                let Some(hooks) = store.get(path.to_string_lossy().as_ref()) else {
+                    continue;
+                };
+                if counted_paths.insert(path.clone()) {
                     counts.total += hooks.len();
                     counts.enabled += hooks.values().filter(|hook| hook.enabled).count();
+                }
+                let current = file(&path).ok().flatten().and_then(|source| {
+                    if definition.id == "pi" {
+                        let config = serde_json::from_str::<Value>(&source).ok()?;
+                        if config["disableAllHooks"] == true {
+                            return None;
+                        }
+                    }
+                    groups(&source).ok()
+                });
+                for (id, hook) in hooks {
+                    let applied = hook.enabled
+                        && current.as_ref().is_some_and(|current| {
+                            matches!(index(current, &hook.event, &hook.group), Ok(Some(_)))
+                        });
+                    if let Some(project) = scope {
+                        counts
+                            .projects
+                            .entry(project.into())
+                            .or_default()
+                            .push(ProjectHook {
+                                id: id.clone(),
+                                agent: definition.id.clone(),
+                                event: hook.event.clone(),
+                                matcher: hook
+                                    .group
+                                    .get("matcher")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned),
+                                enabled: hook.enabled,
+                                applied,
+                            });
+                    }
+                    if applied {
+                        let agent = counts.applied.entry(definition.id.clone()).or_default();
+                        if scope.is_some() {
+                            agent.local += 1;
+                        } else {
+                            agent.global += 1;
+                        }
+                    }
                 }
             }
         }
@@ -86,6 +169,9 @@ impl Workspace {
 
     fn hooks_path(&self, agent: &str, project: Option<&str>) -> Result<PathBuf, String> {
         let definition = self.definition(agent)?;
+        if !self.supports_hooks(definition) {
+            return Err("Unsupported configuration: hooks extension is unavailable".into());
+        }
         let paths = definition
             .hooks
             .as_ref()
@@ -110,6 +196,14 @@ impl Workspace {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.to_string()),
             }
+            if self.hooks_path(agent, None).is_ok_and(|global| {
+                global == path
+                    || global
+                        .canonicalize()
+                        .is_ok_and(|global| path.canonicalize().is_ok_and(|local| local == global))
+            }) {
+                return Err("Project hooks share the global configuration path".into());
+            }
             Ok(path)
         } else {
             let folder = self
@@ -118,6 +212,144 @@ impl Workspace {
             Ok(folder.join(&paths.global))
         }
     }
+}
+
+fn pi_hooks_installed(folder: &Path) -> bool {
+    const PACKAGE: &str = "pi-command-hooks";
+    let read_json = |path: &Path| {
+        storage::read(path)
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    };
+    let Some(settings) = read_json(&folder.join("settings.json")) else {
+        return false;
+    };
+    let configured = settings["packages"].as_array().is_some_and(|packages| {
+        packages.iter().any(|entry| {
+            let source = entry.as_str().or_else(|| {
+                // Filtered entries need Pi's own resource resolution.
+                entry
+                    .get("extensions")
+                    .is_none()
+                    .then(|| entry["source"].as_str())
+                    .flatten()
+            });
+            source
+                .and_then(|source| source.strip_prefix("npm:"))
+                .is_some_and(|source| source.split('@').next() == Some(PACKAGE))
+        })
+    });
+    let package = folder.join("npm/node_modules").join(PACKAGE);
+    configured
+        && read_json(&package.join("package.json"))
+            .is_some_and(|manifest| manifest["name"] == PACKAGE)
+}
+
+const PI_EVENTS: &[&str] = &[
+    "SessionStart",
+    "SessionEnd",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "Stop",
+    "PreCompact",
+    "PostCompact",
+];
+
+fn validate_pi_group(event: &str, group: &Value) -> Result<(), String> {
+    validate(event, group)?;
+    let invalid = || format!("Invalid hook group for Pi: {event}");
+    let fields = group.as_object().ok_or_else(invalid)?;
+    let codex = group["compatibility"] == "codex";
+    if !PI_EVENTS.contains(&event)
+        || fields
+            .keys()
+            .any(|key| !matches!(key.as_str(), "hooks" | "matcher" | "compatibility"))
+        || fields
+            .get("compatibility")
+            .is_some_and(|mode| !matches!(mode.as_str(), Some("claude" | "codex")))
+        || (codex && event == "PostToolUseFailure")
+    {
+        return Err(invalid());
+    }
+    for handler in group["hooks"].as_array().ok_or_else(invalid)? {
+        let fields = handler.as_object().ok_or_else(invalid)?;
+        if handler["type"] != "command"
+            || !handler["command"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty())
+            || fields.iter().any(|(key, value)| match key.as_str() {
+                "type" | "command" => false,
+                "args" => !value
+                    .as_array()
+                    .is_some_and(|args| args.iter().all(Value::is_string)),
+                "timeout" => !value
+                    .as_f64()
+                    .is_some_and(|seconds| (0.001..=600.0).contains(&seconds)),
+                "onFailure" => {
+                    value != "continue"
+                        && (value != "block"
+                            || !matches!(event, "PreToolUse" | "UserPromptSubmit" | "PreCompact"))
+                }
+                "if" => {
+                    codex
+                        || !matches!(event, "PreToolUse" | "PostToolUse" | "PostToolUseFailure")
+                        || !value.as_str().is_some_and(|rule| !rule.trim().is_empty())
+                }
+                "shell" => value != "bash",
+                "statusMessage" | "commandWindows" => !value.is_string(),
+                "additionalContextLimit" => !value.as_u64().is_some_and(|limit| limit > 0),
+                "async" | "asyncRewake" | "once" => value.as_bool() != Some(false),
+                _ => true,
+            })
+        {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
+fn validate_pi_config(source: &str, project: bool) -> Result<(), String> {
+    let root: Value =
+        serde_json::from_str(source).map_err(|_| "Invalid JSON configuration for Pi hooks")?;
+    let invalid = || "Invalid Pi hooks configuration".to_owned();
+    let root = root.as_object().ok_or_else(invalid)?;
+    if root.iter().any(|(key, value)| match key.as_str() {
+        "$schema" | "description" => !value.is_string(),
+        "version" => value.as_u64() != Some(1),
+        "disableAllHooks" => !value.is_boolean(),
+        "projectEnv" => {
+            project
+                || !value.as_array().is_some_and(|names| {
+                    names.iter().all(|name| {
+                        name.as_str().is_some_and(|name| {
+                            let mut bytes = name.bytes();
+                            bytes
+                                .next()
+                                .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+                                && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                        })
+                    })
+                })
+        }
+        "hooks" => !value.is_object(),
+        _ => true,
+    }) || (!root.contains_key("hooks")
+        && root.get("disableAllHooks").and_then(Value::as_bool) != Some(true))
+    {
+        return Err(invalid());
+    }
+    for (event, groups) in groups(source)? {
+        if !PI_EVENTS.contains(&event.as_str()) {
+            return Err(invalid());
+        }
+        for group in groups {
+            validate_pi_group(&event, &group)?;
+        }
+    }
+    Ok(())
 }
 
 fn groups(source: &str) -> Result<BTreeMap<String, Vec<Value>>, String> {
@@ -214,6 +446,36 @@ fn revision(path: &Path, source: &Option<String>, managed: &BTreeMap<String, Man
     storage::fingerprint(&json!([path, source, managed]))
 }
 
+type HiddenHooks = BTreeMap<PathBuf, BTreeSet<String>>;
+
+fn hidden_key(event: &str, group: &Value) -> String {
+    storage::fingerprint(&json!([event, group]))
+}
+
+fn display_view(
+    mut view: HookView,
+    workspace: &Workspace,
+    project: Option<&str>,
+) -> Result<HookView, String> {
+    view.path = if let Some(project) = project {
+        let root = workspace
+            .projects
+            .iter()
+            .find(|item| item.id == project)
+            .ok_or("Unknown project")?
+            .folder
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
+        view.path
+            .strip_prefix(root)
+            .map_err(|error| error.to_string())?
+            .to_owned()
+    } else {
+        home_relative(&view.path, &workspace.home)
+    };
+    Ok(view)
+}
+
 fn view(path: PathBuf, store_path: &Path) -> Result<HookView, String> {
     let source = file(&path)?;
     let mut found = groups(source.as_deref().unwrap_or_default())?;
@@ -226,7 +488,22 @@ fn view(path: PathBuf, store_path: &Path) -> Result<HookView, String> {
             values.retain(|group| group != &hook.group);
         }
     }
+    let hidden: HiddenHooks = storage::load(&store_path.with_file_name("hidden-hooks.json"))?;
     Ok(HookView {
+        hidden: found
+            .iter()
+            .map(|(event, groups)| {
+                let flags = groups
+                    .iter()
+                    .map(|group| {
+                        hidden
+                            .get(&path)
+                            .is_some_and(|keys| keys.contains(&hidden_key(event, group)))
+                    })
+                    .collect();
+                (event.clone(), flags)
+            })
+            .collect(),
         revision: revision(&path, &source, &managed),
         path,
         managed,
@@ -234,23 +511,67 @@ fn view(path: PathBuf, store_path: &Path) -> Result<HookView, String> {
     })
 }
 
-fn edit(
+fn edit_config(
     path: PathBuf,
     store_path: &Path,
     expected: &str,
     action: Edit,
+    pi: Option<bool>,
 ) -> Result<HookView, String> {
     let source = file(&path)?;
     let raw = source.as_deref().unwrap_or_default();
     let entries = groups(raw)?;
+    if let Some(project) = pi {
+        if source.is_some() {
+            validate_pi_config(raw, project)?;
+        }
+        if let Edit::Save { event, group, .. } | Edit::Adopt { event, group } = &action {
+            validate_pi_group(event, group)?;
+        }
+    }
     let mut store: ManagedHooks = storage::load(store_path)?;
     let managed = store.entry(path.to_string_lossy().to_string()).or_default();
     if revision(&path, &source, managed) != expected {
         return Err("Configuration changed on disk. Reload and try again.".into());
     }
 
+    let hidden_path = store_path.with_file_name("hidden-hooks.json");
+    let mut preferences: HiddenHooks = storage::load(&hidden_path)?;
     let mut changed = None;
     match action {
+        Edit::RemoveFound { event, group } => {
+            if managed
+                .values()
+                .any(|hook| hook.event == event && hook.group == group)
+            {
+                return Err("Hook was changed on disk or is already managed".into());
+            }
+            let position = index(&entries, &event, &group)?.ok_or("Hook was changed on disk")?;
+            changed = Some(patch(raw, &event, Some(position), None)?);
+        }
+        Edit::Visibility {
+            event,
+            group,
+            hidden,
+        } => {
+            if !entries
+                .get(&event)
+                .is_some_and(|groups| groups.contains(&group))
+            {
+                return Err("Hook was changed on disk".into());
+            }
+            let key = hidden_key(&event, &group);
+            if hidden {
+                preferences.entry(path.clone()).or_default().insert(key);
+            } else if let Some(keys) = preferences.get_mut(&path) {
+                keys.remove(&key);
+                if keys.is_empty() {
+                    preferences.remove(&path);
+                }
+            }
+            storage::save(&hidden_path, &preferences)?;
+            return view(path, store_path);
+        }
         Edit::Adopt { event, group } => {
             validate(&event, &group)?;
             if index(&entries, &event, &group)?.is_none()
@@ -269,9 +590,14 @@ fn edit(
                 },
             );
         }
-        Edit::Save { id, event, group } => {
+        Edit::Save {
+            id,
+            disabled,
+            event,
+            group,
+        } => {
             validate(&event, &group)?;
-            let mut enabled = true;
+            let mut enabled = !disabled;
             let id = if let Some(id) = id {
                 let old = managed.get(&id).ok_or("Unknown hook")?;
                 enabled = old.enabled;
@@ -347,6 +673,9 @@ fn edit(
 
     if let Some(ref content) = changed {
         groups(content)?;
+        if let Some(project) = pi {
+            validate_pi_config(content, project)?;
+        }
         let parent = path.parent().ok_or("Invalid file path")?;
         if !parent.exists() {
             fs::create_dir(parent).map_err(|error| error.to_string())?;
@@ -378,10 +707,11 @@ pub fn read_hooks(
     project: Option<String>,
 ) -> Result<HookView, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    view(
+    let view = view(
         workspace.hooks_path(&agent, project.as_deref())?,
         &workspace.config.join("hooks.json"),
-    )
+    )?;
+    display_view(view, &workspace, project.as_deref())
 }
 
 #[tauri::command]
@@ -393,17 +723,138 @@ pub fn edit_hooks(
     action: Edit,
 ) -> Result<HookView, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    edit(
+    let view = edit_config(
         workspace.hooks_path(&agent, project.as_deref())?,
         &workspace.config.join("hooks.json"),
         &revision,
         action,
-    )
+        (agent == "pi").then_some(project.is_some()),
+    )?;
+    display_view(view, &workspace, project.as_deref())
+}
+
+#[cfg(test)]
+fn edit(path: PathBuf, store: &Path, expected: &str, action: Edit) -> Result<HookView, String> {
+    edit_config(path, store, expected, action, None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pi_hooks_require_the_package_and_preserve_global_and_project_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("pi");
+        let package = folder.join("npm/node_modules/pi-command-hooks");
+        fs::create_dir_all(&package).unwrap();
+        let mut workspace =
+            Workspace::open(root.path().into(), root.path().join("patchbay")).unwrap();
+        workspace
+            .change(Action::Folder {
+                agent: "pi".into(),
+                folder: Some(folder.clone()),
+            })
+            .unwrap();
+        let definition = workspace.definition("pi").unwrap();
+        assert!(!workspace.supports_hooks(definition));
+        fs::write(
+            folder.join("settings.json"),
+            r#"{"packages":["npm:pi-command-hooks"]}"#,
+        )
+        .unwrap();
+        assert!(!workspace.supports_hooks(definition));
+        fs::write(
+            package.join("package.json"),
+            r#"{"name":"pi-command-hooks","version":"0.1.0"}"#,
+        )
+        .unwrap();
+        assert!(workspace.supports_hooks(definition));
+
+        let project = root.path().join("work");
+        fs::create_dir(&project).unwrap();
+        workspace
+            .change(Action::SaveProject {
+                id: None,
+                name: "Work".into(),
+                folder: project.clone(),
+            })
+            .unwrap();
+        let store = workspace.config.join("hooks.json");
+        let global = workspace.hooks_path("pi", None).unwrap();
+        let local = workspace
+            .hooks_path("pi", Some(&workspace.projects[0].id))
+            .unwrap();
+        assert_eq!(
+            local,
+            project.canonicalize().unwrap().join(".pi/hooks.json")
+        );
+        let global_source = r#"{"version":1,"projectEnv":["TEST_PATH"],"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"true"}]}]}}"#;
+        fs::write(&global, global_source).unwrap();
+        let group = json!({"compatibility":"codex","hooks":[{"type":"command","command":"true","args":[],"onFailure":"block"}]});
+        let add = |event: &str| Edit::Save {
+            id: None,
+            disabled: false,
+            event: event.into(),
+            group: group.clone(),
+        };
+
+        let local_revision = view(local.clone(), &store).unwrap().revision;
+        edit_config(
+            local.clone(),
+            &store,
+            &local_revision,
+            add("PreToolUse"),
+            Some(true),
+        )
+        .unwrap();
+        assert_eq!(
+            groups(&fs::read_to_string(&local).unwrap()).unwrap()["PreToolUse"],
+            vec![group.clone()]
+        );
+        assert_eq!(fs::read_to_string(&global).unwrap(), global_source);
+
+        let global_revision = view(global.clone(), &store).unwrap().revision;
+        assert!(
+            edit_config(
+                global.clone(),
+                &store,
+                &global_revision,
+                add("PostToolUseFailure"),
+                Some(false)
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read_to_string(&global).unwrap(), global_source);
+        edit_config(
+            global.clone(),
+            &store,
+            &global_revision,
+            add("PreToolUse"),
+            Some(false),
+        )
+        .unwrap();
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&global).unwrap()).unwrap();
+        assert_eq!(saved["projectEnv"], json!(["TEST_PATH"]));
+        assert_eq!(
+            saved["hooks"]["SessionEnd"][0]["hooks"][0]["command"],
+            "true"
+        );
+
+        let changed = r#"{"version":1,"hooks":{}}"#;
+        fs::write(&global, changed).unwrap();
+        assert!(
+            edit_config(
+                global.clone(),
+                &store,
+                &global_revision,
+                add("PreToolUse"),
+                Some(false)
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read_to_string(&global).unwrap(), changed);
+    }
 
     #[test]
     fn adopts_toggles_edits_and_releases_only_the_chosen_group() {
@@ -454,6 +905,7 @@ mod tests {
             &store,
             &disabled.revision,
             Edit::Save {
+                disabled: false,
                 id: Some(id.clone()),
                 event: "SessionStart".into(),
                 group: new_group.clone(),
@@ -489,6 +941,88 @@ mod tests {
     }
 
     #[test]
+    fn hides_and_removes_only_the_selected_found_hook() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hooks.json");
+        let store = dir.path().join("managed.json");
+        let original = r#"{"other":42,"hooks":{"Stop":[{"matcher":"one"},{"matcher":"two"}]}}"#;
+        fs::write(&path, original).unwrap();
+        let initial = view(path.clone(), &store).unwrap();
+        let group = initial.found["Stop"][0].clone();
+        let hidden = edit(
+            path.clone(),
+            &store,
+            &initial.revision,
+            Edit::Visibility {
+                event: "Stop".into(),
+                group: group.clone(),
+                hidden: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(hidden.hidden["Stop"], [true, false]);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        let removed = edit(
+            path.clone(),
+            &store,
+            &hidden.revision,
+            Edit::RemoveFound {
+                event: "Stop".into(),
+                group,
+            },
+        )
+        .unwrap();
+        assert_eq!(removed.found["Stop"], [json!({"matcher":"two"})]);
+        assert_eq!(
+            json_document(&fs::read_to_string(path).unwrap()).unwrap()["other"],
+            42
+        );
+    }
+
+    #[test]
+    fn stores_inactive_library_hook_and_applies_an_independent_project_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join("managed.json");
+        let global = dir.path().join("global.json");
+        let local = dir.path().join("local.json");
+        let group = json!({"hooks":[{"type":"command","command":"check"}]});
+        let initial = view(global.clone(), &store).unwrap();
+        let saved = edit(
+            global.clone(),
+            &store,
+            &initial.revision,
+            Edit::Save {
+                id: None,
+                disabled: true,
+                event: "Stop".into(),
+                group: group.clone(),
+            },
+        )
+        .unwrap();
+        assert!(!global.exists());
+        assert!(!saved.managed.values().next().unwrap().enabled);
+        let initial = view(local.clone(), &store).unwrap();
+        let copied = edit(
+            local.clone(),
+            &store,
+            &initial.revision,
+            Edit::Save {
+                id: None,
+                disabled: false,
+                event: "Stop".into(),
+                group: group.clone(),
+            },
+        )
+        .unwrap();
+        assert!(copied.managed.values().next().unwrap().enabled);
+        assert_eq!(
+            groups(&fs::read_to_string(local).unwrap()).unwrap()["Stop"],
+            [group]
+        );
+        assert!(!global.exists());
+    }
+
+    #[test]
     fn refuses_duplicates_and_external_changes() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -501,6 +1035,7 @@ mod tests {
             &store,
             &first.revision,
             Edit::Save {
+                disabled: false,
                 id: None,
                 event: event.clone(),
                 group: group.clone(),

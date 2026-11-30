@@ -7,6 +7,7 @@ import { test } from "./fixture";
 const sections: Sections = {
     projects: false,
     catalog: true,
+    hooks: true,
     subagents: true,
     official: true,
     github: true,
@@ -90,7 +91,17 @@ test("keeps each registry search separate and imports the chosen connection disa
 
     await desktop.open();
     await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeHidden();
-    await page.getByRole("button", { name: "MCP Catalog", exact: true }).click();
+    const nav = page.getByRole("navigation");
+    await expect(nav.getByRole("button", { name: "MCP Catalog", exact: true })).toHaveCount(0);
+    await nav.getByRole("button", { name: "MCP", exact: true }).click();
+    const openCatalog = page.getByRole("button", { name: "Open catalog" });
+    const catalog = page.getByRole("dialog", { name: "MCP Catalog" });
+    await openCatalog.click();
+    await expect(catalog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(catalog).toBeHidden();
+    await expect(openCatalog).toBeFocused();
+    await openCatalog.click();
     await expect(page.getByRole("searchbox")).toBeDisabled();
     await expect(page.getByRole("table")).toHaveCount(0);
     expect(githubRequests).toBe(0);
@@ -143,7 +154,8 @@ test("keeps each registry search separate and imports the chosen connection disa
     expect(gap).toBeGreaterThanOrEqual(0);
     expect(gap).toBeLessThan(24);
     await expect(details.getByText("NOTES_API_KEY", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Add to Library" }).click();
+    await page.getByRole("button", { name: "Add to MCP" }).click();
+    await expect(catalog).toBeHidden();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("notes");
     await expect(dialog.getByLabel("Command", { exact: true })).toHaveValue("npx");
@@ -222,10 +234,14 @@ test("hides Catalog when all sources are disabled and restores it independently 
     const sourcesOff = { ...officialOff, github: false };
     desktop.reply({ type: "sections", sections: officialOff }, { sections: officialOff });
     await page.getByRole("switch", { name: "MCP Registry", exact: true }).click();
-    await expect(page.getByRole("button", { name: "MCP Catalog", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Open catalog" })).toBeVisible();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     desktop.reply({ type: "sections", sections: sourcesOff }, { sections: sourcesOff });
     await page.getByRole("switch", { name: "GitHub MCP Registry" }).click();
-    await expect(page.getByRole("button", { name: "MCP Catalog", exact: true })).toBeHidden();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Open catalog" })).toBeHidden();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
 
     const projectsOn = { ...sourcesOff, projects: true };
     desktop.reply({ type: "sections", sections: projectsOn }, { sections: projectsOn });
@@ -234,5 +250,6 @@ test("hides Catalog when all sources are disabled and restores it independently 
     const restored = { ...projectsOn, github: true };
     desktop.reply({ type: "sections", sections: restored }, { sections: restored });
     await page.getByRole("switch", { name: "GitHub MCP Registry" }).click();
-    await expect(page.getByRole("button", { name: "MCP Catalog", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Open catalog" })).toBeVisible();
 });

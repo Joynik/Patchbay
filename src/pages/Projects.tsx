@@ -1,12 +1,20 @@
 import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 
-import { type Action, pickProjectFolder, type Project, type Snapshot } from "../app/api";
+import {
+    type Action,
+    pickProjectFolder,
+    type Project,
+    type ProjectHook,
+    type Snapshot,
+} from "../app/api";
+import { AgentIcon } from "../components/ui/AgentIcon";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
 import type { Messages } from "../i18n";
 import { backendError, inputError } from "../i18n/errors";
+import { Hooks } from "./Hooks";
 import { ProjectServers } from "./projects/ProjectServers";
 import { SubagentTable } from "./subagents/SubagentTable";
 
@@ -25,19 +33,26 @@ function localServerNames(project: Project, servers: Snapshot["servers"]) {
         .join(", ");
 }
 
+function hookLabel(hook: ProjectHook) {
+    return hook.matcher ? `${hook.event} · ${hook.matcher}` : hook.event;
+}
+
 export function Projects({
     data,
     t,
     busy,
     act,
     initialProject,
+    onHooksChange,
 }: {
     data: Snapshot;
     t: Messages;
     busy: boolean;
     act: (action: Action) => Promise<boolean>;
     initialProject?: string;
+    onHooksChange: () => Promise<boolean>;
 }) {
+    const [editingHooks, setEditingHooks] = useState(false);
     const [selected, setSelected] = useState(initialProject);
     const [editing, setEditing] = useState<Project | null>();
     const folderId = useId();
@@ -79,9 +94,81 @@ export function Projects({
                     back={() => setSelected(undefined)}
                     {...{ data, t, busy, act }}
                 />
+                {data.sections.hooks && (
+                    <section className="stack mt-6" aria-label={t.projectLocalHooks}>
+                        <div className="flex items-center justify-between gap-3">
+                            <h3 className="section-heading">{t.projectLocalHooks}</h3>
+                            <button
+                                type="button"
+                                className="button"
+                                onClick={() => setEditingHooks(true)}
+                            >
+                                <Pencil size={16} aria-hidden="true" /> {t.hooksEditProject}
+                            </button>
+                        </div>
+                        <div className="table-frame">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{t.hooksEvent}</th>
+                                        <th scope="col">{t.agents}</th>
+                                        <th scope="col">{t.enabled}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {(data.hook_counts?.projects[project.id] ?? []).map((hook) => (
+                                        <tr key={`${hook.agent}:${hook.id}`}>
+                                            <th scope="row">{hookLabel(hook)}</th>
+                                            <td>
+                                                <span className="flex items-center gap-2">
+                                                    <AgentIcon id={hook.agent} />
+                                                    {data.agents.find(({ id }) => id === hook.agent)
+                                                        ?.name ?? hook.agent}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                {hook.applied
+                                                    ? t.enabled
+                                                    : hook.enabled
+                                                      ? t.errorConfigPending
+                                                      : t.disabled}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {!data.hook_counts?.projects[project.id]?.length && (
+                                        <tr>
+                                            <td colSpan={3}>
+                                                {data.hook_counts ? t.hooksEmpty : "—"}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
+                {data.sections.hooks && editingHooks && (
+                    <Modal
+                        open
+                        title={t.projectLocalHooks}
+                        closeLabel={t.close}
+                        setOpen={setEditingHooks}
+                        className="project-hooks-modal"
+                    >
+                        <div className="mt-4">
+                            <Hooks
+                                key={project.id}
+                                data={data}
+                                t={t}
+                                project={project.id}
+                                onChange={onHooksChange}
+                            />
+                        </div>
+                    </Modal>
+                )}
                 {data.sections.subagents && (
-                    <section className="stack mt-6" aria-label={t.subagents}>
-                        <h3 className="section-heading">{t.subagents}</h3>
+                    <section className="stack mt-6" aria-label={t.projectLocalSubagents}>
+                        <h3 className="section-heading">{t.projectLocalSubagents}</h3>
                         <SubagentTable project={project.id} {...{ data, t, busy, act }} />
                     </section>
                 )}
@@ -122,6 +209,7 @@ export function Projects({
                             <tr>
                                 <th scope="col">{t.name}</th>
                                 <th scope="col">{t.projectLocalServers}</th>
+                                {data.sections.hooks && <th scope="col">{t.projectLocalHooks}</th>}
                                 {data.sections.subagents && (
                                     <th scope="col">{t.projectLocalSubagents}</th>
                                 )}
@@ -147,6 +235,17 @@ export function Projects({
                                     <td>
                                         {localServerNames(item, data.servers) || t.noLocalServers}
                                     </td>
+                                    {data.sections.hooks && (
+                                        <td>
+                                            {[
+                                                ...new Set(
+                                                    data.hook_counts?.projects[item.id]
+                                                        ?.filter((hook) => hook.applied)
+                                                        .map(hookLabel),
+                                                ),
+                                            ].join(", ") || t.noLocalServers}
+                                        </td>
+                                    )}
                                     {data.sections.subagents && (
                                         <td>
                                             {data.subagents?.entries

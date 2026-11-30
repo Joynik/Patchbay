@@ -62,11 +62,12 @@ export const test = base.extend<{ desktop: Desktop }>({
         const unexpected: unknown[] = [];
         let state: Snapshot = {
             agents: [codex],
-            hook_counts: { total: 0, enabled: 0 },
+            hook_counts: { total: 0, enabled: 0, applied: {}, projects: {} },
             projects: [],
             sections: {
                 projects: false,
                 catalog: true,
+                hooks: true,
                 subagents: true,
                 official: true,
                 github: true,
@@ -125,7 +126,17 @@ export const test = base.extend<{ desktop: Desktop }>({
                     probes.delete(args?.server ?? "");
                     return probe?.error ?? null;
                 }
-                if (["read_rules", "save_rules", "read_hooks", "edit_hooks"].includes(command)) {
+                if (
+                    [
+                        "read_rules",
+                        "save_rules",
+                        "read_hooks",
+                        "edit_hooks",
+                        "list_memory",
+                        "read_memory",
+                        "save_memory",
+                    ].includes(command)
+                ) {
                     const resource = resourceReplies.shift();
                     try {
                         expect(resource?.command).toBe(command);
@@ -133,6 +144,9 @@ export const test = base.extend<{ desktop: Desktop }>({
                     } catch (error) {
                         unexpected.push(error);
                         throw error;
+                    }
+                    if (resource?.result instanceof Error) {
+                        throw resource.result;
                     }
                     return resource?.result;
                 }

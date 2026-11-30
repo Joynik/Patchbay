@@ -1,5 +1,5 @@
-import { Activity, Cable, Pencil, Plus, Trash2, Unplug } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Activity, Cable, Compass, Pencil, Plus, Trash2, Unplug } from "lucide-react";
+import { type FormEvent, lazy, Suspense, useMemo, useState } from "react";
 
 import {
     type Action,
@@ -17,11 +17,14 @@ import { Modal } from "../components/ui/Modal";
 import { Switch } from "../components/ui/Switch";
 import type { Messages } from "../i18n";
 import { inputError } from "../i18n/errors";
+import type { Draft, Source } from "./catalog/registry";
 import { DiscoveredServers } from "./library/DiscoveredServers";
 import { parseArguments, validArgument, validCommand } from "./library/server-validation";
 import { ServerCheckButton, useServerChecks } from "./library/ServerChecks";
 import { ServerFields } from "./library/ServerFields";
 import { ServerJsonPreview } from "./library/ServerJsonPreview";
+
+const Catalog = lazy(() => import("./Catalog").then((module) => ({ default: module.Catalog })));
 
 export function Library({
     data,
@@ -29,19 +32,28 @@ export function Library({
     act,
     busy,
     openProject,
-    draft,
 }: {
     data: Snapshot;
     t: Messages;
     act: (action: Action) => Promise<boolean>;
     busy: boolean;
     openProject: (id: string) => void;
-    draft?: Omit<Server, "id" | "enabled" | "agents">;
 }) {
-    const [dialog, setDialog] = useState<"add" | "edit" | "remove" | "release" | null>(
-        draft ? "add" : null,
+    const [dialog, setDialog] = useState<"add" | "edit" | "remove" | "release" | null>(null);
+    const [catalogDraft, setCatalogDraft] = useState<Draft>();
+    const [catalogOpen, setCatalogOpen] = useState(false);
+    const [catalogSearch, setCatalogSearch] = useState({ official: "", github: "" });
+    const [catalogSource, setCatalogSource] = useState<Source>("github");
+    const catalogAvailable =
+        data.sections.catalog && (data.sections.github || data.sections.official);
+    const catalogTrigger = useMemo(
+        () => (
+            <button type="button" className="button" disabled={busy}>
+                <Compass size={17} aria-hidden="true" /> {t.openCatalog}
+            </button>
+        ),
+        [busy, t.openCatalog],
     );
-    const [catalogDraft, setCatalogDraft] = useState(draft);
     const [server, setServer] = useState<Server | null>(null);
     const [formError, setFormError] = useState("");
     const [projectConflict, setProjectConflict] = useState<Project[]>();
@@ -169,6 +181,38 @@ export function Library({
                         >
                             <Activity size={17} aria-hidden="true" /> {t.probeAll}
                         </button>
+                        {catalogAvailable && (
+                            <Modal
+                                open={catalogOpen}
+                                setOpen={setCatalogOpen}
+                                title={t.catalog}
+                                closeLabel={t.close}
+                                className="catalog-modal"
+                                trigger={catalogTrigger}
+                            >
+                                <Suspense fallback={t.catalogLoading}>
+                                    <Catalog
+                                        sections={data.sections}
+                                        t={t}
+                                        search={catalogSearch}
+                                        setSearch={(source, query) =>
+                                            setCatalogSearch((previous) => ({
+                                                ...previous,
+                                                [source]: query,
+                                            }))
+                                        }
+                                        source={catalogSource}
+                                        setSource={setCatalogSource}
+                                        add={(draft) => {
+                                            setCatalogOpen(false);
+                                            setCatalogDraft(draft);
+                                            setServer(null);
+                                            setDialog("add");
+                                        }}
+                                    />
+                                </Suspense>
+                            </Modal>
+                        )}
                         <button
                             className="button primary"
                             disabled={busy}

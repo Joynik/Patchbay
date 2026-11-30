@@ -1,9 +1,11 @@
 import {
     BookOpen,
-    Compass,
+    Brain,
     FolderKanban,
     LayoutDashboard,
     LibraryBig,
+    PanelLeftClose,
+    PanelLeftOpen,
     RefreshCw,
     Settings2,
     UsersRound,
@@ -16,15 +18,10 @@ import { ErrorDialog } from "../components/ui/ErrorDialog";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { labels } from "../i18n";
 import { backendError } from "../i18n/errors";
-import { type Draft, type Source } from "../pages/catalog/registry";
 import { Dashboard } from "../pages/Dashboard";
 import { Library } from "../pages/Library";
 import { Settings } from "../pages/Settings";
 import { type Action, change, load, showMainWindow, type Snapshot } from "./api";
-
-const Catalog = lazy(() =>
-    import("../pages/Catalog").then((module) => ({ default: module.Catalog })),
-);
 
 const Subagents = lazy(() =>
     import("../pages/Subagents").then((module) => ({ default: module.Subagents })),
@@ -34,28 +31,28 @@ const Projects = lazy(() =>
     import("../pages/Projects").then((module) => ({ default: module.Projects })),
 );
 
+const Memory = lazy(() => import("../pages/Memory").then((module) => ({ default: module.Memory })));
 const Rules = lazy(() => import("../pages/Rules").then((module) => ({ default: module.Rules })));
 const Hooks = lazy(() => import("../pages/Hooks").then((module) => ({ default: module.Hooks })));
 
 const pages = {
     dashboard: LayoutDashboard,
     library: LibraryBig,
-    subagents: UsersRound,
     hooks: Workflow,
+    subagents: UsersRound,
     rules: BookOpen,
+    memory: Brain,
     projects: FolderKanban,
-    catalog: Compass,
     settings: Settings2,
 };
 type Page = keyof typeof pages;
 
 export function App() {
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [page, setPage] = useState<Page>("dashboard");
-    const [draft, setDraft] = useState<Draft>();
-    const [catalogSearch, setCatalogSearch] = useState({ official: "", github: "" });
-    const [catalogSource, setCatalogSource] = useState<Source>("github");
     const [projectId, setProjectId] = useState<string>();
     const [data, setData] = useState<Snapshot>();
+    const [hooksRefresh, setHooksRefresh] = useState(0);
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
     const [dismissedIssues, setDismissedIssues] = useState("");
@@ -65,6 +62,16 @@ export function App() {
     const t = labels(locale);
     const localizeError = (message: string) => backendError(message, t, locale);
 
+    const pageHint =
+        page === "hooks"
+            ? t.hooksHint
+            : page === "library"
+              ? t.mcpHint
+              : page === "subagents"
+                ? t.subagentsHint
+                : page === "rules"
+                  ? t.rulesHint
+                  : undefined;
     const issues = data?.issues ?? [];
     const agentErrors = data?.agents.filter((agent) => agent.error) ?? [];
     const issueKey = JSON.stringify([issues, agentErrors.map((agent) => [agent.id, agent.error])]);
@@ -72,11 +79,8 @@ export function App() {
         (issues.length > 0 || agentErrors.length > 0) && issueKey !== dismissedIssues;
 
     const visiblePages = Object.entries(pages).filter(([key]) => {
-        if (key === "catalog") {
-            return data?.sections.catalog && (data.sections.github || data.sections.official);
-        }
-        if (key === "subagents") {
-            return data?.sections.subagents;
+        if (key === "hooks" || key === "subagents") {
+            return data?.sections[key];
         }
         return key !== "projects" || data?.sections.projects;
     });
@@ -140,41 +144,79 @@ export function App() {
         </button>
     );
 
+    const sidebarLabel = sidebarCollapsed ? t.expandSidebar : t.collapseSidebar;
+    const SidebarIcon = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose;
+
     return (
-        <div className="shell">
+        <div className="shell" data-sidebar-collapsed={sidebarCollapsed}>
             <aside>
-                <div className="wordmark">
-                    <Waypoints size={23} /> Patchbay
-                </div>
-                <nav className="navigation">
-                    {visiblePages.map(([key, Icon]) => (
+                <div className="sidebar-header">
+                    {!sidebarCollapsed && (
+                        <div className="wordmark">
+                            <Waypoints size={23} aria-hidden="true" /> Patchbay
+                        </div>
+                    )}
+                    <HoverTooltip content={sidebarLabel}>
                         <button
-                            key={key}
-                            className={key === "settings" ? "navigation-settings" : undefined}
-                            aria-current={page === key ? "page" : undefined}
-                            onClick={() => {
-                                setDraft(undefined);
-                                setProjectId(undefined);
-                                setPage(key as Page);
-                            }}
+                            type="button"
+                            className="icon-button"
+                            aria-label={sidebarLabel}
+                            aria-expanded={!sidebarCollapsed}
+                            aria-controls="sidebar-navigation"
+                            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
                         >
-                            <Icon size={18} />
-                            <span>{t[key as Page]}</span>
+                            <SidebarIcon size={18} aria-hidden="true" />
                         </button>
-                    ))}
+                    </HoverTooltip>
+                </div>
+                <nav id="sidebar-navigation" className="navigation">
+                    {visiblePages.map(([key, Icon]) => {
+                        const label = t[key as Page];
+                        const button = (
+                            <button
+                                key={key}
+                                type="button"
+                                className={key === "settings" ? "navigation-settings" : undefined}
+                                aria-label={label}
+                                aria-current={page === key ? "page" : undefined}
+                                onClick={() => {
+                                    setProjectId(undefined);
+                                    setPage(key as Page);
+                                }}
+                            >
+                                <Icon size={18} aria-hidden="true" />
+                                {!sidebarCollapsed && <span>{label}</span>}
+                            </button>
+                        );
+                        return sidebarCollapsed ? (
+                            <HoverTooltip key={key} content={label}>
+                                {button}
+                            </HoverTooltip>
+                        ) : (
+                            button
+                        );
+                    })}
                 </nav>
             </aside>
             <main>
                 <header className="page-header">
-                    <h1>{t[page]}</h1>
-                    {page !== "catalog" && page !== "rules" && page !== "hooks" && (
+                    <div>
+                        <h1>{t[page]}</h1>
+                        {pageHint && <p className="muted mt-1">{pageHint}</p>}
+                    </div>
+                    {page !== "rules" && page !== "memory" && (
                         <HoverTooltip content={t.refresh}>
                             <button
                                 className="button"
                                 type="button"
                                 aria-label={t.refresh}
                                 disabled={busy}
-                                onClick={() => void perform()}
+                                onClick={() => {
+                                    if (page === "hooks") {
+                                        setHooksRefresh((value) => value + 1);
+                                    }
+                                    void perform();
+                                }}
                             >
                                 <RefreshCw size={16} aria-hidden="true" />
                             </button>
@@ -189,7 +231,6 @@ export function App() {
                         t={t}
                         act={perform}
                         busy={busy}
-                        draft={draft}
                         openProject={(id) => {
                             if (!data.sections.projects) {
                                 setPage("settings");
@@ -205,31 +246,23 @@ export function App() {
                         <Subagents data={data} t={t} busy={busy} act={perform} />
                     </Suspense>
                 )}
+                {data && page === "memory" && (
+                    <Suspense fallback={t.loading}>
+                        <Memory data={data} t={t} />
+                    </Suspense>
+                )}
                 {data && (page === "rules" || page === "hooks") && (
                     <Suspense fallback={t.loading}>
                         {page === "rules" ? (
                             <Rules data={data} t={t} />
                         ) : (
-                            <Hooks data={data} t={t} onChange={perform} />
+                            <Hooks
+                                data={data}
+                                t={t}
+                                onChange={perform}
+                                refreshVersion={hooksRefresh}
+                            />
                         )}
-                    </Suspense>
-                )}
-                {data && page === "catalog" && (
-                    <Suspense fallback={t.loading}>
-                        <Catalog
-                            sections={data.sections}
-                            t={t}
-                            search={catalogSearch}
-                            setSearch={(source, query) =>
-                                setCatalogSearch((previous) => ({ ...previous, [source]: query }))
-                            }
-                            source={catalogSource}
-                            setSource={setCatalogSource}
-                            add={(value) => {
-                                setDraft(value);
-                                setPage("library");
-                            }}
-                        />
                     </Suspense>
                 )}
                 {data && page === "projects" && (
@@ -240,6 +273,7 @@ export function App() {
                             act={perform}
                             busy={busy}
                             initialProject={projectId}
+                            onHooksChange={perform}
                         />
                     </Suspense>
                 )}

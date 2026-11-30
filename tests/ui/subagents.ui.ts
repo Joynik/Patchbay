@@ -50,7 +50,14 @@ test("manages a subagent and saves a project supplement with its own tool permis
         },
     };
     await desktop.open({
-        sections: { projects: true, catalog: true, subagents: true, official: true, github: true },
+        sections: {
+            projects: true,
+            catalog: true,
+            hooks: true,
+            subagents: true,
+            official: true,
+            github: true,
+        },
         projects: [project],
         agents: [
             claude,
@@ -143,9 +150,10 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await page.getByRole("button", { name: "Projects", exact: true }).click();
     await expect(page.getByRole("columnheader", { name: "Local subagents" })).toBeVisible();
     await page.getByRole("button", { name: project.name, exact: true }).click();
-    await expect(page.getByRole("heading", { name: "MCP servers" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Subagents", exact: true })).toBeVisible();
-    await expect(agent).toHaveAttribute("title", "Enabled globally");
+    await expect(page.getByRole("heading", { name: "Local MCP" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Local subagents", exact: true })).toBeVisible();
+    await agent.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Enabled globally");
     await expect(agent).not.toBeChecked();
     const assigned: SubagentEntry = {
         ...global,
@@ -215,9 +223,13 @@ test("previews, copies, and confirms removal of a discovered definition", async 
     await expect(page.getByText(item.id, { exact: true })).toHaveCount(0);
     desktop.nextSnapshot({ subagents: view });
     await page.getByRole("button", { name: "Refresh" }).click();
-    await page
-        .getByRole("button", { name: "View details · reviewer · Codex · Global", exact: true })
-        .click();
+    const preview = page.getByRole("button", {
+        name: "View details · reviewer · Codex · Global",
+        exact: true,
+    });
+    await preview.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("View details · reviewer · Codex · Global");
+    await preview.click();
     let dialog = page.getByRole("dialog");
     await expect(dialog.locator("pre")).toHaveText(item.raw);
     await dialog.getByRole("button", { name: "Import copy", exact: true }).click();
@@ -269,6 +281,7 @@ test("hides and restores Subagents without changing the other sections", async (
 }) => {
     const sections = {
         projects: true,
+        hooks: true,
         subagents: true,
         catalog: true,
         official: true,
@@ -278,12 +291,12 @@ test("hides and restores Subagents without changing the other sections", async (
     const navigation = page.getByRole("navigation");
     await expect(navigation.getByRole("button")).toHaveText([
         "Dashboard",
-        "Library",
-        "Subagents",
+        "MCP",
         "Hooks",
+        "Subagents",
         "Rules",
+        "Memory",
         "Projects",
-        "MCP Catalog",
         "Settings",
     ]);
     await navigation.getByRole("button", { name: "Settings" }).click();

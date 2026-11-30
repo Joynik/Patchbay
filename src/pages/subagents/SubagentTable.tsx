@@ -9,6 +9,7 @@ import {
     type SubagentTarget,
 } from "../../app/subagents";
 import { AgentIcon } from "../../components/ui/AgentIcon";
+import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import type { Messages } from "../../i18n";
 import { AssignmentEditor } from "./AssignmentEditor";
 
@@ -99,53 +100,70 @@ export function SubagentTable({
                                                         key={agent.id}
                                                         className="flex items-center gap-1"
                                                     >
-                                                        <button
-                                                            className="agent-assignment"
-                                                            type="button"
-                                                            role="switch"
-                                                            aria-label={label}
-                                                            aria-checked={!!local}
-                                                            title={hint ?? label}
-                                                            disabled={
-                                                                busy || (!agent.enabled && !local)
-                                                            }
-                                                            onClick={() =>
-                                                                void assign(
-                                                                    entry,
-                                                                    target,
-                                                                    local
-                                                                        ? null
-                                                                        : {
-                                                                              supplement: "",
-                                                                              permissions: null,
-                                                                          },
-                                                                )
+                                                        <HoverTooltip
+                                                            content={
+                                                                hint ??
+                                                                `${t.subagentAssignment} · ${label}`
                                                             }
                                                         >
-                                                            <AgentIcon id={agent.id} />
-                                                            {inherited && !local && (
-                                                                <Globe2
-                                                                    size={12}
-                                                                    aria-label={t.globallyEnabled}
-                                                                />
-                                                            )}
-                                                        </button>
-                                                        {local && (
                                                             <button
-                                                                className="icon-button"
+                                                                className="agent-assignment"
                                                                 type="button"
-                                                                disabled={busy}
-                                                                aria-label={`${t.subagentAssignment} · ${label}`}
-                                                                title={hint ?? t.subagentAssignment}
+                                                                role="switch"
+                                                                aria-label={label}
+                                                                aria-checked={!!local}
+                                                                disabled={
+                                                                    busy ||
+                                                                    (!agent.enabled && !local)
+                                                                }
                                                                 onClick={() =>
-                                                                    setEditing({ entry, target })
+                                                                    void assign(
+                                                                        entry,
+                                                                        target,
+                                                                        local
+                                                                            ? null
+                                                                            : {
+                                                                                  supplement: "",
+                                                                                  permissions: null,
+                                                                              },
+                                                                    )
                                                                 }
                                                             >
-                                                                <SlidersHorizontal
-                                                                    size={14}
-                                                                    aria-hidden="true"
-                                                                />
+                                                                <AgentIcon id={agent.id} />
+                                                                {inherited && !local && (
+                                                                    <Globe2
+                                                                        size={12}
+                                                                        aria-label={
+                                                                            t.globallyEnabled
+                                                                        }
+                                                                    />
+                                                                )}
                                                             </button>
+                                                        </HoverTooltip>
+                                                        {local && (
+                                                            <HoverTooltip
+                                                                content={
+                                                                    hint ?? t.subagentAssignment
+                                                                }
+                                                            >
+                                                                <button
+                                                                    className="icon-button"
+                                                                    type="button"
+                                                                    disabled={busy}
+                                                                    aria-label={`${t.subagentAssignment} · ${label}`}
+                                                                    onClick={() =>
+                                                                        setEditing({
+                                                                            entry,
+                                                                            target,
+                                                                        })
+                                                                    }
+                                                                >
+                                                                    <SlidersHorizontal
+                                                                        size={14}
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                </button>
+                                                            </HoverTooltip>
                                                         )}
                                                     </span>
                                                 );
@@ -154,50 +172,59 @@ export function SubagentTable({
                                     </td>
                                     {project === null && (
                                         <td>
-                                            <button
-                                                type="button"
-                                                role="switch"
-                                                aria-checked={entry.enabled}
-                                                disabled={busy}
-                                                className="switch"
-                                                data-state={entry.enabled ? "checked" : "unchecked"}
-                                                aria-label={`${t.subagentGlobal} · ${name}`}
-                                                onClick={() =>
-                                                    void act({
-                                                        type: "subagents",
-                                                        action: {
-                                                            type: "enable",
-                                                            id,
-                                                            enabled: !entry.enabled,
-                                                        },
-                                                    })
-                                                }
-                                            >
-                                                <span className="switch-thumb" />
-                                            </button>
+                                            <HoverTooltip content={`${t.subagentGlobal} · ${name}`}>
+                                                <button
+                                                    type="button"
+                                                    role="switch"
+                                                    aria-checked={entry.enabled}
+                                                    disabled={busy}
+                                                    className="switch"
+                                                    aria-label={`${t.subagentGlobal} · ${name}`}
+                                                    onClick={() =>
+                                                        void act({
+                                                            type: "subagents",
+                                                            action: {
+                                                                type: "enable",
+                                                                id,
+                                                                enabled: !entry.enabled,
+                                                            },
+                                                        })
+                                                    }
+                                                >
+                                                    <span className="switch-thumb" />
+                                                </button>
+                                            </HoverTooltip>
                                         </td>
                                     )}
                                     {edit && (
-                                        <td>
+                                        <td aria-label={t.actions}>
                                             <div className="flex justify-end gap-1">
-                                                <button
-                                                    className="icon-button"
-                                                    type="button"
-                                                    disabled={busy}
-                                                    aria-label={`${t.subagentEditDefinition} · ${name}`}
-                                                    onClick={() => edit(entry)}
+                                                <HoverTooltip
+                                                    content={`${t.subagentEditDefinition} · ${name}`}
                                                 >
-                                                    <Pencil size={15} aria-hidden="true" />
-                                                </button>
-                                                <button
-                                                    className="icon-button"
-                                                    type="button"
-                                                    disabled={busy}
-                                                    aria-label={`${t.subagentRemove} · ${name}`}
-                                                    onClick={() => remove?.(entry)}
+                                                    <button
+                                                        className="icon-button"
+                                                        type="button"
+                                                        disabled={busy}
+                                                        aria-label={`${t.subagentEditDefinition} · ${name}`}
+                                                        onClick={() => edit(entry)}
+                                                    >
+                                                        <Pencil size={15} aria-hidden="true" />
+                                                    </button>
+                                                </HoverTooltip>
+                                                <HoverTooltip
+                                                    content={`${t.subagentRemove} · ${name}`}
                                                 >
-                                                    <Trash2 size={15} aria-hidden="true" />
-                                                </button>
+                                                    <button
+                                                        className="icon-button"
+                                                        type="button"
+                                                        disabled={busy}
+                                                        aria-label={`${t.subagentRemove} · ${name}`}
+                                                        onClick={() => remove?.(entry)}
+                                                    >
+                                                        <Trash2 size={15} aria-hidden="true" />
+                                                    </button>
+                                                </HoverTooltip>
                                             </div>
                                         </td>
                                     )}

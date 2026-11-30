@@ -16,7 +16,7 @@ test("tests a single server and all library configurations, including disabled s
         connection: { type: "http", url: "https://example.test/mcp" },
     };
     await desktop.open({ servers: [fixtureServer, remote] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const localCheck = page.getByRole("button", { name: "Test server · fixture" });
     const remoteCheck = page.getByRole("button", { name: "Test server · Remote" });
     desktop.probe(fixtureServer);

@@ -17,7 +17,7 @@ test("adds an HTTP server, edits all its fields and confirms removal", async ({
     desktop,
 }) => {
     await desktop.open();
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await expect(page.getByText("No servers in the library")).toBeVisible();
 
     const connection = { type: "http", url: "https://example.test/mcp" } as const;
@@ -104,7 +104,7 @@ test("keeps the form open on a rejected add and sends stdio arguments separately
     desktop,
 }) => {
     await desktop.open();
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     const dialog = page.getByRole("dialog");
     const args = ["--label", "two words"];
@@ -181,7 +181,7 @@ test("adopts a discovered entry and keeps unrelated entries outside the library"
     await expect(page.getByRole("button", { name: "Manage · fixture", exact: true })).toHaveCount(
         0,
     );
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const discovered = page.getByRole("region", { name: "Discovered servers" });
     const entry = discovered.getByRole("row").filter({ hasText: /^fixture/ });
     desktop.reply(
@@ -259,7 +259,7 @@ test("compares conflicting discoveries and imports the chosen connection", async
         discovered: [{ key, supported: true, connection: piConnection }],
     };
     await desktop.open({ agents: [codexWithServer, pi] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const discovered = page.getByRole("region", { name: "Discovered servers" });
     const manage = discovered.getByRole("button", { name: `Manage · ${key}` });
     const review = page.getByRole("dialog", { name: `Compare connections · ${key}` });
@@ -297,7 +297,7 @@ test("hides one agent’s discovered server and restores it from the collapsed l
     const first = { ...codex, discovered: [discovery] };
     const second = { ...codex, id: "pi", name: "Pi", discovered: [discovery] };
     await desktop.open({ agents: [first, second] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const discovered = page.getByRole("region", { name: "Discovered servers" });
     const hide = discovered.getByRole("button", { name: "Hide · example" });
     await hide.click();
@@ -351,7 +351,7 @@ test("confirms removal of discovered duplicates without removing the managed ser
         discovered: [{ key, supported: true, revision: "codex-revision", removable: false }],
     };
     await desktop.open({ agents: [protectedCodex, pi, gemini], servers: [managed] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const discovered = page.getByRole("region", { name: "Discovered servers" });
     const remove = discovered.getByRole("button", { name: `Remove server · ${key}` });
     const dialog = page.getByRole("dialog");
@@ -405,7 +405,7 @@ test("shows global and per-agent state and reports a failed apply until retry", 
     desktop,
 }) => {
     await desktop.open({ servers: [fixtureServer] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const global = page.getByRole("switch", { name: "Enable MCP server · fixture" });
     const assignment = page.getByRole("switch", { name: "Codex · fixture" });
     const assigned = { ...fixtureServer, agents: [codex.id] };
@@ -443,7 +443,7 @@ test("shows global and per-agent state and reports a failed apply until retry", 
     await expect(page.getByRole("definition").first()).toHaveText("1");
     await expect(page.getByRole("row").filter({ hasText: "Codex" })).toHaveText(/Codex\s*0/);
 
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     desktop.reply(
         { type: "global", server: fixtureServer.id, enabled: true },
         { servers: [assigned], agents: [{ ...codex, applied: 1 }] },
@@ -456,12 +456,30 @@ test("shows global and per-agent state and reports a failed apply until retry", 
 
 test("shows applied server counts for the five enabled agents", async ({ page, desktop }) => {
     const agents = [
-        codex,
+        { ...codex, applied: 2 },
         ...["Pi", "Gemini", "Hermes", "OpenCode"].map((name) =>
             Object.assign({}, codex, { id: name.toLowerCase(), name }),
         ),
     ];
     await desktop.open({
+        projects: [
+            {
+                id: "work",
+                name: "Work",
+                folder: "/fixture/work",
+                agents: {
+                    codex: {
+                        path: "/fixture/work/.codex/config.toml",
+                        error: null,
+                        servers: {
+                            active: { state: "local", owned: true, message: null },
+                            inherited: { state: "global", owned: false, message: null },
+                            missing: { state: "missing", owned: true, message: null },
+                        },
+                    },
+                },
+            },
+        ],
         agents: [
             ...agents,
             { ...codex, id: "disabled-agent", name: "Disabled agent", enabled: false },
@@ -471,7 +489,11 @@ test("shows applied server counts for the five enabled agents", async ({ page, d
     const applied = page.getByRole("region", { name: "Applied MCP servers" });
     const table = applied.getByRole("table");
     await expect(table.getByRole("rowheader")).toHaveText(agents.map((agent) => agent.name));
-    await expect(table.getByRole("cell")).toHaveText(agents.map(() => "0"));
+    await expect(table.getByRole("cell")).toHaveText([
+        "2",
+        "1",
+        ...agents.slice(1).flatMap(() => ["0", "0"]),
+    ]);
 });
 
 test("opens a read-only preview of an agent’s current MCP entries", async ({ page, desktop }) => {
@@ -500,7 +522,7 @@ test("updates a settings folder and enables the agent", async ({ page, desktop }
     const missing = { ...codex, enabled: false, folder: null, config_file: null };
     await desktop.open({ agents: [missing], servers: [fixtureServer] });
     const assignment = page.getByRole("switch", { name: "Codex · fixture" });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await expect(assignment).toHaveCount(0);
     await page.getByRole("button", { name: "Settings" }).click();
     const heading = page.getByRole("heading", { name: "Codex" });
@@ -532,7 +554,7 @@ test("updates a settings folder and enables the agent", async ({ page, desktop }
     await manage.click();
     await expect(manage).toBeChecked();
     await expect(page.getByRole("button", { name: "Codex · Actions" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await expect(assignment).toBeEnabled();
 });
 
@@ -543,7 +565,7 @@ test("sorts managed servers by title and keeps their IDs distinct", async ({ pag
         { ...fixtureServer, id: "3", key: "c", name: "alpha" },
     ];
     await desktop.open({ servers });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const managed = page.getByRole("region", { name: "Managed servers" });
     await expect(managed.getByRole("rowheader")).toHaveText(["alpha", "Beta2", "beta10"]);
     const row = managed
@@ -561,7 +583,7 @@ test("keeps navigation fixed when scrolling past the end of Library", async ({ p
             name: `Server ${index}`,
         })),
     });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const main = page.getByRole("main");
     const sidebar = page.getByRole("complementary");
     const before = await sidebar.boundingBox();
@@ -619,7 +641,7 @@ test("restores appearance and language from saved settings after reload", async 
 
 test("validates pasted JSON and fills editable server fields", async ({ page, desktop }) => {
     await desktop.open();
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
@@ -704,7 +726,7 @@ test("reorders agent cards by dragging and keyboard and restores the order", asy
     await expect(geminiCard).not.toHaveAttribute("data-drop-target");
     await expect(sourceCard).not.toHaveAttribute("data-dragging");
     await expect(cards).toHaveText(["Pi", "Codex", "Gemini"]);
-    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     const assignments = page.getByRole("switch", { name: /^(Pi|Codex) · fixture$/ });
     await expect(assignments.nth(0)).toHaveAccessibleName("Pi · fixture");
     await expect(assignments.nth(1)).toHaveAccessibleName("Codex · fixture");
@@ -730,7 +752,7 @@ test("previews the saved MCP configuration after hovering over the server name",
     desktop,
 }) => {
     await desktop.open({ servers: [fixtureServer] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
 
     const name = page.getByRole("rowheader", { name: fixtureServer.name });
     const preview = page.locator(".server-json-preview");
@@ -751,7 +773,7 @@ test("synchronizes SSE fields and JSON and keeps catalog links out of the connec
 }) => {
     const claude = { ...codex, id: "claude_code", name: "Claude Code", supports_sse: true };
     await desktop.open({ agents: [codex, claude] });
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     const dialog = page.getByRole("dialog");
     const id = dialog.getByRole("textbox", { name: "ID", exact: true });
@@ -807,7 +829,7 @@ test("imports HTTP headers as environment references and saves them from fields"
     desktop,
 }) => {
     await desktop.open();
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await page.getByRole("button", { name: "Add server" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
@@ -921,9 +943,39 @@ test("shows backend and form errors in the active locale", async ({ page, deskto
     await expect(issues).toContainText("Запись MCP уже существует или была изменена вне Patchbay.");
     await expect(issues).not.toContainText("Configuration conflict");
     await issues.getByRole("button", { name: "Закрыть" }).click();
-    await page.getByRole("button", { name: "Библиотека", exact: true }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await page.getByRole("button", { name: "Добавить сервер" }).click();
     await page.getByRole("button", { name: "Сохранить" }).click();
     const validation = page.getByRole("dialog", { name: "Ошибка", exact: true });
     await expect(validation).toContainText("Заполните обязательное поле.");
+});
+
+test("collapses the sidebar and keeps navigation available by icon", async ({ page, desktop }) => {
+    await desktop.open();
+    const nav = page.getByRole("navigation");
+    const toggle = page.getByRole("button", { name: "Collapse sidebar" });
+    const library = nav.getByRole("button", { name: "MCP", exact: true });
+    const expanded = (await nav.boundingBox())!;
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await toggle.press("Enter");
+    const expand = page.getByRole("button", { name: "Expand sidebar" });
+    await expect(expand).toBeFocused();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(library.getByText("MCP")).toBeHidden();
+    expect((await nav.boundingBox())!.width).toBeLessThan(expanded.width);
+    await library.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("MCP");
+    await library.click();
+    await expect(page.getByRole("heading", { name: "MCP", exact: true })).toBeVisible();
+    await expect(library).toHaveAttribute("aria-current", "page");
+    const button = (await library.boundingBox())!;
+    const icon = (await library.locator("svg").boundingBox())!;
+    expect(button.width).toBeCloseTo(button.height);
+    expect(icon.width).toBeCloseTo(22);
+    expect(icon.x - button.x).toBeCloseTo((button.width - icon.width) / 2);
+
+    await expand.click();
+    await expect(library.getByText("MCP")).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });

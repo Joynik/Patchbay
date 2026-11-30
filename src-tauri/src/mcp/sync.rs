@@ -372,7 +372,7 @@ impl Workspace {
                     folder: folder.clone(),
                     display_folder: folder.as_deref().map(|path| home_relative(path, &self.home)),
                     rules_file: definition.rules.clone(),
-                    supports_hooks: definition.hooks.is_some(),
+                    supports_hooks: self.supports_hooks(definition),
                     override_folder: state.and_then(|state| state.folder.clone()),
                     config_file: None,
                     enabled: state.is_some_and(|state| state.enabled),

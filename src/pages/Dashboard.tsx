@@ -61,7 +61,7 @@ function AppliedTable({
     title: string;
     agents: Agent[];
     columns: string[];
-    count: (agent: Agent) => number[];
+    count: (agent: Agent) => (number | string)[];
     t: Messages;
 }) {
     return (
@@ -123,6 +123,16 @@ export function Dashboard({ data, t }: { data: Snapshot; t: Messages }) {
         }
     }
     const hooks = data.hook_counts;
+    const scopeColumns = [t.hooksGlobal, t.dashboardLocal];
+    const localMcpByAgent = new Map<string, number>();
+    for (const project of data.projects) {
+        for (const [agent, configuration] of Object.entries(project.agents)) {
+            const applied = Object.values(configuration.servers).filter(
+                (server) => server.owned && server.state === "local",
+            ).length;
+            localMcpByAgent.set(agent, (localMcpByAgent.get(agent) ?? 0) + applied);
+        }
+    }
 
     return (
         <div className="stack dashboard-layout">
@@ -135,6 +145,28 @@ export function Dashboard({ data, t }: { data: Snapshot; t: Messages }) {
                         [t.dashboardTotal, data.servers.length, CircleDot],
                         [t.enabled, serversEnabled, CircleCheck],
                         [t.disabled, data.servers.length - serversEnabled, CircleMinus],
+                    ]}
+                />
+                {data.sections.hooks && (
+                    <ResourceMetrics
+                        id="dashboard-hooks"
+                        title={t.hooks}
+                        icon={Workflow}
+                        metrics={[
+                            [t.dashboardTotal, hooks?.total ?? "—", CircleDot],
+                            [t.enabled, hooks?.enabled ?? "—", CircleCheck],
+                            [t.disabled, hooks ? hooks.total - hooks.enabled : "—", CircleMinus],
+                        ]}
+                    />
+                )}
+                <ResourceMetrics
+                    id="dashboard-subagents"
+                    title={t.subagents}
+                    icon={Bot}
+                    metrics={[
+                        [t.dashboardTotal, subagents.length, CircleDot],
+                        [t.enabled, subagentsEnabled, CircleCheck],
+                        [t.disabled, subagents.length - subagentsEnabled, CircleMinus],
                     ]}
                 />
                 <dl className="panel dashboard-agent-metric">
@@ -151,40 +183,33 @@ export function Dashboard({ data, t }: { data: Snapshot; t: Messages }) {
                     </dt>
                     <dd>{data.projects.length}</dd>
                 </dl>
-                <ResourceMetrics
-                    id="dashboard-subagents"
-                    title={t.subagents}
-                    icon={Bot}
-                    metrics={[
-                        [t.dashboardTotal, subagents.length, CircleDot],
-                        [t.enabled, subagentsEnabled, CircleCheck],
-                        [t.disabled, subagents.length - subagentsEnabled, CircleMinus],
-                    ]}
-                />
-                <ResourceMetrics
-                    id="dashboard-hooks"
-                    title={t.hooksManaged}
-                    icon={Workflow}
-                    metrics={[
-                        [t.dashboardTotal, hooks?.total ?? "—", CircleDot],
-                        [t.enabled, hooks?.enabled ?? "—", CircleCheck],
-                        [t.disabled, hooks ? hooks.total - hooks.enabled : "—", CircleMinus],
-                    ]}
-                />
             </div>
             <AppliedTable
                 id="applied-servers"
                 title={t.applied}
                 agents={agents}
-                columns={[t.dashboardMcpTotal]}
-                count={(agent) => [agent.applied]}
+                columns={scopeColumns}
+                count={(agent) => [agent.applied, localMcpByAgent.get(agent.id) ?? 0]}
                 t={t}
             />
+            {data.sections.hooks && (
+                <AppliedTable
+                    id="applied-hooks"
+                    title={t.appliedHooks}
+                    agents={agents.filter((agent) => agent.supports_hooks)}
+                    columns={scopeColumns}
+                    count={(agent) => {
+                        const counts = hooks?.applied[agent.id];
+                        return hooks ? [counts?.global ?? 0, counts?.local ?? 0] : ["—", "—"];
+                    }}
+                    t={t}
+                />
+            )}
             <AppliedTable
                 id="applied-subagents"
                 title={t.appliedSubagents}
                 agents={agents.filter((agent) => data.subagents?.adapters[agent.id])}
-                columns={[t.hooksGlobal, t.projects]}
+                columns={scopeColumns}
                 count={(agent) => {
                     const counts = activeByAgent.get(agent.id);
                     return [counts?.global ?? 0, counts?.local ?? 0];

@@ -129,6 +129,7 @@ export function Settings({
                         }
                     />
                 </div>
+                {sectionRow("hooks", t.hooks, t.hooksHint)}
                 {sectionRow("subagents", t.subagents, t.subagentsHint)}
                 {sectionRow("projects", t.projects, t.projectsHint)}
                 <fieldset aria-labelledby="label-catalog">

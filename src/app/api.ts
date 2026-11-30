@@ -92,15 +92,30 @@ export interface Project {
 
 export interface Sections {
     projects: boolean;
+    hooks: boolean;
     subagents: boolean;
     catalog: boolean;
     official: boolean;
     github: boolean;
 }
 
+export interface ProjectHook {
+    id: string;
+    agent: string;
+    event: string;
+    matcher: string | null;
+    enabled: boolean;
+    applied: boolean;
+}
+
 export interface Snapshot {
     subagents?: SubagentSnapshot;
-    hook_counts: { total: number; enabled: number } | null;
+    hook_counts: {
+        total: number;
+        enabled: number;
+        applied: Record<string, { global: number; local: number }>;
+        projects: Record<string, ProjectHook[]>;
+    } | null;
     sections: Sections;
     format_markdown: boolean;
     formatter_available: boolean;

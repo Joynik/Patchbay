@@ -7,8 +7,8 @@ use tauri::State;
 #[derive(Serialize)]
 pub struct RuleDocument {
     display_path: PathBuf,
-    text: Option<String>,
-    revision: String,
+    pub(super) text: Option<String>,
+    pub(super) revision: String,
 }
 
 impl Workspace {
@@ -30,7 +30,7 @@ impl Workspace {
     }
 }
 
-fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
+pub(super) fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
     let text = file(path)?;
     let revision = storage::fingerprint(&serde_json::json!([path, text]));
     Ok(RuleDocument {

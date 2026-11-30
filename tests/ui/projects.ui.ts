@@ -25,7 +25,14 @@ test("creates a project, assigns a server per agent and refreshes the open proje
         },
     };
     await desktop.open({
-        sections: { projects: true, catalog: true, subagents: true, official: true, github: true },
+        sections: {
+            projects: true,
+            catalog: true,
+            hooks: true,
+            subagents: true,
+            official: true,
+            github: true,
+        },
         agents: [codex, pi],
         servers: [server],
     });
@@ -49,10 +56,11 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await dialog.getByRole("button", { name: "Save" }).click();
     const projectLink = page.getByRole("button", { name: project.name, exact: true });
     const localServers = page.getByRole("row", { name: project.name }).getByRole("cell").first();
-    await expect(
-        page.getByRole("columnheader", { name: "Locally enabled MCP servers" }),
-    ).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Local MCP" })).toBeVisible();
     await expect(localServers).toHaveText("None");
+    await expect(page.getByRole("row", { name: project.name }).getByRole("cell").nth(1)).toHaveText(
+        "None",
+    );
     await expect(page.getByText(project.folder, { exact: true })).toBeHidden();
     await projectLink.hover();
     await expect(page.getByRole("tooltip")).toHaveText(project.folder);
@@ -89,7 +97,7 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await expect(local).toHaveAccessibleDescription("Enabled in this project");
     await page.getByRole("button", { name: "Back to Projects" }).click();
     await expect(localServers).toHaveText(server.name);
-    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
     await page.getByRole("switch", { name: "Pi · Fixture tools" }).click();
     const conflict = page.getByRole("dialog", { name: "MCP is assigned to projects" });
     await expect(conflict).toBeVisible();
@@ -127,7 +135,14 @@ test("creates a project, assigns a server per agent and refreshes the open proje
 test("edits a project and confirms removing it from the catalog", async ({ page, desktop }) => {
     const project: Project = { id: "work", name: "Work", folder: "/fixture/work", agents: {} };
     await desktop.open({
-        sections: { projects: true, catalog: true, subagents: true, official: true, github: true },
+        sections: {
+            projects: true,
+            catalog: true,
+            hooks: true,
+            subagents: true,
+            official: true,
+            github: true,
+        },
         projects: [project],
     });
     await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -148,4 +163,110 @@ test("edits a project and confirms removing it from the catalog", async ({ page,
     desktop.reply({ type: "remove_project", id: project.id }, { projects: [] });
     await dialog.getByRole("button", { name: "Remove project" }).click();
     await expect(page.getByText("No projects yet")).toBeVisible();
+});
+
+test("shows only the current project's hooks and summarizes applied hooks", async ({
+    page,
+    desktop,
+}) => {
+    const hook = {
+        id: "local",
+        agent: codex.id,
+        event: "SessionStart",
+        matcher: "startup",
+        enabled: true,
+        applied: true,
+    };
+    await desktop.open({
+        sections: {
+            projects: true,
+            catalog: true,
+            hooks: true,
+            subagents: true,
+            official: true,
+            github: true,
+        },
+        projects: [
+            { id: "work", name: "Work", folder: "/fixture/work", agents: {} },
+            { id: "other", name: "Other", folder: "/fixture/other", agents: {} },
+        ],
+        hook_counts: {
+            total: 3,
+            enabled: 2,
+            applied: {},
+            projects: {
+                work: [
+                    hook,
+                    {
+                        ...hook,
+                        id: "disabled",
+                        event: "Stop",
+                        matcher: null,
+                        enabled: false,
+                        applied: false,
+                    },
+                ],
+                other: [{ ...hook, event: "PostToolUse", matcher: null }],
+            },
+        },
+    });
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    const work = page.getByRole("row", { name: "Work" });
+    await expect(work.getByRole("cell").nth(1)).toHaveText("SessionStart · startup");
+    await work.getByRole("button", { name: "Work", exact: true }).click();
+    const hooks = page.getByRole("region", { name: "Local hooks" });
+    await expect(hooks.getByRole("rowheader")).toHaveText(["SessionStart · startup", "Stop"]);
+    await expect(hooks.getByRole("row", { name: /SessionStart/ }).getByRole("cell")).toHaveText([
+        "Codex",
+        "Enabled",
+    ]);
+    await expect(hooks.getByRole("row", { name: /Stop/ }).getByRole("cell")).toHaveText([
+        "Codex",
+        "Disabled",
+    ]);
+    await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+        "Local MCP",
+        "Local hooks",
+        "Local subagents",
+    ]);
+});
+
+test("hides and restores hook UI independently of Projects", async ({ page, desktop }) => {
+    const sections = {
+        hooks: true,
+        subagents: true,
+        projects: true,
+        catalog: true,
+        official: true,
+        github: true,
+    };
+    await desktop.open({
+        sections,
+        projects: [{ id: "work", name: "Work", folder: "/fixture/work", agents: {} }],
+    });
+    const nav = page.getByRole("navigation");
+    const settings = nav.getByRole("button", { name: "Settings", exact: true });
+    const hooks = nav.getByRole("button", { name: "Hooks", exact: true });
+    const projects = nav.getByRole("button", { name: "Projects", exact: true });
+    const toggle = page.getByRole("switch", { name: "Hooks", exact: true });
+    await settings.click();
+    await expect(toggle).toBeChecked();
+    const hidden = { ...sections, hooks: false };
+    desktop.reply({ type: "sections", sections: hidden }, { sections: hidden });
+    await toggle.click();
+    await expect(hooks).toBeHidden();
+    await projects.click();
+    await expect(page.getByRole("columnheader", { name: "Local hooks" })).toBeHidden();
+    await page.getByRole("button", { name: "Work", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Local MCP" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Local hooks" })).toBeHidden();
+    await nav.getByRole("button", { name: "Dashboard", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Applied hooks" })).toBeHidden();
+
+    await settings.click();
+    desktop.reply({ type: "sections", sections }, { sections });
+    await toggle.click();
+    await expect(hooks).toBeVisible();
+    await projects.click();
+    await expect(page.getByRole("columnheader", { name: "Local hooks" })).toBeVisible();
 });

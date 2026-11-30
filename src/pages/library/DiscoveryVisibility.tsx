@@ -1,8 +1,9 @@
-import { Eye, EyeOff } from "lucide-react";
+import { EyeOff, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import type { Agent } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
+import { HiddenItems } from "../../components/ui/HiddenItems";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { Modal } from "../../components/ui/Modal";
 import type { Messages } from "../../i18n";
@@ -20,14 +21,8 @@ export function HiddenDiscoveries({
     t: Messages;
     restore: (key: string, agents: Agent[]) => void;
 }) {
-    if (!groups.size) {
-        return null;
-    }
     return (
-        <details className="hidden-discoveries">
-            <summary>
-                {t.hiddenDiscoveries} · {groups.size}
-            </summary>
+        <HiddenItems label={t.hiddenDiscoveries} count={groups.size}>
             <div className="table-frame">
                 <table className="discovered-table">
                     <thead>
@@ -65,7 +60,7 @@ export function HiddenDiscoveries({
                                                 disabled={busy}
                                                 onClick={() => restore(key, agents)}
                                             >
-                                                <Eye size={15} aria-hidden="true" />
+                                                <Undo2 size={15} aria-hidden="true" />
                                             </button>
                                         </HoverTooltip>
                                     </div>
@@ -75,7 +70,7 @@ export function HiddenDiscoveries({
                     </tbody>
                 </table>
             </div>
-        </details>
+        </HiddenItems>
     );
 }
 
@@ -94,7 +89,7 @@ export function VisibilityDialog({
 }) {
     const [selected, setSelected] = useState(() => selection.candidates.map(({ id }) => id));
     const label = selection.hidden ? t.hideDiscovery : t.restoreDiscovery;
-    const Icon = selection.hidden ? EyeOff : Eye;
+    const Icon = selection.hidden ? EyeOff : Undo2;
     return (
         <Modal
             open

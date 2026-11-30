@@ -1,36 +1,31 @@
+import { Archive, Eye, Pencil, Plug, Plus, Trash2, Undo2, Unplug } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import type { Snapshot } from "../app/api";
 import { editHooks, type HookAction, type HooksDocument, readHooks } from "../app/resources";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
+import { HiddenItems } from "../components/ui/HiddenItems";
+import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
-import { Select } from "../components/ui/Select";
+import { Switch } from "../components/ui/Switch";
 import type { Messages } from "../i18n";
 import { backendError } from "../i18n/errors";
 import { AgentTabs } from "./resources/AgentTabs";
 import { type Draft, HookEditor } from "./resources/HookEditor";
 
-const emptyProjects: NonNullable<Snapshot["projects"]> = [];
-
 export function Hooks({
     data,
     t,
     onChange,
+    project = null,
+    refreshVersion = 0,
 }: {
     data: Snapshot;
     t: Messages;
     onChange: () => Promise<boolean>;
+    project?: string | null;
+    refreshVersion?: number;
 }) {
-    const [scope, setScope] = useState("");
-    const projects = data.projects ?? emptyProjects;
-    const project = projects.find(({ id }) => id === scope)?.id ?? null;
-    const scopes = useMemo<[string, string][]>(
-        () => [
-            ["", t.hooksGlobal],
-            ...projects.map(({ id, name }): [string, string] => [id, name]),
-        ],
-        [projects, t.hooksGlobal],
-    );
     const agents = useMemo(
         () =>
             data.agents.filter(
@@ -39,51 +34,32 @@ export function Hooks({
         [data.agents, project],
     );
     return (
-        <section className="stack">
-            <p className="muted">{t.hooksHint}</p>
-            <div className="field max-w-sm">
-                <label htmlFor="hook-scope">{t.hooksScope}</label>
-                <Select
-                    id="hook-scope"
-                    value={project ?? ""}
-                    options={scopes}
-                    onChange={setScope}
+        <AgentTabs agents={agents} t={t}>
+            {(agent) => (
+                <HookPanel
+                    key={`${agent.id}:${refreshVersion}`}
+                    agent={agent.id}
+                    project={project}
+                    locale={data.locale}
+                    onChange={onChange}
+                    t={t}
                 />
-            </div>
-            <AgentTabs agents={agents} t={t}>
-                {(agent) => (
-                    <HookPanel
-                        key={`${agent.id}:${project ?? ""}`}
-                        agent={agent.id}
-                        project={project}
-                        locale={data.locale}
-                        onChange={onChange}
-                        t={t}
-                    />
-                )}
-            </AgentTabs>
-        </section>
+            )}
+        </AgentTabs>
     );
 }
 
-function hookSummary(group: unknown): string {
-    if (!group || typeof group !== "object" || !("hooks" in group) || !Array.isArray(group.hooks)) {
-        return "";
+function hookLabel(event: string, group: unknown) {
+    if (
+        group &&
+        typeof group === "object" &&
+        "matcher" in group &&
+        typeof group.matcher === "string" &&
+        group.matcher
+    ) {
+        return `${event} · ${group.matcher}`;
     }
-    return group.hooks
-        .map((handler: unknown) => {
-            if (handler && typeof handler === "object") {
-                for (const field of ["name", "command", "type"]) {
-                    const value: unknown = Reflect.get(handler, field);
-                    if (typeof value === "string" && value) {
-                        return value;
-                    }
-                }
-            }
-            return "";
-        })
-        .filter(Boolean)
-        .join(", ");
+    return event;
 }
 
 function HookPanel({
@@ -104,6 +80,7 @@ function HookPanel({
     const [preview, setPreview] = useState<string>();
     const [error, setError] = useState("");
     const [pending, setPending] = useState(false);
+    const [library, setLibrary] = useState<HooksDocument["managed"]>();
 
     useEffect(() => {
         let current = true;
@@ -124,11 +101,10 @@ function HookPanel({
         };
     }, [agent, project]);
 
-    async function refresh() {
+    async function openLibrary() {
         setPending(true);
         try {
-            const result = await readHooks(agent, project);
-            setView(result);
+            setLibrary((await readHooks(agent, null)).managed);
         } catch (cause) {
             setError(String(cause));
         } finally {
@@ -144,7 +120,9 @@ function HookPanel({
         try {
             setView(await editHooks(agent, project, view.revision, action));
             setDraft(undefined);
-            await onChange();
+            if (action.type !== "visibility") {
+                await onChange();
+            }
         } catch (cause) {
             setError(String(cause));
         } finally {
@@ -154,120 +132,253 @@ function HookPanel({
 
     const managed = Object.entries(view?.managed ?? {});
     const found = Object.entries(view?.found ?? {}).flatMap(([event, groups]) =>
-        groups.map((group, position) => ({ event, group, key: `${event}:${position}` })),
+        groups.map((group, position) => ({
+            event,
+            group,
+            key: `${event}:${position}`,
+            hidden: view?.hidden?.[event]?.[position] ?? false,
+        })),
     );
+    const visible = found.filter((hook) => !hook.hidden);
+    const hidden = found.filter((hook) => hook.hidden);
+
+    function foundTable(hooks: typeof found) {
+        return hooks.length ? (
+            <div className="table-frame">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">{t.name}</th>
+                            <th scope="col">
+                                <span className="sr-only">{t.actions}</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {hooks.map(({ event, group, key, hidden: isHidden }) => (
+                            <tr key={key}>
+                                <th scope="row">{hookLabel(event, group)}</th>
+                                <td>
+                                    <div className="actions">
+                                        <HookButton
+                                            icon={Eye}
+                                            label={t.hooksView}
+                                            onClick={() =>
+                                                setPreview(JSON.stringify(group, null, 2))
+                                            }
+                                        />
+                                        {!isHidden && (
+                                            <HookButton
+                                                icon={Plug}
+                                                label={t.hooksAdopt}
+                                                disabled={pending}
+                                                onClick={() =>
+                                                    void act({ type: "adopt", event, group })
+                                                }
+                                            />
+                                        )}
+                                        <HookButton
+                                            icon={Trash2}
+                                            label={t.hooksRemove}
+                                            disabled={pending}
+                                            onClick={() => {
+                                                if (window.confirm(t.hooksConfirmRemove)) {
+                                                    void act({
+                                                        type: "remove_found",
+                                                        event,
+                                                        group,
+                                                    });
+                                                }
+                                            }}
+                                        />
+                                        <HookButton
+                                            icon={isHidden ? Undo2 : Archive}
+                                            label={isHidden ? t.hooksRestore : t.hooksHide}
+                                            disabled={pending}
+                                            onClick={() =>
+                                                void act({
+                                                    type: "visibility",
+                                                    event,
+                                                    group,
+                                                    hidden: !isHidden,
+                                                })
+                                            }
+                                        />
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        ) : (
+            <p className="panel muted">{t.hooksEmpty}</p>
+        );
+    }
+
     return (
         <section className="stack">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <code className="muted break-all">{view?.path}</code>
+                <code className="path muted break-all">{view?.path}</code>
                 <div className="actions">
-                    <button
-                        className="button"
-                        type="button"
-                        disabled={pending}
-                        onClick={() => void refresh()}
-                    >
-                        {t.refresh}
-                    </button>
+                    {project && (
+                        <button
+                            className="button"
+                            type="button"
+                            disabled={!view || pending}
+                            onClick={() => void openLibrary()}
+                        >
+                            {t.hooksFromLibrary}
+                        </button>
+                    )}
                     <button
                         className="button primary"
                         type="button"
                         disabled={!view || pending}
                         onClick={() => setDraft({ id: null, event: "", group: {} })}
                     >
-                        {t.hooksAdd}
+                        <Plus size={16} aria-hidden="true" /> {t.hooksAdd}
                     </button>
                 </div>
             </div>
             {view && (
                 <>
-                    <h2>{t.hooksManaged}</h2>
-                    <div className="stack">
-                        {managed.length === 0 && <p className="muted">{t.hooksEmpty}</p>}
-                        {managed.map(([id, hook]) => (
-                            <div className="resource-row" key={id}>
-                                <div className="min-w-0">
-                                    <strong>{hook.event}</strong>
-                                    {typeof hook.group.matcher === "string" && (
-                                        <code className="muted ml-2">{hook.group.matcher}</code>
-                                    )}
-                                    <div className="muted break-all">{hookSummary(hook.group)}</div>
-                                </div>
-                                <div className="actions">
-                                    <label className="flex items-center gap-2">
-                                        <input
-                                            type="checkbox"
-                                            checked={hook.enabled}
-                                            disabled={pending}
-                                            onChange={(event) =>
-                                                void act({
-                                                    type: "enable",
-                                                    id,
-                                                    enabled: event.target.checked,
-                                                })
-                                            }
-                                        />
-                                        {t.enabled}
-                                    </label>
-                                    <button
-                                        className="button"
-                                        disabled={pending}
-                                        onClick={() =>
-                                            setDraft({ id, event: hook.event, group: hook.group })
-                                        }
-                                    >
-                                        {t.hooksEdit}
-                                    </button>
-                                    <button
-                                        className="button"
-                                        disabled={pending}
-                                        onClick={() => void act({ type: "release", id })}
-                                    >
-                                        {t.hooksRelease}
-                                    </button>
-                                    <button
-                                        className="button"
-                                        disabled={pending}
-                                        onClick={() => {
-                                            if (window.confirm(t.hooksConfirmRemove)) {
-                                                void act({ type: "remove", id });
-                                            }
-                                        }}
-                                    >
-                                        {t.hooksRemove}
-                                    </button>
-                                </div>
+                    <section className="stack" aria-label={t.hooksManaged}>
+                        <h2 className="section-heading">{t.hooksManaged}</h2>
+                        {managed.length ? (
+                            <div className="table-frame">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">{t.name}</th>
+                                            <th scope="col">{t.enabled}</th>
+                                            <th scope="col">
+                                                <span className="sr-only">{t.actions}</span>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {managed.map(([id, hook]) => (
+                                            <tr key={id}>
+                                                <th scope="row">
+                                                    {hookLabel(hook.event, hook.group)}
+                                                </th>
+                                                <td>
+                                                    <Switch
+                                                        aria-label={`${t.enabled} · ${hookLabel(hook.event, hook.group)}`}
+                                                        checked={hook.enabled}
+                                                        disabled={pending}
+                                                        onCheckedChange={(enabled) =>
+                                                            void act({
+                                                                type: "enable",
+                                                                id,
+                                                                enabled,
+                                                            })
+                                                        }
+                                                    />
+                                                </td>
+                                                <td>
+                                                    <div className="actions">
+                                                        <HookButton
+                                                            icon={Eye}
+                                                            label={t.hooksView}
+                                                            onClick={() =>
+                                                                setPreview(
+                                                                    JSON.stringify(
+                                                                        hook.group,
+                                                                        null,
+                                                                        2,
+                                                                    ),
+                                                                )
+                                                            }
+                                                        />
+                                                        <HookButton
+                                                            icon={Pencil}
+                                                            label={t.hooksEdit}
+                                                            disabled={pending}
+                                                            onClick={() =>
+                                                                setDraft({
+                                                                    id,
+                                                                    event: hook.event,
+                                                                    group: hook.group,
+                                                                })
+                                                            }
+                                                        />
+                                                        <HookButton
+                                                            icon={Unplug}
+                                                            label={t.hooksRelease}
+                                                            disabled={pending}
+                                                            onClick={() =>
+                                                                void act({ type: "release", id })
+                                                            }
+                                                        />
+                                                        <HookButton
+                                                            icon={Trash2}
+                                                            label={t.hooksRemove}
+                                                            disabled={pending}
+                                                            onClick={() => {
+                                                                if (
+                                                                    window.confirm(
+                                                                        t.hooksConfirmRemove,
+                                                                    )
+                                                                ) {
+                                                                    void act({
+                                                                        type: "remove",
+                                                                        id,
+                                                                    });
+                                                                }
+                                                            }}
+                                                        />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
-                        ))}
-                    </div>
-                    <h2>{t.hooksFound}</h2>
-                    <div className="stack">
-                        {found.length === 0 && <p className="muted">{t.hooksEmpty}</p>}
-                        {found.map(({ event, group, key }) => (
-                            <div className="resource-row" key={key}>
-                                <div className="min-w-0">
-                                    <strong>{event}</strong>
-                                    <div className="muted break-all">{hookSummary(group)}</div>
-                                </div>
-                                <div className="actions">
-                                    <button
-                                        className="button"
-                                        onClick={() => setPreview(JSON.stringify(group, null, 2))}
-                                    >
-                                        {t.hooksView}
-                                    </button>
-                                    <button
-                                        className="button"
-                                        disabled={pending}
-                                        onClick={() => void act({ type: "adopt", event, group })}
-                                    >
-                                        {t.hooksAdopt}
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+                        ) : (
+                            <p className="panel muted">{t.hooksEmpty}</p>
+                        )}
+                    </section>
+                    <section className="stack mt-4" aria-label={t.hooksFound}>
+                        <h2 className="section-heading">{t.hooksFound}</h2>
+                        {foundTable(visible)}
+                    </section>
+                    <HiddenItems label={t.hooksHidden} count={hidden.length}>
+                        {hidden.length > 0 && foundTable(hidden)}
+                    </HiddenItems>
                 </>
+            )}
+            {library && (
+                <Modal
+                    open
+                    title={t.hooksFromLibrary}
+                    closeLabel={t.close}
+                    setOpen={(open) => {
+                        if (!open) {
+                            setLibrary(undefined);
+                        }
+                    }}
+                >
+                    <div className="stack mt-4">
+                        {Object.keys(library).length === 0 && (
+                            <p className="muted">{t.hooksEmpty}</p>
+                        )}
+                        {Object.entries(library).map(([id, hook]) => (
+                            <button
+                                type="button"
+                                className="button"
+                                key={id}
+                                onClick={() => {
+                                    setLibrary(undefined);
+                                    setDraft({ id: null, event: hook.event, group: hook.group });
+                                }}
+                            >
+                                {hookLabel(hook.event, hook.group)}
+                            </button>
+                        ))}
+                    </div>
+                </Modal>
             )}
             {draft && (
                 <HookEditor
@@ -276,7 +387,15 @@ function HookPanel({
                     t={t}
                     pending={pending}
                     close={() => setDraft(undefined)}
-                    save={(event, group) => void act({ type: "save", id: draft.id, event, group })}
+                    save={(event, group) =>
+                        void act({
+                            type: "save",
+                            id: draft.id,
+                            event,
+                            group,
+                            ...(!project && draft.id === null ? { disabled: true } : {}),
+                        })
+                    }
                 />
             )}
             {preview !== undefined && (
@@ -300,5 +419,31 @@ function HookPanel({
                 </ErrorDialog>
             )}
         </section>
+    );
+}
+
+function HookButton({
+    icon: Icon,
+    label,
+    onClick,
+    disabled,
+}: {
+    icon: typeof Eye;
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+}) {
+    return (
+        <HoverTooltip content={label}>
+            <button
+                type="button"
+                className="icon-button"
+                aria-label={label}
+                onClick={onClick}
+                disabled={disabled}
+            >
+                <Icon size={16} aria-hidden="true" />
+            </button>
+        </HoverTooltip>
     );
 }

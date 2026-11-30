@@ -3,6 +3,10 @@ name = "Pi"
 adapter = "pi"
 rules = "AGENTS.md"
 
+[hooks]
+global = "hooks.json"
+project = ".pi/hooks.json"
+
 [[paths.macos]]
 root = "$ENV:PI_CODING_AGENT_DIR"
 folder = "."

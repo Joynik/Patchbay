@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from "react";
 import type { HookGroup } from "../../app/resources";
 import { Modal } from "../../components/ui/Modal";
 import { Select } from "../../components/ui/Select";
+import { Switch } from "../../components/ui/Switch";
 import type { Messages } from "../../i18n";
 
 export interface Draft {
@@ -14,6 +15,17 @@ export interface Draft {
 // Native lifecycle names. Existing hooks can carry events added by later agent versions.
 const events: Record<string, string[]> = {
     // https://learn.chatgpt.com/docs/hooks
+    pi: [
+        "SessionStart",
+        "SessionEnd",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Stop",
+        "PreCompact",
+        "PostCompact",
+    ],
     codex: [
         "SessionStart",
         "SessionEnd",
@@ -107,6 +119,9 @@ export function HookEditor({
 }) {
     const id = useId();
     const [event, setEvent] = useState(draft.event || events[agent]?.[0] || "");
+    const [compatibility, setCompatibility] = useState(
+        draft.group.compatibility === "codex" ? "codex" : "claude",
+    );
     const [matcher, setMatcher] = useState(
         typeof draft.group.matcher === "string" ? draft.group.matcher : "",
     );
@@ -116,16 +131,39 @@ export function HookEditor({
     const [handlers, setHandlers] = useState(
         draft.group.hooks ? JSON.stringify(draft.group.hooks, null, 2) : "",
     );
-    const [advanced, setAdvanced] = useState(Boolean(draft.id && !existingCommand));
+    const [advanced, setAdvanced] = useState(Boolean(draft.group.hooks && !existingCommand));
     const [invalid, setInvalid] = useState(false);
 
     const options = useMemo(() => {
-        const names = [...new Set([...(events[agent] ?? []), draft.event].filter(Boolean))];
+        const names = [
+            ...new Set(
+                [
+                    ...(events[agent] ?? []).filter(
+                        (name) =>
+                            agent !== "pi" ||
+                            compatibility !== "codex" ||
+                            name !== "PostToolUseFailure",
+                    ),
+                    draft.event,
+                ].filter(Boolean),
+            ),
+        ];
         return names.map<[string, string]>((name) => {
             const label = eventLabel(name, t);
             return [name, label === name ? name : `${label} (${name})`];
         });
-    }, [agent, draft.event, t]);
+    }, [agent, compatibility, draft.event, t]);
+
+    const protocols = useMemo<[string, string][]>(
+        () =>
+            event === "PostToolUseFailure"
+                ? [["claude", "Claude Code"]]
+                : [
+                      ["claude", "Claude Code"],
+                      ["codex", "Codex"],
+                  ],
+        [event],
+    );
 
     return (
         <Modal
@@ -156,6 +194,21 @@ export function HookEditor({
                             throw new Error();
                         }
                         const group: HookGroup = { ...draft.group, hooks: values };
+                        if (
+                            agent === "pi" &&
+                            (compatibility === "codex" || draft.group.compatibility !== undefined)
+                        ) {
+                            group.compatibility = compatibility;
+                        }
+                        if (
+                            agent === "pi" &&
+                            matcher.trim() &&
+                            matcher.trim() !== "*" &&
+                            event !== "UserPromptSubmit" &&
+                            event !== "Stop"
+                        ) {
+                            RegExp(matcher.trim());
+                        }
                         if (matcher.trim()) {
                             group.matcher = matcher.trim();
                         } else if (typeof group.matcher !== "string" || group.matcher !== "") {
@@ -180,6 +233,23 @@ export function HookEditor({
                         disabled={pending}
                     />
                 </div>
+                {agent === "pi" && (
+                    <div className="field">
+                        <label id={`${id}-compatibility-label`} htmlFor={`${id}-compatibility`}>
+                            {t.hooksCompatibility}
+                        </label>
+                        <Select
+                            id={`${id}-compatibility`}
+                            labelledBy={`${id}-compatibility-label`}
+                            value={compatibility}
+                            options={protocols}
+                            onChange={(value) =>
+                                setCompatibility(value === "codex" ? "codex" : "claude")
+                            }
+                            disabled={pending}
+                        />
+                    </div>
+                )}
                 <label className="field">
                     {t.hooksMatcher}
                     <input
@@ -191,12 +261,16 @@ export function HookEditor({
                     <span className="muted">{t.hooksMatcherHint}</span>
                 </label>
                 {(!draft.id || existingCommand) && (
-                    <label className="flex items-center gap-2">
-                        <input
-                            type="checkbox"
+                    <label
+                        htmlFor={`${id}-advanced`}
+                        className="flex min-h-9 cursor-pointer items-center gap-3"
+                    >
+                        <Switch
+                            id={`${id}-advanced`}
+                            type="button"
                             checked={advanced}
-                            onChange={(input) => {
-                                if (input.target.checked) {
+                            onCheckedChange={(checked) => {
+                                if (checked) {
                                     setHandlers(
                                         JSON.stringify(
                                             [{ ...commandFields, type: "command", command }],
@@ -217,7 +291,7 @@ export function HookEditor({
                                         return;
                                     }
                                 }
-                                setAdvanced(input.target.checked);
+                                setAdvanced(checked);
                                 setInvalid(false);
                             }}
                             disabled={pending}

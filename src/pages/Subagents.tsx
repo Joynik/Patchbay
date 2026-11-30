@@ -2,6 +2,7 @@ import { Download, Eye, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { SubagentDefinition, SubagentDiscovery, SubagentEntry } from "../app/subagents";
+import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
 import { DefinitionEditor } from "./subagents/DefinitionEditor";
 import { SubagentTable, type TableProps } from "./subagents/SubagentTable";
@@ -94,37 +95,49 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                 <tr key={JSON.stringify([item.id, item.target])}>
                                     <th scope="row">{item.id}</th>
                                     <td>{origin(item)}</td>
-                                    <td>
+                                    <td aria-label={t.actions}>
                                         <div className="flex justify-end gap-1">
-                                            <button
-                                                type="button"
-                                                className="icon-button"
-                                                aria-label={`${t.catalogDetails} · ${item.id} · ${origin(item)}`}
-                                                onClick={() => setDiscovery(item)}
+                                            <HoverTooltip
+                                                content={`${t.catalogDetails} · ${item.id} · ${origin(item)}`}
                                             >
-                                                <Eye size={16} aria-hidden="true" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="icon-button"
-                                                aria-label={`${t.subagentImport} · ${item.id} · ${origin(item)}`}
-                                                onClick={() =>
-                                                    item.definition
-                                                        ? setDiscovery(item)
-                                                        : importCopy(item)
-                                                }
+                                                <button
+                                                    type="button"
+                                                    className="icon-button"
+                                                    aria-label={`${t.catalogDetails} · ${item.id} · ${origin(item)}`}
+                                                    onClick={() => setDiscovery(item)}
+                                                >
+                                                    <Eye size={16} aria-hidden="true" />
+                                                </button>
+                                            </HoverTooltip>
+                                            <HoverTooltip
+                                                content={`${t.subagentImport} · ${item.id} · ${origin(item)}`}
                                             >
-                                                <Download size={16} aria-hidden="true" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="icon-button"
-                                                disabled={busy}
-                                                aria-label={`${t.subagentRemove} · ${item.id} · ${origin(item)}`}
-                                                onClick={() => setDeleting(item)}
+                                                <button
+                                                    type="button"
+                                                    className="icon-button"
+                                                    aria-label={`${t.subagentImport} · ${item.id} · ${origin(item)}`}
+                                                    onClick={() =>
+                                                        item.definition
+                                                            ? setDiscovery(item)
+                                                            : importCopy(item)
+                                                    }
+                                                >
+                                                    <Download size={16} aria-hidden="true" />
+                                                </button>
+                                            </HoverTooltip>
+                                            <HoverTooltip
+                                                content={`${t.subagentRemove} · ${item.id} · ${origin(item)}`}
                                             >
-                                                <Trash2 size={16} aria-hidden="true" />
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    className="icon-button"
+                                                    disabled={busy}
+                                                    aria-label={`${t.subagentRemove} · ${item.id} · ${origin(item)}`}
+                                                    onClick={() => setDeleting(item)}
+                                                >
+                                                    <Trash2 size={16} aria-hidden="true" />
+                                                </button>
+                                            </HoverTooltip>
                                         </div>
                                     </td>
                                 </tr>
