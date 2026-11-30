@@ -47,18 +47,22 @@ jobs:
                   test "$(lipo -archs "$app/Contents/MacOS/patchbay")" = arm64
                   codesign --force --sign - "$app"
                   mkdir -p artifacts
-                  archive="artifacts/Patchbay-$version-macos-arm64.zip"
-                  ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
+                  image="artifacts/Patchbay-$version-macos-arm64.dmg"
+                  staging_dir="$(mktemp -d)"
                   verification_dir="$(mktemp -d)"
-                  trap 'rm -rf "$verification_dir"' EXIT
-                  ditto -x -k "$archive" "$verification_dir"
+                  trap 'hdiutil detach "$verification_dir" >/dev/null 2>&1 || true; rmdir "$verification_dir" || true; rm -rf "$staging_dir"' EXIT
+                  ditto "$app" "$staging_dir/Patchbay.app"
+                  ln -s /Applications "$staging_dir/Applications"
+                  hdiutil create -srcfolder "$staging_dir" -volname Patchbay -format UDZO "$image"
+                  hdiutil verify "$image"
+                  hdiutil attach -readonly -nobrowse -mountpoint "$verification_dir" "$image"
                   codesign --verify --deep --strict --verbose=2 "$verification_dir/Patchbay.app"
 
             - name: Upload build artifact
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: patchbay-arm64
-                  path: artifacts/*.zip
+                  path: artifacts/*.dmg
                   if-no-files-found: error
                   compression-level: 0
 
@@ -107,8 +111,8 @@ jobs:
                   Path('release-notes.md').write_text(match[1].strip() + '\n')
                   PY
                   cd release-assets
-                  arm="Patchbay-$RELEASE_TAG-macos-arm64.zip"
-                  unzip -tq "$arm"
+                  arm="Patchbay-$RELEASE_TAG-macos-arm64.dmg"
+                  test -s "$arm"
                   sha256sum "$arm" > SHA256SUMS
                   if gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx false; then
                       echo "Release $RELEASE_TAG is already published."

@@ -47,7 +47,7 @@ jobs:
                   fi
 
                   checksum=$(
-                      jq -er --arg name "Patchbay-$VERSION-macos-arm64.zip" '
+                      jq -er --arg name "Patchbay-$VERSION-macos-arm64.dmg" '
                           .assets[] | select(.name == $name and .state == "uploaded")
                           | .digest | select(test("^sha256:[0-9a-f]{64}$")) | split(":")[1]
                       ' "$RUNNER_TEMP/patchbay-release.json"
@@ -57,7 +57,7 @@ jobs:
                     version "$VERSION"
                     sha256 "$checksum"
 
-                    url "https://github.com/Joynik/Patchbay/releases/download/#{version}/Patchbay-#{version}-macos-arm64.zip"
+                    url "https://github.com/Joynik/Patchbay/releases/download/#{version}/Patchbay-#{version}-macos-arm64.dmg"
                     name "Patchbay"
                     desc "Manage MCP server configurations across AI agents"
                     homepage "https://github.com/Joynik/Patchbay"
