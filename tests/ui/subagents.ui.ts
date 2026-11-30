@@ -224,11 +224,11 @@ test("previews, copies, and confirms removal of a discovered definition", async 
     desktop.nextSnapshot({ subagents: view });
     await page.getByRole("button", { name: "Refresh" }).click();
     const preview = page.getByRole("button", {
-        name: "View details · reviewer · Codex · Global",
+        name: "View · reviewer · Codex",
         exact: true,
     });
     await preview.hover();
-    await expect(page.getByRole("tooltip")).toHaveText("View details · reviewer · Codex · Global");
+    await expect(page.getByRole("tooltip")).toHaveText("View");
     await preview.click();
     let dialog = page.getByRole("dialog");
     await expect(dialog.locator("pre")).toHaveText(item.raw);
@@ -256,9 +256,7 @@ test("previews, copies, and confirms removal of a discovered definition", async 
     );
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("reviewer-copy", { exact: true })).toBeVisible();
-    await page
-        .getByRole("button", { name: "Remove subagent · reviewer · Codex · Global", exact: true })
-        .click();
+    await page.getByRole("button", { name: "Delete · reviewer · Codex", exact: true }).click();
     desktop.reply(
         {
             type: "subagents",
@@ -295,7 +293,6 @@ test("hides and restores Subagents without changing the other sections", async (
         "Hooks",
         "Subagents",
         "Rules",
-        "Memory",
         "Projects",
         "Settings",
     ]);

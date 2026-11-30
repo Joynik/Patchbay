@@ -18,15 +18,14 @@ export function Subagents({ data, t, busy, act }: TableProps) {
     const agentNames = Object.fromEntries(
         data.agents.filter(({ enabled }) => enabled).map(({ id, name }) => [id, name]),
     );
-    const discovered = data.subagents?.discovered ?? [];
+    const discovered = (data.subagents?.discovered ?? []).filter(
+        ({ target }) => target.project === null,
+    );
     const current = data.subagents?.entries.find(
         ({ definition }) => definition.id === discovery?.id,
     );
     const origin = (item: SubagentDiscovery) =>
-        [
-            data.agents.find((agent) => agent.id === item.target.agent)?.name ?? item.target.agent,
-            data.projects.find(({ id }) => id === item.target.project)?.name ?? t.subagentGlobal,
-        ].join(" · ");
+        data.agents.find((agent) => agent.id === item.target.agent)?.name ?? item.target.agent;
 
     function importCopy(item: SubagentDiscovery) {
         const entries = data.subagents?.entries ?? [];
@@ -97,25 +96,21 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                     <td>{origin(item)}</td>
                                     <td aria-label={t.actions}>
                                         <div className="flex justify-end gap-1">
-                                            <HoverTooltip
-                                                content={`${t.catalogDetails} · ${item.id} · ${origin(item)}`}
-                                            >
+                                            <HoverTooltip content={t.subagentViewAction}>
                                                 <button
                                                     type="button"
                                                     className="icon-button"
-                                                    aria-label={`${t.catalogDetails} · ${item.id} · ${origin(item)}`}
+                                                    aria-label={`${t.subagentViewAction} · ${item.id} · ${origin(item)}`}
                                                     onClick={() => setDiscovery(item)}
                                                 >
                                                     <Eye size={16} aria-hidden="true" />
                                                 </button>
                                             </HoverTooltip>
-                                            <HoverTooltip
-                                                content={`${t.subagentImport} · ${item.id} · ${origin(item)}`}
-                                            >
+                                            <HoverTooltip content={t.subagentImportAction}>
                                                 <button
                                                     type="button"
                                                     className="icon-button"
-                                                    aria-label={`${t.subagentImport} · ${item.id} · ${origin(item)}`}
+                                                    aria-label={`${t.subagentImportAction} · ${item.id} · ${origin(item)}`}
                                                     onClick={() =>
                                                         item.definition
                                                             ? setDiscovery(item)
@@ -125,14 +120,12 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                                     <Download size={16} aria-hidden="true" />
                                                 </button>
                                             </HoverTooltip>
-                                            <HoverTooltip
-                                                content={`${t.subagentRemove} · ${item.id} · ${origin(item)}`}
-                                            >
+                                            <HoverTooltip content={t.subagentDeleteAction}>
                                                 <button
                                                     type="button"
                                                     className="icon-button"
                                                     disabled={busy}
-                                                    aria-label={`${t.subagentRemove} · ${item.id} · ${origin(item)}`}
+                                                    aria-label={`${t.subagentDeleteAction} · ${item.id} · ${origin(item)}`}
                                                     onClick={() => setDeleting(item)}
                                                 >
                                                     <Trash2 size={16} aria-hidden="true" />

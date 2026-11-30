@@ -44,11 +44,6 @@ export const es = {
     hooksHandlersHint:
         "Introduce un array JSON. Un manejador command especifica el comando para el evento seleccionado.",
     hooksInvalid: "Introduce un array JSON válido con al menos un manejador.",
-    memory: "Memoria",
-    memoryFile: "Archivo de memoria",
-    memoryEdit: "Editar memoria",
-    memoryOnDisk: "Versión actual en disco",
-    memoryEmpty: "No se encontraron archivos de memoria.",
     rules: "Reglas",
     hooks: "Hooks",
     collapseSidebar: "Contraer barra lateral",
@@ -120,7 +115,10 @@ export const es = {
     subagentInstructions: "Instrucciones",
     subagentColor: "Color",
     subagentEmpty: "Aún no hay subagentes",
-    subagentDiscovered: "Subagentes encontrados",
+    subagentDiscovered: "Subagentes globales encontrados",
+    subagentViewAction: "Ver",
+    subagentImportAction: "Importar",
+    subagentDeleteAction: "Eliminar",
     subagentNoDiscovered: "No se encontraron subagentes sin gestionar",
     subagentImport: "Importar copia",
     subagentImportHint:

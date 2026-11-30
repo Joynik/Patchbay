@@ -126,17 +126,7 @@ export const test = base.extend<{ desktop: Desktop }>({
                     probes.delete(args?.server ?? "");
                     return probe?.error ?? null;
                 }
-                if (
-                    [
-                        "read_rules",
-                        "save_rules",
-                        "read_hooks",
-                        "edit_hooks",
-                        "list_memory",
-                        "read_memory",
-                        "save_memory",
-                    ].includes(command)
-                ) {
+                if (["read_rules", "save_rules", "read_hooks", "edit_hooks"].includes(command)) {
                     const resource = resourceReplies.shift();
                     try {
                         expect(resource?.command).toBe(command);

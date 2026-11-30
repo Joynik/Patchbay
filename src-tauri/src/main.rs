@@ -5,7 +5,7 @@ mod storage;
 
 use mcp::sync::{
     Workspace,
-    resources::{hooks, memory, rules},
+    resources::{hooks, rules},
 };
 use std::sync::Mutex;
 use tauri::Manager;
@@ -27,9 +27,6 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
-            memory::list_memory,
-            memory::read_memory,
-            memory::save_memory,
             rules::read_rules,
             rules::save_rules,
             hooks::read_hooks,

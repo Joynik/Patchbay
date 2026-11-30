@@ -1,6 +1,5 @@
 import {
     BookOpen,
-    Brain,
     FolderKanban,
     LayoutDashboard,
     LibraryBig,
@@ -31,7 +30,6 @@ const Projects = lazy(() =>
     import("../pages/Projects").then((module) => ({ default: module.Projects })),
 );
 
-const Memory = lazy(() => import("../pages/Memory").then((module) => ({ default: module.Memory })));
 const Rules = lazy(() => import("../pages/Rules").then((module) => ({ default: module.Rules })));
 const Hooks = lazy(() => import("../pages/Hooks").then((module) => ({ default: module.Hooks })));
 
@@ -41,7 +39,6 @@ const pages = {
     hooks: Workflow,
     subagents: UsersRound,
     rules: BookOpen,
-    memory: Brain,
     projects: FolderKanban,
     settings: Settings2,
 };
@@ -204,7 +201,7 @@ export function App() {
                         <h1>{t[page]}</h1>
                         {pageHint && <p className="muted mt-1">{pageHint}</p>}
                     </div>
-                    {page !== "rules" && page !== "memory" && (
+                    {page !== "rules" && (
                         <HoverTooltip content={t.refresh}>
                             <button
                                 className="button"
@@ -244,11 +241,6 @@ export function App() {
                 {data && page === "subagents" && (
                     <Suspense fallback={t.loading}>
                         <Subagents data={data} t={t} busy={busy} act={perform} />
-                    </Suspense>
-                )}
-                {data && page === "memory" && (
-                    <Suspense fallback={t.loading}>
-                        <Memory data={data} t={t} />
                     </Suspense>
                 )}
                 {data && (page === "rules" || page === "hooks") && (

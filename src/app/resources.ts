@@ -44,10 +44,3 @@ export const editHooks = (
     revision: string,
     action: HookAction,
 ) => invoke<HooksDocument>("edit_hooks", { agent, project, revision, action });
-
-export type MemoryEntry = { id: string; display_path: string; editable: boolean };
-export const listMemory = (agent: string) => invoke<MemoryEntry[]>("list_memory", { agent });
-export const readMemory = (agent: string, id: string) =>
-    invoke<RuleDocument>("read_memory", { agent, id });
-export const saveMemory = (agent: string, id: string, revision: string, text: string) =>
-    invoke<RuleDocument>("save_memory", { agent, id, revision, text });

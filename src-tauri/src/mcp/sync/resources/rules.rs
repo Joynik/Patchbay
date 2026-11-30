@@ -30,7 +30,7 @@ impl Workspace {
     }
 }
 
-pub(super) fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
+fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
     let text = file(path)?;
     let revision = storage::fingerprint(&serde_json::json!([path, text]));
     Ok(RuleDocument {

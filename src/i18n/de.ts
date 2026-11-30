@@ -44,11 +44,6 @@ export const de = {
     hooksHandlersHint:
         "Gib ein JSON-Array ein. Ein command-Handler legt den Befehl für das ausgewählte Ereignis fest.",
     hooksInvalid: "Gib ein gültiges JSON-Array mit mindestens einem Handler ein.",
-    memory: "Gedächtnis",
-    memoryFile: "Gedächtnisdatei",
-    memoryEdit: "Gedächtnis bearbeiten",
-    memoryOnDisk: "Aktuelle Version auf dem Datenträger",
-    memoryEmpty: "Keine Gedächtnisdateien gefunden.",
     rules: "Regeln",
     hooks: "Hooks",
     collapseSidebar: "Seitenleiste einklappen",
@@ -121,7 +116,10 @@ export const de = {
     subagentInstructions: "Anweisungen",
     subagentColor: "Farbe",
     subagentEmpty: "Noch keine Subagenten",
-    subagentDiscovered: "Gefundene Subagenten",
+    subagentDiscovered: "Gefundene globale Subagenten",
+    subagentViewAction: "Ansehen",
+    subagentImportAction: "Importieren",
+    subagentDeleteAction: "Löschen",
     subagentNoDiscovered: "Keine unverwalteten Subagenten gefunden",
     subagentImport: "Kopie importieren",
     subagentImportHint:
