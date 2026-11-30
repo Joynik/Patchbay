@@ -1289,20 +1289,20 @@ fn edit_imported_connection(
     let previous = adapter
         .decode(original)
         .ok_or("Imported connection is unsupported")?;
-    if &previous == connection {
-        return Ok(original.clone());
-    }
     let mut value = original
         .as_object()
         .cloned()
         .ok_or("Expected an imported server object")?;
+    if adapter.has_redundant_type(original, &previous) {
+        value.remove("type");
+    }
+    if &previous == connection {
+        return Ok(Value::Object(value));
+    }
     let old = adapter.encode(&previous)?;
     let new = adapter.encode(connection)?;
     for key in old.as_object().ok_or("Expected a server object")?.keys() {
         value.remove(key);
-    }
-    if adapter.has_redundant_type(original, &previous) {
-        value.remove("type");
     }
     let changes_destination = match (&previous, connection) {
         (Connection::Stdio { .. }, Connection::Stdio { .. }) => false,

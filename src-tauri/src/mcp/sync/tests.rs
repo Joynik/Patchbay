@@ -1506,3 +1506,20 @@ fn dashboard_counts_managed_hooks_for_current_scopes() {
         ]})
     );
 }
+
+#[test]
+fn imported_codex_stdio_drops_redundant_type_without_changing_native_fields() {
+    let adapter = adapters::get("codex").unwrap();
+    let entry = serde_json::json!({
+        "type": "stdio",
+        "command": "node",
+        "args": ["server.js"],
+        "cwd": "/workspace",
+        "env": { "MODE": "test" },
+    });
+    let connection = adapter.decode(&entry).unwrap();
+    let actual = edit_imported_connection(adapter, &entry, &connection).unwrap();
+    let mut expected = entry;
+    expected.as_object_mut().unwrap().remove("type");
+    assert_eq!(actual, expected);
+}

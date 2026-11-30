@@ -7,7 +7,11 @@ pub struct Codex;
 
 impl Adapter for Codex {
     fn has_redundant_type(&self, value: &Value, connection: &Connection) -> bool {
-        matches!(connection, Connection::Http { .. }) && value["type"] == "http"
+        match connection {
+            Connection::Stdio { .. } => value["type"] == "stdio",
+            Connection::Http { .. } => value["type"] == "http",
+            Connection::Sse { .. } => false,
+        }
     }
 
     fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
