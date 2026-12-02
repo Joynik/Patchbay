@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.2 — 2026-12-02
+
+### Fixed
+
+- Align the Tauri JavaScript API and CLI with the Rust crate to restore macOS release builds.
+
 ## 0.8.1 — 2026-12-02
 
 ### Fixed
