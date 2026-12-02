@@ -212,6 +212,17 @@ pub(super) fn import_fields(
         .get("description")
         .and_then(Value::as_str)
         .map(str::to_owned);
+    if !adapter.name_from_filename
+        && let Some(tools) = fields
+            .get("tools")
+            .and_then(|value| read_tools(adapter, value))
+        && !tools.is_empty()
+        && tools
+            .iter()
+            .all(|tool| import_tool(adapter, tool).is_some())
+    {
+        fields.remove("tools");
+    }
     Some((
         description,
         prompt,
@@ -270,21 +281,10 @@ pub(super) fn parse(
     } else {
         "tools"
     };
-    let permissions = metadata.get(tool_key).and_then(|value| {
-        let tools = if adapter.name_from_filename {
-            opencode::decode_rules(value)?
-        } else {
-            match value {
-                Value::Array(values) => values
-                    .iter()
-                    .map(Value::as_str)
-                    .collect::<Option<Vec<_>>>()?,
-                Value::String(value) => value.split(',').map(str::trim).collect(),
-                _ => return None,
-            }
-        };
-        decode_tools(adapter, &tools)
-    });
+    let permissions = metadata
+        .get(tool_key)
+        .and_then(|value| read_tools(adapter, value))
+        .and_then(|tools| decode_tools(adapter, &tools));
     if permissions.is_some() {
         metadata.remove(tool_key);
     }
@@ -356,6 +356,43 @@ pub(super) fn render(
     }
 }
 
+fn read_tools<'a>(adapter: &Adapter, value: &'a Value) -> Option<Vec<&'a str>> {
+    if adapter.name_from_filename {
+        return opencode::decode_rules(value);
+    }
+    match value {
+        Value::Array(values) => values.iter().map(Value::as_str).collect(),
+        Value::String(value) => Some(value.split(',').map(str::trim).collect()),
+        _ => None,
+    }
+}
+
+pub(super) fn import_permissions(adapter: &Adapter, raw: &str) -> Option<Vec<String>> {
+    let (fields, _) = split_source(adapter, raw)?;
+    let key = if adapter.name_from_filename {
+        "permissions"
+    } else {
+        "tools"
+    };
+    let tools = read_tools(adapter, fields.get(key)?)?;
+    let permissions: Vec<_> = tools
+        .into_iter()
+        .filter_map(|tool| import_tool(adapter, tool))
+        .collect();
+    (!permissions.is_empty()).then_some(permissions)
+}
+
+fn import_tool(adapter: &Adapter, tool: &str) -> Option<String> {
+    if let Some(mapped) = mapped_tool(adapter.tool_agent?, tool) {
+        return Some(mapped);
+    }
+    let custom = format!("tool:{tool}");
+    // The custom name must round-trip without being mistaken for a mapped tool.
+    native_tools(adapter, std::slice::from_ref(&custom))
+        .is_ok_and(|native| native == [tool])
+        .then_some(custom)
+}
+
 fn decode_tools(adapter: &Adapter, tools: &[&str]) -> Option<Vec<String>> {
     let agent = adapter.tool_agent?;
     let selected: Vec<String> = CAPABILITIES
@@ -374,14 +411,15 @@ fn decode_tools(adapter: &Adapter, tools: &[&str]) -> Option<Vec<String>> {
     }
     tools
         .iter()
-        .map(|tool| {
-            tool_mappings().groups.values().find_map(|group| {
-                group.iter().find_map(|(name, native)| {
-                    (native.get(agent).map(String::as_str) == Some(*tool))
-                        .then(|| format!("tool:{name}"))
-                })
-            })
-        })
+        .map(|tool| mapped_tool(agent, tool))
         .collect::<Option<Vec<_>>>()
         .filter(|tools| !tools.is_empty())
+}
+
+fn mapped_tool(agent: &str, tool: &str) -> Option<String> {
+    tool_mappings().groups.values().find_map(|group| {
+        group.iter().find_map(|(name, native)| {
+            (native.get(agent).map(String::as_str) == Some(tool)).then(|| format!("tool:{name}"))
+        })
+    })
 }

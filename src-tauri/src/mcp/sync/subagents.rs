@@ -287,7 +287,9 @@ impl Workspace {
                         target: target.clone(),
                         id: id.into(),
                         definition: parsed.as_ref().map(|(definition, _)| definition.clone()),
-                        permissions: parsed.and_then(|(_, permissions)| permissions),
+                        permissions: parsed
+                            .and_then(|(_, permissions)| permissions)
+                            .or_else(|| adapters::import_permissions(adapter, &raw)),
                         revision: revision(&raw),
                         raw,
                         import_description,

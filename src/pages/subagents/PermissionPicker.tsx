@@ -43,6 +43,7 @@ export function PermissionPicker({
         ["edit", t.subagentEdit],
         ["shell", t.subagentShell],
         ["git", "Git"],
+        ["skill", "Skill"],
     ].filter(([id]) => tools[id]?.length);
     const typed = input.trim();
     const name = canonicalNames.has(typed) ? typed : (aliases.get(typed) ?? typed);

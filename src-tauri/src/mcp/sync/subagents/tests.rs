@@ -357,11 +357,8 @@ fn templates_map_common_fields_and_preserve_native_tool_restrictions() {
     assert!(generated.contains("maxTurns: 7"));
     let (reloaded, permissions) =
         adapters::parse(claude, "claude_code", &definition.id, &generated).unwrap();
-    assert!(permissions.is_none());
-    assert_eq!(
-        reloaded.profiles["claude_code"]["tools"],
-        serde_json::json!(["Grep", "Skill"])
-    );
+    assert_eq!(permissions.unwrap(), ["tool:grep", "tool:skill"]);
+    assert!(!reloaded.profiles["claude_code"].contains_key("tools"));
     assert_eq!(reloaded.profiles["claude_code"]["effort"], "low");
     assert_eq!(
         reloaded.profiles["claude_code"]["disallowedTools"],
@@ -397,29 +394,23 @@ fn universal_tools_use_native_names_and_preserve_custom_names() {
         let adapter = adapters::get(agent).unwrap();
         let raw =
             (adapter.render)(&definition, &definition.instructions, Some(&permissions)).unwrap();
-        let (_, _, settings) = adapters::import_fields(adapter, &raw).unwrap();
-        let expected = [read, grep, "mcp:docs/search"];
-        let actual = settings["tools"].as_array().map_or_else(
-            || {
-                settings["tools"]
-                    .as_str()
-                    .unwrap()
-                    .split(", ")
-                    .collect::<Vec<_>>()
-            },
-            |tools| tools.iter().map(|value| value.as_str().unwrap()).collect(),
-        );
-        assert_eq!(actual, expected);
+        for native in [read, grep, "mcp:docs/search"] {
+            assert!(raw.contains(native), "{agent}: {native}");
+        }
+        let imported = adapters::import_permissions(adapter, &raw).unwrap();
+        assert_eq!(imported, permissions, "{agent}");
         let raw = (adapter.render)(
             &definition,
             &definition.instructions,
             Some(&["tool:write".into()]),
         )
         .unwrap();
-        let (_, _, settings) = adapters::import_fields(adapter, &raw).unwrap();
-        assert!(
-            settings["tools"] == serde_json::json!(write)
-                || settings["tools"] == serde_json::json!([write])
+        assert!(raw.contains(write), "{agent}");
+        let imported = adapters::import_permissions(adapter, &raw).unwrap();
+        assert_eq!(
+            (adapter.render)(&definition, &definition.instructions, Some(&imported)).unwrap(),
+            raw,
+            "{agent}"
         );
     }
     let opencode = adapters::get("opencode").unwrap();
@@ -647,4 +638,23 @@ fn opencode_model_variant_round_trips_separately_from_model() {
         adapters::render(adapter, &definition(), "Review changes.", None, &settings).unwrap();
     assert!(rendered.contains("model: \"openai/gpt-6.1-sol#high\""));
     assert!(!rendered.contains("modelVariant:"));
+}
+
+#[test]
+fn imports_claude_yaml_tools_and_preserves_custom_tool_names() {
+    let adapter = adapters::get("claude_code").unwrap();
+    let raw = "---\nname: reviewer\ndescription: Review\ntools:\n  - Read\n  - Grep\n  - Glob\n  - Bash\n  - Skill\n---\nReview changes.\n";
+    let (_, permissions) = adapters::parse(adapter, "claude_code", "reviewer", raw).unwrap();
+    let permissions = permissions.unwrap();
+    for tool in ["read", "grep", "glob", "bash", "skill"] {
+        assert!(permissions.contains(&format!("tool:{tool}")));
+    }
+
+    let raw = raw.replace("  - Skill\n", "  - Skill\n  - mcp__docs__search\n");
+    let permissions = adapters::import_permissions(adapter, &raw).unwrap();
+    assert_eq!(permissions.len(), 6);
+    let (_, _, profile) = adapters::import_fields(adapter, &raw).unwrap();
+    assert!(!profile.contains_key("tools"));
+    assert!(permissions.contains(&"tool:mcp__docs__search".to_string()));
+    assert!(permissions.contains(&"tool:skill".to_string()));
 }
