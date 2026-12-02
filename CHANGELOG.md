@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.1 — 2026-12-02
+
+### Fixed
+
+- Import Claude Code's Skill tool and preserve valid custom tool names when copying subagents.
+- Generate a Homebrew cask that uses the supported post-install steps syntax.
+
 ## 0.8.0 — 2026-12-01
 
 ### Changed
