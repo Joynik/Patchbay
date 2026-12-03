@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.3 — 2026-12-03
+
 ### Fixed
 
 - Open the import editor directly from discovered subagents.
