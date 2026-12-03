@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Open the import editor directly from discovered subagents.
+- Remove Minimal from the Codex reasoning effort options.
+- Align the subagent table headings with their column contents.
+
 ## 0.8.2 — 2026-12-02
 
 ### Fixed

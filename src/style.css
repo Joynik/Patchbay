@@ -409,6 +409,13 @@ td:not(:last-child) {
 thead th:not(:first-child) {
     text-align: center;
 }
+.subagent-table thead th:not(.subagent-global),
+.subagent-table tbody td:not(.subagent-global) {
+    text-align: start;
+}
+.subagent-table .subagent-global {
+    text-align: center;
+}
 .switch {
     display: inline-flex;
     align-items: center;

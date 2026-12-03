@@ -51,13 +51,17 @@ export function SubagentTable({
     return (
         <>
             <div className="table-frame">
-                <table>
+                <table className="subagent-table">
                     <thead>
                         <tr>
                             <th scope="col">ID</th>
                             <th scope="col">{t.name}</th>
                             <th scope="col">{t.agents}</th>
-                            {project === null && <th scope="col">{t.subagentGlobal}</th>}
+                            {project === null && (
+                                <th scope="col" className="subagent-global">
+                                    {t.subagentGlobal}
+                                </th>
+                            )}
                             {edit && (
                                 <th scope="col">
                                     <span className="sr-only">{t.actions}</span>
@@ -171,7 +175,7 @@ export function SubagentTable({
                                         </div>
                                     </td>
                                     {project === null && (
-                                        <td>
+                                        <td className="subagent-global">
                                             <HoverTooltip content={`${t.subagentGlobal} · ${name}`}>
                                                 <button
                                                     type="button"

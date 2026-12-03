@@ -8,7 +8,7 @@
         "key": "effort",
         "native": "model_reasoning_effort",
         "kind": "select",
-        "choices": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+        "choices": ["none", "low", "medium", "high", "xhigh", "max", "ultra"]
     },
     {
         "key": "reasoningSummary",

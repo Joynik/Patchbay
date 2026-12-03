@@ -152,6 +152,19 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await page.getByRole("button", { name: project.name, exact: true }).click();
     await expect(page.getByRole("heading", { name: "Local MCP" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Local subagents", exact: true })).toBeVisible();
+    const localSubagents = page.getByRole("table").filter({ has: agent });
+    await Promise.all(
+        ["ID", "Name", "Agents"].map((name) =>
+            expect(localSubagents.getByRole("columnheader", { name, exact: true })).toHaveCSS(
+                "text-align",
+                "start",
+            ),
+        ),
+    );
+    await expect(localSubagents.getByRole("cell", { name: definition.id, exact: true })).toHaveCSS(
+        "text-align",
+        "start",
+    );
     await agent.hover();
     await expect(page.getByRole("tooltip")).toHaveText("Enabled globally");
     await expect(agent).not.toBeChecked();
@@ -217,12 +230,46 @@ test("previews, copies, and confirms removal of a discovered definition", async 
         import_instructions: "Read the tests",
         import_settings: { model: "gpt-6-luna", effort: "high" },
     };
-    const view = { entries: [], discovered: [item], adapters: { codex: {} } };
+    const parsed = {
+        ...item,
+        id: "parsed-reviewer",
+        definition: {
+            id: "parsed-reviewer",
+            name: "Parsed reviewer",
+            description: "Review tests",
+            instructions: item.import_instructions,
+            color: null,
+            permissions: null,
+        },
+    };
+    const view = { entries: [], discovered: [item, parsed], adapters: { codex: {} } };
     await desktop.open({ subagents: { ...view, discovered: [] } });
     await page.getByRole("button", { name: "Subagents", exact: true }).click();
     await expect(page.getByText(item.id, { exact: true })).toHaveCount(0);
     desktop.nextSnapshot({ subagents: view });
     await page.getByRole("button", { name: "Refresh" }).click();
+    await page
+        .getByRole("button", { name: "Import · parsed-reviewer · Codex", exact: true })
+        .click();
+    await expect(page.getByRole("dialog").getByLabel("ID", { exact: true })).toHaveValue(
+        "parsed-reviewer-copy",
+    );
+    await page
+        .getByRole("dialog")
+        .getByRole("combobox", { name: "Reasoning effort", exact: true })
+        .click();
+    await expect(page.getByRole("option")).toHaveText([
+        "Default",
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+    ]);
+    await page.getByRole("option", { name: "Default", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     const preview = page.getByRole("button", {
         name: "View · reviewer · Codex",
         exact: true,

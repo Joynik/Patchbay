@@ -111,11 +111,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                                     type="button"
                                                     className="icon-button"
                                                     aria-label={`${t.subagentImportAction} · ${item.id} · ${origin(item)}`}
-                                                    onClick={() =>
-                                                        item.definition
-                                                            ? setDiscovery(item)
-                                                            : importCopy(item)
-                                                    }
+                                                    onClick={() => importCopy(item)}
                                                 >
                                                     <Download size={16} aria-hidden="true" />
                                                 </button>
