@@ -139,7 +139,6 @@ pub struct Server {
     pub id: String,
     pub key: String,
     pub name: String,
-    pub description: String,
     #[serde(default)]
     pub homepage: String,
     #[serde(default)]

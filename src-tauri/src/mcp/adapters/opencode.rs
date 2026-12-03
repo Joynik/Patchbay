@@ -1,27 +1,36 @@
-use super::{Adapter, Connection, Entries, json_document, read_json_path, update_json_path};
+use super::{Adapter, Connection, Entries, json_document, update_json_path};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 pub struct OpenCode;
 
-fn section(source: &str) -> Result<&'static [&'static str], String> {
-    let document = json_document(source)?;
-    let Some(mcp) = document.get("mcp") else {
-        return Ok(&["mcp", "servers"]);
+const DIRECT: &[&str] = &["mcp"];
+const NESTED: &[&str] = &["mcp", "servers"];
+
+fn sections(source: &str) -> Result<(Entries, Option<Entries>), String> {
+    let Some(mcp) = json_document(source)?.remove("mcp") else {
+        return Ok((Entries::new(), Some(Entries::new())));
     };
-    let mcp = mcp
-        .as_object()
-        .ok_or("Expected an MCP configuration object")?;
-    // Keep writing the format already used by the file.
-    if mcp
+    let Value::Object(mut direct) = mcp else {
+        return Err("Expected an MCP configuration object".into());
+    };
+    let nested = if direct
         .get("servers")
         .is_some_and(|entry| entry.get("type").is_none())
-        || mcp.values().any(|entry| !entry.is_object())
     {
-        Ok(&["mcp", "servers"])
+        let Some(Value::Object(nested)) = direct.remove("servers") else {
+            return Err("Expected an object at servers".into());
+        };
+        if nested.keys().any(|key| direct.contains_key(key)) {
+            return Err(
+                "Configuration conflict: the MCP ID exists in both OpenCode sections".into(),
+            );
+        }
+        Some(nested)
     } else {
-        Ok(&["mcp"])
-    }
+        None
+    };
+    Ok((direct, nested))
 }
 
 impl Adapter for OpenCode {
@@ -60,11 +69,19 @@ impl Adapter for OpenCode {
     }
 
     fn read(&self, source: &str) -> Result<Entries, String> {
-        read_json_path(source, section(source)?)
+        let (mut direct, nested) = sections(source)?;
+        direct.extend(nested.into_iter().flatten());
+        Ok(direct)
     }
 
     fn update(&self, source: &str, key: &str, value: Option<Value>) -> Result<String, String> {
-        update_json_path(source, section(source)?, key, value)
+        let (direct, nested) = sections(source)?;
+        let section = if direct.contains_key(key) || nested.is_none() {
+            DIRECT
+        } else {
+            NESTED
+        };
+        update_json_path(source, section, key, value)
     }
 
     fn decode(&self, value: &Value) -> Option<Connection> {

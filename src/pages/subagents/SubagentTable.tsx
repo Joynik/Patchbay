@@ -1,5 +1,5 @@
-import { Globe2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Eye, Globe2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import type { Action, Snapshot } from "../../app/api";
 import {
@@ -12,6 +12,7 @@ import { AgentIcon } from "../../components/ui/AgentIcon";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import type { Messages } from "../../i18n";
 import { AssignmentEditor } from "./AssignmentEditor";
+import { SubagentPreview } from "./SubagentPreview";
 
 const defaultOptions: SubagentOptions = { supplement: "", permissions: null };
 
@@ -36,8 +37,16 @@ export function SubagentTable({
     remove?: (entry: SubagentEntry) => void;
 }) {
     const [editing, setEditing] = useState<{ entry: SubagentEntry; target: SubagentTarget }>();
+    const [previewing, setPreviewing] = useState<SubagentEntry>();
     const view = data.subagents;
     const entries = view?.entries ?? [];
+    const previewAgents = useMemo(
+        () =>
+            data.agents.filter(
+                ({ id, enabled }) => enabled && Object.hasOwn(view?.adapters ?? {}, id),
+            ),
+        [data.agents, view?.adapters],
+    );
     if (!view || entries.length === 0) {
         return <p className="panel muted">{t.subagentEmpty}</p>;
     }
@@ -106,8 +115,9 @@ export function SubagentTable({
                                                     >
                                                         <HoverTooltip
                                                             content={
-                                                                hint ??
-                                                                `${t.subagentAssignment} · ${label}`
+                                                                project === null
+                                                                    ? agent.name
+                                                                    : (hint ?? agent.name)
                                                             }
                                                         >
                                                             <button
@@ -203,6 +213,16 @@ export function SubagentTable({
                                     {edit && (
                                         <td aria-label={t.actions}>
                                             <div className="flex justify-end gap-1">
+                                                <HoverTooltip content={t.subagentViewAction}>
+                                                    <button
+                                                        className="icon-button"
+                                                        type="button"
+                                                        aria-label={`${t.subagentViewAction} · ${name}`}
+                                                        onClick={() => setPreviewing(entry)}
+                                                    >
+                                                        <Eye size={15} aria-hidden="true" />
+                                                    </button>
+                                                </HoverTooltip>
                                                 <HoverTooltip
                                                     content={`${t.subagentEditDefinition} · ${name}`}
                                                 >
@@ -238,6 +258,15 @@ export function SubagentTable({
                     </tbody>
                 </table>
             </div>
+            {previewing && (
+                <SubagentPreview
+                    definition={previewing.definition}
+                    agents={previewAgents}
+                    close={() => setPreviewing(undefined)}
+                    locale={data.locale}
+                    t={t}
+                />
+            )}
             {editing && (
                 <AssignmentEditor
                     title={`${t.subagentAssignment} · ${editing.entry.definition.name}`}

@@ -137,6 +137,8 @@ export const en = {
         "Controls whether Codex requests a summary of the model’s reasoning and how detailed it is.",
     subagentVerbosity: "Response detail",
     subagentVerbosityHint: "Controls how detailed the model’s final response is.",
+    subagentToolsApplyTo: "Tool restrictions apply to {agents}.",
+    subagentToolsSkippedFor: "Tool restrictions are skipped for {agents}.",
     subagentNativeToolsNote:
         "Some existing agent profiles contain native tool rules. Patchbay preserves those rules and they take precedence.",
     subagentPermissions: "Tool permissions",
@@ -182,7 +184,6 @@ export const en = {
     add: "Add server",
     empty: "No servers in the library",
     name: "Name",
-    description: "Description",
     serverTitle: "Title",
     homepage: "Homepage",
     documentation: "Documentation",

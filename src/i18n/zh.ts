@@ -130,6 +130,8 @@ export const zh = {
     subagentSummaryHint: "控制 Codex 是否请求模型推理摘要以及摘要的详细程度。",
     subagentVerbosity: "回答详略",
     subagentVerbosityHint: "控制模型最终回答的详细程度。",
+    subagentToolsApplyTo: "工具限制适用于 {agents}。",
+    subagentToolsSkippedFor: "{agents} 跳过工具限制。",
     subagentNativeToolsNote:
         "部分已保存的代理配置有自己的工具规则。Patchbay 会保留并优先应用这些规则。",
     subagentPermissions: "工具权限",
@@ -172,7 +174,6 @@ export const zh = {
     add: "添加服务器",
     empty: "库中没有服务器",
     name: "名称",
-    description: "描述",
     serverTitle: "标题",
     homepage: "主页",
     documentation: "文档",

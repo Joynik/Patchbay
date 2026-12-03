@@ -318,6 +318,89 @@ fn uses_definition_permissions_for_new_assignments() {
 }
 
 #[test]
+fn codex_assignment_keeps_features_without_a_tool_allowlist() {
+    let (temp, mut workspace, _, _, _, _) = fixture();
+    let codex = temp.path().canonicalize().unwrap().join(".codex");
+    fs::create_dir(&codex).unwrap();
+    workspace
+        .local
+        .agents
+        .entry("codex".into())
+        .or_default()
+        .enabled = true;
+    let mut definition = definition();
+    definition.permissions = Some(vec!["tool:read".into(), "tool:grep".into()]);
+    definition.profiles.insert(
+        "codex".into(),
+        serde_json::from_value(serde_json::json!({"features": {"shell_tool": false}})).unwrap(),
+    );
+    workspace
+        .change_subagents(Action::Save {
+            previous: None,
+            definition,
+        })
+        .unwrap();
+    let file = codex.join("agents/test-reviewer.toml");
+    let preview = workspace
+        .preview_global_subagent("test-reviewer", "codex".into())
+        .unwrap();
+    assert!(!file.exists());
+    assign(
+        &mut workspace,
+        Target {
+            agent: "codex".into(),
+            project: None,
+        },
+        Some(Options::default()),
+    );
+    let raw = fs::read_to_string(file).unwrap();
+    assert_eq!(preview, raw);
+    let document = raw.parse::<toml_edit::DocumentMut>().unwrap();
+    assert_eq!(document["features"]["shell_tool"].as_bool(), Some(false));
+    assert!(!document.contains_key("tools"));
+}
+
+#[test]
+fn orders_subagent_headers_and_puts_instructions_last() {
+    let definition = definition();
+    for (agent, settings, effort, extra, instructions) in [
+        (
+            "codex",
+            serde_json::json!({"model": "codex-model", "effort": "high", "features": {"shell_tool": false}}),
+            "model_reasoning_effort",
+            "features",
+            "developer_instructions",
+        ),
+        (
+            "pi",
+            serde_json::json!({"model": "pi-model", "effort": "high", "tools": ["read"]}),
+            "thinking",
+            "tools",
+            "Read existing tests.",
+        ),
+    ] {
+        let adapter = adapters::get(agent).unwrap();
+        let settings = serde_json::from_value(settings).unwrap();
+        let raw = adapters::render(
+            adapter,
+            &definition,
+            &definition.instructions,
+            None,
+            &settings,
+        )
+        .unwrap();
+        let actual: Vec<_> = ["name", "description", "model", effort, extra, instructions]
+            .map(|field| raw.find(field).unwrap())
+            .into();
+        assert!(actual.windows(2).all(|pair| pair[0] < pair[1]), "{raw}");
+        assert!(
+            adapters::parse(adapter, agent, &definition.id, &raw).is_some(),
+            "{raw}"
+        );
+    }
+}
+
+#[test]
 fn excludes_primary_agents_from_discovery() {
     let adapter = adapters::get("opencode").unwrap();
     let primary = "---\nmode: primary\ndescription: Main agent\n---\nRespond to users.\n";

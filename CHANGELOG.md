@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Preview the generated subagent file for each enabled and supported agent.
+
+### Changed
+
+- Keep subagent names, descriptions, and model settings at the top of generated files.
+- Show which enabled agents use subagent tool restrictions and expand the Codex features example.
+- Show only the agent name in global subagent assignment tooltips.
+
+### Fixed
+
+- Discover direct and nested MCP entries when both appear in an OpenCode file.
+- Show MCP IDs and names in project tables and retire the unused server description field.
+- Assign subagents to Codex without applying unsupported tool allowlists.
+
 ## 0.8.3 — 2026-12-03
 
 ### Fixed

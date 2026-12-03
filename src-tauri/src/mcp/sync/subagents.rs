@@ -185,7 +185,57 @@ struct Discovery {
     revision: String,
 }
 
+#[tauri::command]
+pub fn preview_subagent(
+    workspace: tauri::State<'_, std::sync::Mutex<Workspace>>,
+    id: String,
+    agent: String,
+) -> Result<String, String> {
+    let workspace = workspace.lock().map_err(|error| error.to_string())?;
+    workspace.preview_global_subagent(&id, agent)
+}
+
 impl Workspace {
+    fn preview_global_subagent(&self, id: &str, agent: String) -> Result<String, String> {
+        let entry = self.subagents.entries.get(id).ok_or("Unknown subagent")?;
+        let target = Target {
+            agent,
+            project: None,
+        };
+        let defaults = Options::default();
+        let options = entry
+            .assignments
+            .iter()
+            .find(|assignment| assignment.target == target)
+            .map_or(&defaults, |assignment| &assignment.options);
+        self.render_subagent(&target, entry, options)
+    }
+
+    fn render_subagent(
+        &self,
+        target: &Target,
+        entry: &Entry,
+        options: &Options,
+    ) -> Result<String, String> {
+        let definition = self.definition(&target.agent)?;
+        let adapter = adapters::get(&definition.adapter)
+            .ok_or("Subagent assignment is unsupported by this agent")?;
+        let mut prompt = entry.definition.instructions.clone();
+        if !options.supplement.trim().is_empty() {
+            prompt.push_str("\n\n");
+            prompt.push_str(options.supplement.trim());
+        }
+        let permissions =
+            effective_permissions(target, options, entry).filter(|_| adapter.tool_agent.is_some());
+        adapters::render(
+            adapter,
+            &entry.definition,
+            &prompt,
+            permissions,
+            &effective_settings(target, options, entry),
+        )
+    }
+
     fn subagent_path(&self, target: &Target, id: &str) -> Result<PathBuf, String> {
         let definition = self.definition(&target.agent)?;
         let adapter = adapters::get(&definition.adapter)
@@ -408,10 +458,8 @@ impl Workspace {
                     let adapter = adapters::get(&definition.adapter)
                         .ok_or("Subagent assignment is unsupported by this agent")?;
                     templates::validate_profile(adapter.template, &options.settings)?;
-                    let permissions = effective_permissions(&target, &options, entry);
-                    if permissions.is_some() && adapter.tool_agent.is_none() {
-                        return Err("Subagent permissions are unsupported by this agent".into());
-                    }
+                    let permissions = effective_permissions(&target, &options, entry)
+                        .filter(|_| adapter.tool_agent.is_some());
                     adapters::render(
                         adapter,
                         &entry.definition,
@@ -621,27 +669,7 @@ impl Workspace {
             }
             let after = desired
                 .map(|(entry, assignment)| {
-                    let definition = self.definition(&target.agent)?;
-                    let adapter = adapters::get(&definition.adapter)
-                        .ok_or("Subagent assignment is unsupported by this agent")?;
-                    let mut prompt = entry.definition.instructions.clone();
-                    if !assignment.options.supplement.trim().is_empty() {
-                        prompt.push_str("\n\n");
-                        prompt.push_str(assignment.options.supplement.trim());
-                    }
-                    let permissions = effective_permissions(&target, &assignment.options, entry);
-                    if permissions.is_some() && adapter.tool_agent.is_none() {
-                        return Err(
-                            "Subagent permissions are unsupported by this agent".to_string()
-                        );
-                    }
-                    adapters::render(
-                        adapter,
-                        &entry.definition,
-                        &prompt,
-                        permissions,
-                        &effective_settings(&target, &assignment.options, entry),
-                    )
+                    self.render_subagent(&target, entry, &assignment.options)
                 })
                 .transpose()?;
             if let Some(assignment) = entry.and_then(|entry| {

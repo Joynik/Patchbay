@@ -752,8 +752,7 @@ input[type="checkbox"] {
 .server-check[data-result="failed"] {
     color: var(--error);
 }
-.server-id,
-.server-description {
+.server-id {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1051,6 +1050,8 @@ input[type="checkbox"] {
     overflow-wrap: anywhere;
 }
 
+.project-mcp-table thead th,
+.project-mcp-table td.server-id,
 .managed-table td.server-id,
 .managed-table thead th:nth-child(2) {
     text-align: start;
@@ -1156,6 +1157,11 @@ input[type="checkbox"] {
     gap: var(--space-2);
 }
 
+.subagent-tool-notice {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-control);
+}
 .subagent-tool-table th:first-child {
     width: 32%;
 }

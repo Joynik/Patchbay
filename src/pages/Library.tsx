@@ -142,7 +142,6 @@ export function Library({
                       };
             const values = {
                 name: field("name").trim() || field("key"),
-                description: dialog === "edit" ? (server?.description ?? "") : "",
                 ...(field("homepage") || server?.homepage ? { homepage: field("homepage") } : {}),
                 ...(field("documentation") || server?.documentation
                     ? { documentation: field("documentation") }

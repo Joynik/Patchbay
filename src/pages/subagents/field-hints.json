@@ -2,7 +2,7 @@
     "features": {
         "en": "Disables specific Codex features for this subagent, such as plugins or the shell tool. Omit to keep the parent session’s features.",
         "ru": "Отключает отдельные возможности Codex для этого субагента, например плагины или инструмент терминала. Без настройки действуют возможности основной сессии.",
-        "example": "{\"shell_tool\": false}"
+        "example": "{\"shell_tool\": false, \"apps\": false, \"plugins\": false, \"memories\": false, \"request_permissions_tool\": false}"
     },
     "codex.skills": {
         "en": "Codex subagents inherit skills from the parent session. You can exclude individual skills by exact name or absolute path to SKILL.md. To make another skill available, enable it in the parent session.",

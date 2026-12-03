@@ -65,6 +65,12 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await projectLink.hover();
     await expect(page.getByRole("tooltip")).toHaveText(project.folder);
     await projectLink.click();
+    const mcpTable = page
+        .getByRole("table")
+        .filter({ has: page.getByRole("switch", { name: "Pi · Fixture tools" }) });
+    await expect(mcpTable.getByRole("columnheader")).toHaveText(["ID", "Name", "Agents"]);
+    await expect(mcpTable.getByRole("cell", { name: server.key, exact: true })).toBeVisible();
+    await expect(mcpTable.getByRole("rowheader", { name: server.name, exact: true })).toBeVisible();
     const global = page.getByRole("switch", { name: "Codex · Fixture tools" });
     const local = page.getByRole("switch", { name: "Pi · Fixture tools" });
     await expect(global).toBeChecked();

@@ -93,7 +93,9 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await tabPanel.getByRole("textbox", { name: "Model", exact: true }).fill("custom-codex-model");
     await tabPanel.getByRole("button", { name: /Disables specific Codex features/ }).focus();
     await expect(page.getByRole("tooltip")).toContainText("shell tool");
-    await expect(page.getByRole("tooltip")).toContainText('{"shell_tool": false}');
+    await expect(page.getByRole("tooltip")).toContainText(
+        /"shell_tool": false.*"apps": false.*"plugins": false.*"memories": false.*"request_permissions_tool": false/s,
+    );
     await tabPanel.getByRole("button", { name: /Codex subagents inherit skills/ }).hover();
     await expect(tabPanel.getByText("(skills)", { exact: true })).toBeVisible();
     await expect(tabPanel.getByPlaceholder('{"bundled": {"enabled": false}}')).toHaveValue("");
@@ -116,6 +118,10 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await expect(tabPanel.getByRole("textbox", { name: "Model", exact: true })).toHaveValue(
         "claude-haiku-version",
     );
+    await expect(dialog.getByText("Tool restrictions apply to Claude Code.")).toBeVisible();
+    await expect(
+        dialog.getByText("Tool restrictions are skipped for Codex, OpenCode."),
+    ).toBeVisible();
     await dialog.getByLabel("Inherit permissions").uncheck();
     await dialog.getByRole("checkbox", { name: "read", exact: true }).check();
     await expect(dialog.getByRole("rowheader", { name: "Search", exact: true })).toBeVisible();
@@ -133,6 +139,21 @@ test("manages a subagent and saves a project supplement with its own tool permis
     );
     await dialog.getByRole("button", { name: "Save" }).click();
     const agent = page.getByRole("switch", { name: "Claude Code · Test reviewer" });
+    const previewArgs = { id: definition.id, agent: "claude_code" };
+    desktop.resourceReply("preview_subagent", previewArgs, "---\nname: test-reviewer\n---");
+    await page.getByRole("button", { name: "View · Test reviewer", exact: true }).click();
+    await expect(dialog.locator("pre")).toHaveText("---\nname: test-reviewer\n---");
+    desktop.resourceReply(
+        "preview_subagent",
+        { ...previewArgs, agent: "codex" },
+        'name = "test-reviewer"',
+    );
+    await dialog.getByRole("tab", { name: "Codex", exact: true }).click();
+    await expect(dialog.locator("pre")).toHaveText('name = "test-reviewer"');
+    await expect(dialog.getByRole("tab", { name: "Antigravity" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await agent.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Claude Code");
     const global: SubagentEntry = {
         ...entry,
         assignments: [{ target, options: defaults, active: true, conflict: false }],

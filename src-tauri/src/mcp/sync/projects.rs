@@ -482,7 +482,6 @@ mod tests {
                 key: None,
                 disabled: false,
                 name: "tool".into(),
-                description: String::new(),
                 homepage: None,
                 documentation: None,
                 connection: Connection::Stdio {

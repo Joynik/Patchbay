@@ -162,7 +162,7 @@ test("keeps each registry search separate and imports the chosen connection disa
     const args = ["-y", "notes-mcp@1.2.3", "--workspace", "my workspace"];
     await expect(dialog.getByLabel("Arguments, one per line")).toHaveValue(args.join("\n"));
     const connection = { type: "stdio" as const, command: "npx", args };
-    const fields = { name: "Notes", description: "", connection };
+    const fields = { name: "Notes", connection };
     desktop.reply(
         { type: "add", key: "notes", disabled: true, ...fields },
         { servers: [{ ...fields, id: "notes", key: "notes", enabled: false, agents: [] }] },

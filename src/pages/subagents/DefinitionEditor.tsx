@@ -42,6 +42,10 @@ export function DefinitionEditor({
     const agents = Object.entries(agentNames).filter(
         ([id]) => Object.hasOwn(adapters, id) && Object.hasOwn(subagentTemplates, id),
     );
+    const [toolAgents, otherAgents]: [string[], string[]] = [[], []];
+    for (const [id, name] of agents) {
+        (Object.keys(adapters[id]).length ? toolAgents : otherAgents).push(name);
+    }
     const [profile, setProfile] = useState(agents[0]?.[0] ?? "");
     const active = agents.some(([id]) => id === profile) ? profile : (agents[0]?.[0] ?? "");
     const [profiles, setProfiles] = useState(value?.profiles ?? {});
@@ -200,6 +204,23 @@ export function DefinitionEditor({
                             ))}
                         </Tabs.Root>
                     </section>
+                )}
+                {agents.length > 0 && (
+                    <div className="subagent-tool-notice">
+                        {toolAgents.length > 0 && (
+                            <p>
+                                {t.subagentToolsApplyTo.replace("{agents}", toolAgents.join(", "))}
+                            </p>
+                        )}
+                        {otherAgents.length > 0 && (
+                            <p>
+                                {t.subagentToolsSkippedFor.replace(
+                                    "{agents}",
+                                    otherAgents.join(", "),
+                                )}
+                            </p>
+                        )}
+                    </div>
                 )}
                 <PermissionPicker {...{ permissions, setPermissions, tools, t, busy }} />
                 {Object.values(profiles).some(

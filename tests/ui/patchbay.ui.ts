@@ -25,7 +25,6 @@ test("adds an HTTP server, edits all its fields and confirms removal", async ({
         ...fixtureServer,
         name: "Remote MCP",
         key: "remote",
-        description: "",
         connection,
     };
     desktop.reply(
@@ -33,7 +32,6 @@ test("adds an HTTP server, edits all its fields and confirms removal", async ({
             type: "add",
             key: remote.key,
             name: remote.name,
-            description: remote.description,
             connection,
         },
         { servers: [remote] },
@@ -74,7 +72,6 @@ test("adds an HTTP server, edits all its fields and confirms removal", async ({
             type: "edit",
             server: remote.id,
             name: edited.name,
-            description: edited.description,
             connection: edited.connection,
         },
         { servers: [edited] },
@@ -113,7 +110,6 @@ test("keeps the form open on a rejected add and sends stdio arguments separately
         type: "add" as const,
         key: fixtureServer.key,
         name: fixtureServer.name,
-        description: "",
         connection,
     };
     await dialog.getByRole("textbox", { name: "ID", exact: true }).fill(fixtureServer.key);
@@ -584,6 +580,7 @@ test("keeps navigation fixed when scrolling past the end of Library", async ({ p
         })),
     });
     await page.getByRole("button", { name: "MCP", exact: true }).click();
+    await expect(page.getByText("Server 0", { exact: true })).toBeVisible();
     const main = page.getByRole("main");
     const sidebar = page.getByRole("complementary");
     const before = await sidebar.boundingBox();
@@ -669,8 +666,8 @@ test("validates pasted JSON and fills editable server fields", async ({ page, de
     await expect(dialog.getByLabel("Endpoint URL")).toHaveValue(connection.url);
     await dialog.getByLabel("Title", { exact: true }).fill("Remote");
     desktop.reply(
-        { type: "add", key: "fixture", name: "Remote", description: "", connection },
-        { servers: [{ ...fixtureServer, name: "Remote", description: "", connection }] },
+        { type: "add", key: "fixture", name: "Remote", connection },
+        { servers: [{ ...fixtureServer, name: "Remote", connection }] },
     );
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
@@ -810,7 +807,6 @@ test("synchronizes SSE fields and JSON and keeps catalog links out of the connec
     const details = {
         key: "news-feed",
         name: "Лента новостей",
-        description: "",
         homepage,
         documentation,
         connection,
@@ -910,7 +906,7 @@ test("imports HTTP headers as environment references and saves them from fields"
     expect(JSON.parse(await editor.inputValue())).toEqual({ mcpServers: { example: edited } });
     await dialog.getByRole("tab", { name: "Fields" }).click();
     desktop.reply(
-        { type: "add", key: "example", name: "example", description: "", connection: edited },
+        { type: "add", key: "example", name: "example", connection: edited },
         { servers: [{ ...fixtureServer, key: "example", name: "example", connection: edited }] },
     );
     await dialog.getByRole("button", { name: "Save" }).click();

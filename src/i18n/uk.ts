@@ -137,6 +137,8 @@ export const uk = {
         "Визначає, чи запитує Codex підсумок міркувань моделі та наскільки докладним він буде.",
     subagentVerbosity: "Детальність відповіді",
     subagentVerbosityHint: "Визначає, наскільки докладною буде кінцева відповідь моделі.",
+    subagentToolsApplyTo: "Обмеження інструментів застосовуються до {agents}.",
+    subagentToolsSkippedFor: "Обмеження інструментів пропускаються для {agents}.",
     subagentNativeToolsNote:
         "Деякі збережені профілі мають власні правила інструментів. Patchbay зберігає ці правила та застосовує їх першими.",
     subagentPermissions: "Права на інструменти",
@@ -182,7 +184,6 @@ export const uk = {
     add: "Додати сервер",
     empty: "У бібліотеці ще немає серверів",
     name: "Назва",
-    description: "Опис",
     serverTitle: "Назва",
     homepage: "Домашня сторінка",
     documentation: "Документація",

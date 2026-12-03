@@ -5,7 +5,6 @@ import { validArgument, validCommand, validServerName } from "./server-validatio
 type Fields = {
     key?: string;
     name?: string;
-    description?: string;
     transport: Connection["type"];
     command?: string;
     args?: string;
@@ -52,7 +51,7 @@ export function parseServerJson(source: string): Fields {
 
     const [key, input] = direct ? [undefined, root] : entries[0];
     const config = object(input);
-    const { name, description, type, command, args, url, headers } = config;
+    const { name, type, command, args, url, headers } = config;
     const defaultType =
         typeof url === "string"
             ? jsonTemplates.defaultTypes.remote
@@ -73,8 +72,7 @@ export function parseServerJson(source: string): Fields {
         (sources.length > 0 && (sources.length > 1 || headers !== undefined)) ||
         jsonTemplates.falseFlags.some((field) => field in config && config[field] !== false) ||
         (key !== undefined && !validServerName(key)) ||
-        (name !== undefined && typeof name !== "string") ||
-        (description !== undefined && typeof description !== "string")
+        (name !== undefined && typeof name !== "string")
     ) {
         throw new Error();
     }
@@ -94,7 +92,7 @@ export function parseServerJson(source: string): Fields {
             !endpoint.password &&
             (!(jsonTemplates.headerFlag in config) || references)
         ) {
-            return { key, name, description, transport, url, headers: references };
+            return { key, name, transport, url, headers: references };
         }
     }
     if (
@@ -105,7 +103,7 @@ export function parseServerJson(source: string): Fields {
             (Array.isArray(args) &&
                 args.every((arg) => typeof arg === "string" && validArgument(arg))))
     ) {
-        return { key, name, description, transport, command, args: args?.join("\n") };
+        return { key, name, transport, command, args: args?.join("\n") };
     }
     throw new Error();
 }

@@ -296,7 +296,6 @@ fn rejected_library_changes_leave_saved_state_and_agent_files_intact() {
         key: None,
         disabled: false,
         name: name.into(),
-        description: String::new(),
         homepage: None,
         documentation: None,
         connection,
@@ -350,7 +349,6 @@ fn persists_desired_state_and_retries_after_invalid_toml_is_repaired() {
             key: None,
             disabled: false,
             name: "managed".into(),
-            description: "Fixture".into(),
             homepage: None,
             documentation: None,
             connection: Connection::Stdio {
@@ -415,6 +413,63 @@ fn opencode_current_and_legacy_formats_round_trip() {
         .unwrap();
     let from_legacy: Value = serde_json::from_str(&restored).unwrap();
     assert_eq!(from_legacy["mcp"]["example"], server);
+}
+
+#[test]
+fn discovers_and_adopts_opencode_entries_beside_nested_servers() {
+    let (root, _, mut workspace) = fixture();
+    let folder = root.path().join("opencode");
+    fs::create_dir(&folder).unwrap();
+    let path = folder.join("opencode.json");
+    let source = r#"{
+        "mcp": {
+            "servers": {"nested": {"type":"remote","url":"https://example.test/mcp"}},
+            "solidcraft": {"type":"local","command":["solidcraft-cli"],"enabled":true}
+        }
+    }"#;
+    fs::write(&path, source).unwrap();
+    let snapshot = workspace
+        .change(Action::Folder {
+            agent: "opencode".into(),
+            folder: Some(folder),
+        })
+        .unwrap();
+    let opencode = snapshot
+        .agents
+        .iter()
+        .find(|agent| agent.id == "opencode")
+        .unwrap();
+    assert!(
+        opencode
+            .discovered
+            .iter()
+            .any(|entry| entry.key == "solidcraft" && entry.supported)
+    );
+    let adopted = workspace
+        .change(Action::Adopt {
+            key: "solidcraft".into(),
+            agents: vec!["opencode".into()],
+            expected: None,
+        })
+        .unwrap();
+    let server = adopted
+        .servers
+        .iter()
+        .find(|server| server.key == "solidcraft")
+        .unwrap();
+    assert!(server.enabled);
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    workspace
+        .change(Action::Global {
+            server: server.id.clone(),
+            enabled: false,
+        })
+        .unwrap();
+    let updated = fs::read_to_string(&path).unwrap();
+    let adapter = adapters::get("opencode").unwrap();
+    let mut expected = adapter.read(source).unwrap();
+    expected.remove("solidcraft");
+    assert_eq!(adapter.read(&updated).unwrap(), expected);
 }
 
 #[test]
@@ -662,7 +717,6 @@ fn new_adapters_change_only_the_managed_entry() {
                 key: None,
                 disabled: false,
                 name: "patchbay-test".into(),
-                description: String::new(),
                 homepage: None,
                 documentation: None,
                 connection: Connection::http("https://example.test/mcp".into()),
@@ -709,7 +763,6 @@ fn new_adapters_change_only_the_managed_entry() {
                 key: None,
                 disabled: false,
                 name: "foreign".into(),
-                description: String::new(),
                 homepage: None,
                 documentation: None,
                 connection: Connection::Stdio {
@@ -958,7 +1011,6 @@ fn edits_adopted_pi_connection_to_use_environment_headers() {
         .change(Action::Edit {
             server: adopted.servers[0].id.clone(),
             name: "Context7".into(),
-            description: String::new(),
             homepage: None,
             documentation: None,
             connection: connection.clone(),
@@ -1009,7 +1061,6 @@ fn edits_port_of_disabled_adopted_codex_http_server() {
         .change(Action::Edit {
             server: adopted.servers[0].id.clone(),
             name: "Blender".into(),
-            description: String::new(),
             homepage: None,
             documentation: None,
             connection: connection.clone(),
@@ -1054,7 +1105,6 @@ fn edits_an_adopted_connection_and_preserves_other_entries_and_native_options() 
         .change(Action::Edit {
             server: id.clone(),
             name: "new-display-name".into(),
-            description: "Updated".into(),
             homepage: None,
             documentation: None,
             connection: Connection::Stdio {
@@ -1080,7 +1130,6 @@ fn edits_an_adopted_connection_and_preserves_other_entries_and_native_options() 
             .change(Action::Edit {
                 server: id,
                 name: "new-display-name".into(),
-                description: "Updated".into(),
                 homepage: None,
                 documentation: None,
                 connection: Connection::http("https://example.test/mcp".into()),
@@ -1163,7 +1212,6 @@ fn disabled_server_assignments_do_not_block_discovered_removal() {
             key: Some("example".into()),
             disabled: true,
             name: "Example".into(),
-            description: String::new(),
             homepage: None,
             documentation: None,
             connection: Connection::Stdio {

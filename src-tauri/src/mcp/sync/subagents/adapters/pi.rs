@@ -29,7 +29,7 @@ fn render(
 
 fn pi_markdown(fields: Map<String, Value>, prompt: &str) -> Result<String, String> {
     let mut text = String::from("---\n");
-    for (key, value) in fields {
+    for (key, value) in ordered_fields(fields) {
         if templates::list_field(ADAPTER.template, &key)
             && let Value::Array(items) = value
         {

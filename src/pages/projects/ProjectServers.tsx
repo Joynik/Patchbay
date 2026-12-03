@@ -54,19 +54,19 @@ export function ProjectServers({
                 <p className="panel muted">{t.empty}</p>
             ) : (
                 <div className="table-frame">
-                    <table>
+                    <table className="project-mcp-table">
                         <thead>
                             <tr>
+                                <th scope="col">ID</th>
                                 <th scope="col">{t.name}</th>
-                                <th scope="col">{t.description}</th>
                                 <th scope="col">{t.agents}</th>
                             </tr>
                         </thead>
                         <tbody>
                             {servers.map((server) => (
                                 <tr key={server.id}>
+                                    <td className="server-id">{server.key}</td>
                                     <th scope="row">{server.name}</th>
-                                    <td className="server-description">{server.description}</td>
                                     <td>
                                         <div className="agent-assignments">
                                             {agents.map((agent) => (

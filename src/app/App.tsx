@@ -18,9 +18,12 @@ import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { labels } from "../i18n";
 import { backendError } from "../i18n/errors";
 import { Dashboard } from "../pages/Dashboard";
-import { Library } from "../pages/Library";
 import { Settings } from "../pages/Settings";
 import { type Action, change, load, showMainWindow, type Snapshot } from "./api";
+
+const Library = lazy(() =>
+    import("../pages/Library").then((module) => ({ default: module.Library })),
+);
 
 const Subagents = lazy(() =>
     import("../pages/Subagents").then((module) => ({ default: module.Subagents })),
@@ -223,20 +226,22 @@ export function App() {
                 {!data && busy && !error && <output className="muted">{t.loading}</output>}
                 {data && page === "dashboard" && <Dashboard data={data} t={t} />}
                 {data && page === "library" && (
-                    <Library
-                        data={data}
-                        t={t}
-                        act={perform}
-                        busy={busy}
-                        openProject={(id) => {
-                            if (!data.sections.projects) {
-                                setPage("settings");
-                                return;
-                            }
-                            setProjectId(id);
-                            setPage("projects");
-                        }}
-                    />
+                    <Suspense fallback={t.loading}>
+                        <Library
+                            data={data}
+                            t={t}
+                            act={perform}
+                            busy={busy}
+                            openProject={(id) => {
+                                if (!data.sections.projects) {
+                                    setPage("settings");
+                                    return;
+                                }
+                                setProjectId(id);
+                                setPage("projects");
+                            }}
+                        />
+                    </Suspense>
                 )}
                 {data && page === "subagents" && (
                     <Suspense fallback={t.loading}>

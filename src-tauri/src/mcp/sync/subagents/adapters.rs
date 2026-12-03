@@ -154,10 +154,27 @@ fn fields(definition: &Definition) -> Map<String, Value> {
     ])
 }
 
+fn ordered_fields<T>(fields: impl IntoIterator<Item = (String, T)>) -> Vec<(String, T)> {
+    let mut fields: Vec<_> = fields.into_iter().collect();
+    fields.sort_by_key(|(key, _)| match key.as_str() {
+        "name" => 0,
+        "description" => 1,
+        "model" | "models" => 2,
+        "effort" | "thinking" | "thinking-level" | "model_reasoning_effort" => 3,
+        "model_reasoning_summary" => 4,
+        "model_verbosity" => 5,
+        "mode" | "mainAgent" | "subagent" => 6,
+        "tools" | "disallowedTools" | "permissions" | "permissionMode" => 7,
+        "developer_instructions" => 9,
+        _ => 8,
+    });
+    fields
+}
+
 fn markdown(fields: Map<String, Value>, prompt: &str) -> Result<String, String> {
     // JSON values are valid YAML flow values. Quote strings to preserve literal content.
     let mut text = String::from("---\n");
-    for (key, value) in fields {
+    for (key, value) in ordered_fields(fields) {
         text.push_str(&format!("{key}: {value}\n"));
     }
     text.push_str("---\n\n");
@@ -350,7 +367,16 @@ pub(super) fn render(
     }
     if adapter.format == "toml" {
         metadata.insert("developer_instructions".into(), json!(prompt));
-        toml_edit::ser::to_string(&metadata).map_err(|error| error.to_string())
+        let document = toml_edit::ser::to_document(&metadata).map_err(|error| error.to_string())?;
+        let mut ordered = toml_edit::DocumentMut::new();
+        for (key, item) in ordered_fields(document.into_table()) {
+            // Inline tables keep subsequent keys at the TOML document root.
+            ordered[&key] = toml_edit::Item::Value(
+                item.into_value()
+                    .map_err(|_| "Invalid generated subagent setting")?,
+            );
+        }
+        Ok(ordered.to_string())
     } else {
         (adapter.markdown)(metadata, prompt)
     }

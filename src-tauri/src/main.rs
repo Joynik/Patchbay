@@ -28,6 +28,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             rules::read_rules,
+            mcp::sync::subagents::preview_subagent,
             rules::save_rules,
             hooks::read_hooks,
             hooks::edit_hooks,

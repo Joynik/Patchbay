@@ -11,7 +11,6 @@ export type Connection =
 
 export interface ServerDetails {
     name: string;
-    description: string;
     homepage?: string;
     documentation?: string;
     connection: Connection;

@@ -139,6 +139,8 @@ export const de = {
         "Bestimmt, ob Codex eine Zusammenfassung des Modellschlussfolgerns anfordert und wie ausführlich sie ist.",
     subagentVerbosity: "Ausführlichkeit der Antwort",
     subagentVerbosityHint: "Bestimmt, wie ausführlich die abschließende Modellantwort ist.",
+    subagentToolsApplyTo: "Werkzeugbeschränkungen gelten für {agents}.",
+    subagentToolsSkippedFor: "Für {agents} entfallen die Werkzeugbeschränkungen.",
     subagentNativeToolsNote:
         "Einige gespeicherte Profile enthalten eigene Werkzeugregeln. Patchbay behält diese Regeln bei und wendet sie zuerst an.",
     subagentPermissions: "Werkzeugberechtigungen",
@@ -184,7 +186,6 @@ export const de = {
     add: "Server hinzufügen",
     empty: "Keine Server in der Bibliothek",
     name: "Name",
-    description: "Beschreibung",
     serverTitle: "Titel",
     homepage: "Startseite",
     documentation: "Dokumentation",

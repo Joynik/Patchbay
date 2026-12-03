@@ -64,7 +64,6 @@ export function draftFor(
     return {
         key: validServerName(name) ? name : "",
         name: entry.title === entry.name ? name : entry.title,
-        description: entry.description,
         connection,
     };
 }

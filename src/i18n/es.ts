@@ -138,6 +138,8 @@ export const es = {
         "Determina si Codex solicita un resumen del razonamiento del modelo y cuánto detalle contiene.",
     subagentVerbosity: "Detalle de la respuesta",
     subagentVerbosityHint: "Determina cuánto detalle incluye la respuesta final del modelo.",
+    subagentToolsApplyTo: "Las restricciones de herramientas se aplican a {agents}.",
+    subagentToolsSkippedFor: "Las restricciones de herramientas se omiten para {agents}.",
     subagentNativeToolsNote:
         "Algunos perfiles guardados contienen reglas propias de herramientas. Patchbay conserva y aplica primero esas reglas.",
     subagentPermissions: "Permisos de herramientas",
@@ -183,7 +185,6 @@ export const es = {
     add: "Añadir servidor",
     empty: "No hay servidores en la biblioteca",
     name: "Nombre",
-    description: "Descripción",
     serverTitle: "Título",
     homepage: "Página de inicio",
     documentation: "Documentación",

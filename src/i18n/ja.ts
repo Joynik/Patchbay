@@ -136,6 +136,8 @@ export const ja = {
     subagentSummaryHint: "Codex がモデルの推論の要約を要求するかどうかと、その詳しさを指定します。",
     subagentVerbosity: "回答の詳しさ",
     subagentVerbosityHint: "モデルの最終回答の詳しさを指定します。",
+    subagentToolsApplyTo: "ツールの制限は {agents} に適用されます。",
+    subagentToolsSkippedFor: "{agents} にはツールの制限が適用されません。",
     subagentNativeToolsNote:
         "保存済みの一部のプロファイルには独自のツールルールがあります。Patchbay はこれらを保持し、優先して適用します。",
     subagentPermissions: "ツールの権限",
@@ -181,7 +183,6 @@ export const ja = {
     add: "サーバーを追加",
     empty: "ライブラリにサーバーがありません",
     name: "名前",
-    description: "説明",
     serverTitle: "タイトル",
     homepage: "ホームページ",
     documentation: "ドキュメント",

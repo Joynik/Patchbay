@@ -1,6 +1,6 @@
 mod projects;
 pub mod resources;
-mod subagents;
+pub(crate) mod subagents;
 
 use super::{
     Connection, Library, Local, Server,
@@ -120,7 +120,6 @@ pub enum Action {
         #[serde(default)]
         disabled: bool,
         name: String,
-        description: String,
         homepage: Option<String>,
         documentation: Option<String>,
         connection: Connection,
@@ -128,7 +127,6 @@ pub enum Action {
     Edit {
         server: String,
         name: String,
-        description: String,
         homepage: Option<String>,
         documentation: Option<String>,
         connection: Connection,
@@ -496,7 +494,6 @@ impl Workspace {
                 key,
                 disabled,
                 name,
-                description,
                 homepage,
                 documentation,
                 connection,
@@ -512,7 +509,6 @@ impl Workspace {
                     id: uuid::Uuid::new_v4().to_string(),
                     name: if name.is_empty() { key.clone() } else { name },
                     key,
-                    description,
                     homepage: validate_link(homepage)?.unwrap_or_default(),
                     documentation: validate_link(documentation)?.unwrap_or_default(),
                     connection,
@@ -524,7 +520,6 @@ impl Workspace {
             Action::Edit {
                 server,
                 name,
-                description,
                 homepage,
                 documentation,
                 connection,
@@ -578,7 +573,6 @@ impl Workspace {
                 } else {
                     name.trim().into()
                 };
-                item.description = description;
                 if let Some(homepage) = homepage {
                     item.homepage = homepage;
                 }
@@ -1071,7 +1065,6 @@ impl Workspace {
                 id: id.clone(),
                 key: key.into(),
                 name: key.into(),
-                description: String::new(),
                 homepage: String::new(),
                 documentation: String::new(),
                 enabled,

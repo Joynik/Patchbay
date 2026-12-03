@@ -27,7 +27,6 @@ export const fixtureServer: Server = {
     id: "server-1",
     key: "fixture",
     name: "fixture",
-    description: "Local fixture",
     enabled: true,
     connection: { type: "stdio", command: "/usr/bin/true", args: [] },
     agents: [],
@@ -126,7 +125,15 @@ export const test = base.extend<{ desktop: Desktop }>({
                     probes.delete(args?.server ?? "");
                     return probe?.error ?? null;
                 }
-                if (["read_rules", "save_rules", "read_hooks", "edit_hooks"].includes(command)) {
+                if (
+                    [
+                        "read_rules",
+                        "save_rules",
+                        "read_hooks",
+                        "edit_hooks",
+                        "preview_subagent",
+                    ].includes(command)
+                ) {
                     const resource = resourceReplies.shift();
                     try {
                         expect(resource?.command).toBe(command);
