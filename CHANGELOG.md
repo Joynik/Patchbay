@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-03
+
 ### Added
 
 - Preview the generated subagent file for each enabled and supported agent.
