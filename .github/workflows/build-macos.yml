@@ -113,11 +113,10 @@ jobs:
                   cd release-assets
                   arm="Patchbay-$RELEASE_TAG-macos-arm64.dmg"
                   test -s "$arm"
-                  sha256sum "$arm" > SHA256SUMS
                   if gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx false; then
                       echo "Release $RELEASE_TAG is already published."
                   else
-                      gh release create "$RELEASE_TAG" "$arm" SHA256SUMS \
+                      gh release create "$RELEASE_TAG" "$arm" \
                           --verify-tag --title "Patchbay $RELEASE_TAG" --notes-file ../release-notes.md --latest
                   fi
 
