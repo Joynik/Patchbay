@@ -7,7 +7,7 @@ components = ["javascript", "typescript", "rust", "knip", "cargo-machete", "bun"
 excluded = ["task.build", "task.build-release", "task.frontend:preview", "task.test", "task.test:doc"]
 
 [state]
-seeded_mise_keys = [["env", "JAVASCRIPT_BUILD_SCRIPT"], ["env", "PROJECT_JAVASCRIPT_DIRECTORY"], ["env", "PROJECT_RUST_DIRECTORY"], ["env", "_", "file"], ["settings", "task", "quiet"], ["settings", "task", "run_auto_install"], ["vars", "javascript_build_script"], ["vars", "javascript_directory"], ["vars", "rust_directory"]]
+seeded_mise_keys = [["env", "JAVASCRIPT_BUILD_SCRIPT"], ["env", "PROJECT_JAVASCRIPT_DIRECTORY"], ["env", "PROJECT_RUST_DIRECTORY"], ["env", "_", "file"], ["settings", "task", "quiet"], ["settings", "task", "run_auto_install"], ["task_config", "shell"], ["vars", "javascript_build_script"], ["vars", "javascript_directory"], ["vars", "rust_directory"]]
 
 [state.artifacts.readme]
 path = "README.md"
@@ -281,6 +281,13 @@ kind = "task"
 key = "start"
 sha256 = "d469813bd6074c31413795eaf2c1a4748c041f02837ba4fbec036d752bdf35e5"
 once = false
+
+[state.artifacts."defaults.task-shell"]
+path = "mise.toml"
+kind = "defaults"
+key = ""
+sha256 = "82b747009d13fd4229b2efae15b398bec1a11f60e76951e7aeb8fb8a23cf4268"
+once = true
 
 [source]
 kind = "user-box"

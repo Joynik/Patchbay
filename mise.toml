@@ -10,7 +10,7 @@ JAVASCRIPT_BUILD_SCRIPT = "{{ env.JAVASCRIPT_BUILD_SCRIPT | default(value=vars.j
 
 [vars]
 javascript_directory = "."
-rust_directory = "src-tauri"
+rust_directory = "."
 javascript_build_script = "build"
 
 # kitflow:begin task.help
@@ -286,3 +286,6 @@ bunx --no-install tauri dev
 )
 '''
 # kitflow:end task.start
+
+[task_config]
+shell = "sh -o errexit -c"
