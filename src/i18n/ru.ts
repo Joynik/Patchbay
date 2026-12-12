@@ -9,6 +9,7 @@ export const ru = {
     hooksAfterTool: "После вызова инструмента",
     hooksBeforeAgent: "Перед началом хода агента",
     hooksAfterAgent: "После завершения хода агента",
+    saveUnformatted: "Сохранить без форматирования",
     formatterMissing: "rumdl не установлен или недоступен.",
     formatterFailed: "rumdl не смог отформатировать Markdown.",
     connectionScope: "Подключение для",
@@ -178,6 +179,8 @@ export const ru = {
     globallyEnabled: "Включён глобально",
     projectClaudeDisabled: "Отключён в Claude Code. Нажмите, чтобы включить его в этом проекте.",
     projectApproval: "Требуется подтверждение в Claude Code",
+    projectReleaseConfirm:
+        "Прекратить управление этим назначением? Файл агента останется без изменений.",
     projectRemoveAssignment: "Снять назначение в проекте",
     projectMissing: "Запись проекта отсутствует. Нажмите, чтобы восстановить.",
     projectAssignmentConflict: "MCP назначен в проектах",

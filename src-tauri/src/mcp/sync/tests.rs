@@ -1867,3 +1867,90 @@ fn bb_only_manages_mcp_in_the_project_file() {
         serde_json::from_str::<Value>(existing).unwrap()
     );
 }
+
+#[test]
+fn new_mcp_files_never_replace_a_concurrent_creation() {
+    let (_root, file, _) = fixture();
+    let expected = storage::read(&file).unwrap();
+    assert!(expected.is_none());
+    fs::write(&file, "model = 'external'").unwrap();
+    assert!(resources::replace(&file, &expected, "other").is_err());
+    assert!(storage::create_new(&file, "other").is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), "model = 'external'");
+}
+
+#[cfg(unix)]
+#[test]
+fn retry_and_settings_preserve_unchanged_files() {
+    use std::os::unix::fs::MetadataExt;
+    let (_root, file, mut workspace) = fixture();
+    let keys: Vec<_> = (0..100).map(|i| format!("server_{i}")).collect();
+    let source: String = keys
+        .iter()
+        .map(|key| format!("[mcp_servers.{key}]\ncommand = '/usr/bin/true'\nargs = []\n"))
+        .collect();
+    fs::write(&file, source).unwrap();
+    for key in keys {
+        workspace.adopt(&["codex".into()], &key, None).unwrap();
+    }
+    storage::save(&workspace.config.join(MCP_FILE), &workspace.library).unwrap();
+    storage::save(&workspace.config.join(SETTINGS_FILE), &workspace.local).unwrap();
+    workspace.save_applied().unwrap();
+    assert!(workspace.change(Action::Retry).unwrap().issues.is_empty());
+    let paths = [MCP_FILE, SETTINGS_FILE, APPLIED_FILE].map(|name| workspace.config.join(name));
+    let ids = || {
+        paths
+            .each_ref()
+            .map(|path| fs::metadata(path).unwrap().ino())
+    };
+    let before = ids();
+    assert!(workspace.change(Action::Retry).unwrap().issues.is_empty());
+    assert_eq!(ids(), before);
+    assert_eq!(workspace.snapshot().agents[0].applied, 100);
+    workspace
+        .change(Action::Settings {
+            theme: "light".into(),
+            locale: "uk".into(),
+        })
+        .unwrap();
+    assert_eq!(ids()[0], before[0]);
+    assert_eq!(ids()[2], before[2]);
+    assert_ne!(ids()[1], before[1]);
+}
+
+#[test]
+fn retry_completes_an_interrupted_journal_entry_before_or_after_file_creation() {
+    let (root, file, mut workspace) = fixture();
+    let original = "[mcp_servers.tool]\ncommand = '/usr/bin/true'\nargs = []\n";
+    fs::write(&file, original).unwrap();
+    let snapshot = workspace
+        .change(Action::Adopt {
+            agents: vec!["codex".into()],
+            key: "tool".into(),
+            expected: None,
+        })
+        .unwrap();
+    let id = &snapshot.servers[0].id;
+    for created in [false, true] {
+        // Simulate an interruption after writing the intent but before committing the final hash.
+        let record = workspace
+            .applied
+            .get_mut(id)
+            .unwrap()
+            .get_mut("codex")
+            .unwrap();
+        record.previous = None;
+        workspace.save_applied().unwrap();
+        if !created {
+            fs::remove_file(&file).unwrap();
+        }
+        workspace = Workspace::open(root.path().into(), root.path().join("patchbay")).unwrap();
+        let result = workspace.change(Action::Retry).unwrap();
+        assert!(result.issues.is_empty());
+        assert_eq!(result.agents[0].applied, 1);
+        let journal: AppliedMap = storage::load(&workspace.config.join(APPLIED_FILE)).unwrap();
+        let saved = &journal[id]["codex"];
+        assert!(saved.expected.is_some());
+        assert_eq!(saved.previous, saved.expected);
+    }
+}

@@ -38,6 +38,10 @@ pub trait Adapter: Sync {
     fn project_path(&self, _root: &Path) -> Option<PathBuf> {
         None
     }
+    fn resolve_project_path(&self, root: &Path) -> Result<PathBuf, String> {
+        self.project_path(root)
+            .ok_or_else(|| "Agent does not support project MCP".into())
+    }
     fn supports_sse(&self) -> bool {
         false
     }

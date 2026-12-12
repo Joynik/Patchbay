@@ -10,6 +10,7 @@ export const es = {
     hooksAfterTool: "Después de llamar a una herramienta",
     hooksBeforeAgent: "Antes de que empiece el turno del agente",
     hooksAfterAgent: "Después de que termine el turno del agente",
+    saveUnformatted: "Guardar sin formato",
     formatterMissing: "rumdl no está instalado o no está disponible.",
     formatterFailed: "rumdl no pudo dar formato a este Markdown.",
     resourceNoAgents: "Ningún agente habilitado es compatible con esta vista.",
@@ -178,6 +179,8 @@ export const es = {
     globallyEnabled: "Activado globalmente",
     projectClaudeDisabled: "Desactivado en Claude Code. Haz clic para activarlo en este proyecto.",
     projectApproval: "Requiere aprobación en Claude Code",
+    projectReleaseConfirm:
+        "¿Dejar de gestionar esta asignación? La configuración del agente se conservará.",
     projectRemoveAssignment: "Quitar la asignación del proyecto",
     projectMissing: "Falta la entrada. Haz clic para restaurarla.",
     projectAssignmentConflict: "El MCP está asignado a proyectos",

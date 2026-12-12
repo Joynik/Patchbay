@@ -33,8 +33,20 @@ export type HookAction =
 export const readRules = (agent: string, project?: string) =>
     invoke<RuleDocument>("read_rules", { agent, ...(project ? { project } : {}) });
 
-export const saveRules = (agent: string, revision: string, text: string, project?: string) =>
-    invoke<RuleDocument>("save_rules", { agent, revision, text, ...(project ? { project } : {}) });
+export const saveRules = (
+    agent: string,
+    revision: string,
+    text: string,
+    project?: string,
+    skipFormat = false,
+) =>
+    invoke<RuleDocument>("save_rules", {
+        agent,
+        revision,
+        text,
+        ...(skipFormat ? { skipFormat } : {}),
+        ...(project ? { project } : {}),
+    });
 
 export const readHooks = (agent: string, project: string | null) =>
     invoke<HooksDocument>("read_hooks", { agent, project });

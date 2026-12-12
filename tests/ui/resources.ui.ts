@@ -126,10 +126,13 @@ test("enables Markdown formatting only when system rumdl is available", async ({
     await desktop.open();
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const formatting = page.getByRole("switch", { name: "Format Markdown" });
+    await expect(formatting).toBeChecked();
+    desktop.reply({ type: "format_markdown", enabled: false }, { format_markdown: false });
+    await formatting.click();
     await expect(formatting).toBeDisabled();
     await expect(formatting).not.toBeChecked();
 
-    await desktop.open({ formatter_available: true });
+    await desktop.open({ formatter_available: true, format_markdown: true });
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(formatting).toBeEnabled();
     await expect(formatting).toBeChecked();
@@ -287,4 +290,37 @@ test("refreshes global hooks and previews, hides and deletes a found hook", asyn
     await hiddenRow.getByRole("button", { name: "Delete hook" }).click();
     await expect(hiddenRow).toBeHidden();
     await expect(found.getByRole("row", { name: /PreToolUse · Write/ })).toBeVisible();
+});
+
+test("requires a separate choice to save without the missing formatter", async ({
+    desktop,
+    page,
+}) => {
+    const display_path = "~/.codex/AGENTS.md";
+    const args = { agent: "codex", revision: "before", text: "# Draft" };
+    desktop.resourceReply(
+        "read_rules",
+        { agent: "codex" },
+        { display_path, text: "", revision: "before" },
+    );
+    await desktop.open({ agents: [{ ...codex, rules_file: "AGENTS.md" }] });
+    await page.getByRole("button", { name: "Rules", exact: true }).click();
+    const editor = page.getByRole("textbox", { name: "Instructions (Markdown)" });
+    await editor.fill(args.text);
+    desktop.resourceReply("save_rules", args, new Error("rumdl is not installed"));
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(editor).toHaveValue(args.text);
+    desktop.resourceReply("save_rules", args, new Error("rumdl is not installed"));
+    await save.click();
+    desktop.resourceReply(
+        "save_rules",
+        { ...args, skipFormat: true },
+        { display_path, text: args.text, revision: "after" },
+    );
+    await page.getByRole("button", { name: "Save without formatting" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(save).toBeDisabled();
 });

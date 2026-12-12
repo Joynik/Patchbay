@@ -76,14 +76,15 @@ pub async fn save_rules(
     project: Option<String>,
     revision: String,
     text: String,
+    skip_format: Option<bool>,
 ) -> Result<RuleDocument, String> {
     let result = async {
         let (path, original, executable) = {
             let workspace = workspace.lock().map_err(|error| error.to_string())?;
             let path = workspace.rules_path(&agent, project.as_deref())?;
             let original = document(&path, &workspace.home)?;
-            let executable = if workspace.local.format_markdown {
-                rumdl_path()
+            let executable = if workspace.local.format_markdown && !skip_format.unwrap_or(false) {
+                Some(rumdl_path().ok_or("rumdl is not installed")?)
             } else {
                 None
             };

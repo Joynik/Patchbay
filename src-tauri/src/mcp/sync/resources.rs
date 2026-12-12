@@ -12,7 +12,7 @@ fn file(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-fn replace(path: &Path, expected: &Option<String>, content: &str) -> Result<(), String> {
+pub(super) fn replace(path: &Path, expected: &Option<String>, content: &str) -> Result<(), String> {
     if &file(path)? != expected {
         return Err("Configuration changed on disk. Reload and try again.".into());
     }

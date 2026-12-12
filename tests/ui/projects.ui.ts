@@ -136,6 +136,17 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await expect(local).toBeDisabled();
     await expect(local).toHaveAccessibleDescription("Edited externally");
     await expect(page.getByRole("heading", { name: project.name })).toBeVisible();
+    const release = page.getByRole("button", { name: "Stop managing · Pi · Fixture tools" });
+    page.once("dialog", (prompt) => prompt.dismiss());
+    await release.click();
+    await expect(release).toBeEnabled();
+    desktop.reply(
+        { type: "project_release", project: project.id, server: server.id, agent: pi.id },
+        { projects: [project] },
+    );
+    page.once("dialog", (prompt) => prompt.accept());
+    await release.click();
+    await expect(release).toHaveCount(0);
     const missing: Project = {
         ...assigned,
         agents: {

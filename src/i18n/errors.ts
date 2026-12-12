@@ -60,6 +60,12 @@ const backendErrors: [RegExp, keyof Messages][] = [
 ];
 
 export function backendError(message: string, t: Messages, locale: string) {
+    const projectFiles = /^(?:Error: )?Configuration conflict: (\/.*opencode\.jsonc?)$/i.exec(
+        message,
+    );
+    if (projectFiles) {
+        return `${t.projectConflict} · ${projectFiles[1]}`;
+    }
     const envHeaders =
         /^(?:Error:\s*)?(.+) does not support HTTP headers from environment variables$/.exec(
             message,

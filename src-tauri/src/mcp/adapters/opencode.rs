@@ -39,20 +39,33 @@ impl Adapter for OpenCode {
     }
 
     fn project_path(&self, root: &Path) -> Option<PathBuf> {
-        let scoped = root.join(".opencode");
-        let folder =
-            if scoped.join("opencode.json").exists() || scoped.join("opencode.jsonc").exists() {
-                scoped.as_path()
-            } else {
-                root
-            };
-        let json = self.path(folder, root);
-        let jsonc = folder.join("opencode.jsonc");
-        Some(if !json.exists() && jsonc.exists() {
-            jsonc
-        } else {
-            json
-        })
+        Some(root.join("opencode.json"))
+    }
+
+    fn resolve_project_path(&self, root: &Path) -> Result<PathBuf, String> {
+        let mut paths = Vec::new();
+        for folder in [root.to_owned(), root.join(".opencode")] {
+            for name in ["opencode.json", "opencode.jsonc"] {
+                let path = folder.join(name);
+                match path.symlink_metadata() {
+                    Ok(_) => paths.push(path),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.to_string()),
+                }
+            }
+        }
+        match paths.len() {
+            0 => Ok(root.join("opencode.json")),
+            1 => Ok(paths.remove(0)),
+            _ => Err(format!(
+                "Configuration conflict: {}",
+                paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        }
     }
 
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf {

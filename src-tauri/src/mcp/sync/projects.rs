@@ -148,12 +148,10 @@ impl Workspace {
     }
 
     fn project_configuration(&self, root: &Path, adapter: &dyn Adapter) -> Result<PathBuf, String> {
-        let path = adapter
-            .project_path(root)
-            .ok_or("Agent does not support project MCP")?;
         if root.canonicalize().ok().as_deref() != Some(root) || !root.is_dir() {
             return Err("Project folder is missing or has moved".into());
         }
+        let path = adapter.resolve_project_path(root)?;
         // A link may point to another project's or an agent's global configuration.
         let parent = path.parent().ok_or("Invalid project configuration path")?;
         for part in [parent, path.as_path()] {
@@ -193,7 +191,7 @@ impl Workspace {
 
     pub(super) fn assign_project(
         &mut self,
-        project: &str,
+        project_id: &str,
         server: &str,
         agent: &str,
         enabled: bool,
@@ -201,7 +199,7 @@ impl Workspace {
         let index = self
             .projects
             .iter()
-            .position(|item| item.id == project)
+            .position(|item| item.id == project_id)
             .ok_or("Unknown project")?;
         let project = &self.projects[index];
         let definition = self.definition(agent)?;
@@ -240,33 +238,36 @@ impl Workspace {
             if adapter.supports_global()
                 && let Some(folder) = self.folder(definition)
             {
-                let global = config_path(adapter, &folder, &self.home)?;
-                let source = storage::read(&global)?.unwrap_or_default();
-                let entries = adapter.read(&source)?;
-                if let Some(value) = entries.get(&item.key).filter(|value| native_enabled(value)) {
-                    if agent == "claude_code"
-                        && recorded.is_none()
-                        && adapter.decode(value).as_ref() == Some(item.connection_for(agent))
-                        && !adapter
-                            .read(&storage::read(&path)?.unwrap_or_default())?
-                            .contains_key(&item.key)
-                        && let Some(edited) = adapters::claude_code::enable_user_server_for_project(
-                            &source,
-                            &project.folder,
-                            &item.key,
-                        )?
+                for (global, source) in config_sources(adapter, &folder, &self.home)? {
+                    let entries = adapter.read(&source)?;
+                    if let Some(value) =
+                        entries.get(&item.key).filter(|value| native_enabled(value))
                     {
-                        self.check_config_owner(agent, &global)?;
-                        if storage::read(&global)?.as_deref() != Some(source.as_str()) {
-                            return Err(
-                                "Claude Code settings changed. Refresh and try again".into()
-                            );
+                        if agent == "claude_code"
+                            && recorded.is_none()
+                            && adapter.decode(value).as_ref() == Some(item.connection_for(agent))
+                            && !adapter
+                                .read(&storage::read(&path)?.unwrap_or_default())?
+                                .contains_key(&item.key)
+                            && let Some(edited) =
+                                adapters::claude_code::enable_user_server_for_project(
+                                    &source,
+                                    &project.folder,
+                                    &item.key,
+                                )?
+                        {
+                            self.check_config_owner(agent, &global)?;
+                            if storage::read(&global)?.as_deref() != Some(source.as_str()) {
+                                return Err(
+                                    "Claude Code settings changed. Refresh and try again".into()
+                                );
+                            }
+                            return storage::atomic_write(&global, &edited);
                         }
-                        return storage::atomic_write(&global, &edited);
+                        return Err(
+                            "This MCP already exists in the agent's global configuration".into(),
+                        );
                     }
-                    return Err(
-                        "This MCP already exists in the agent's global configuration".into(),
-                    );
                 }
             }
             if item.enabled && item.agents.contains(agent) {
@@ -327,23 +328,39 @@ impl Workspace {
         if let Some(updated) = updated {
             let parent = path.parent().ok_or("Invalid project configuration path")?;
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-            if self.project_configuration(&self.projects[index].folder, adapter)? != path
-                || storage::read(&path)? != source
-            {
+            if self.project_configuration(&self.projects[index].folder, adapter)? != path {
                 return Err(
                     "Project configuration changed during the update. Refresh and try again".into(),
                 );
             }
-            storage::atomic_write(&path, &updated)?;
+            resources::replace(&path, &source, &updated)?;
         }
-        if !enabled && let Some(agents) = self.projects[index].assignments.get_mut(server) {
-            agents.remove(agent);
-            if agents.is_empty() {
-                self.projects[index].assignments.remove(server);
-            }
-            self.save_projects()?;
+        if !enabled {
+            self.release_project_assignment(project_id, server, agent)?;
         }
         Ok(())
+    }
+
+    pub(super) fn release_project_assignment(
+        &mut self,
+        project: &str,
+        server: &str,
+        agent: &str,
+    ) -> Result<(), String> {
+        let item = self
+            .projects
+            .iter_mut()
+            .find(|item| item.id == project)
+            .ok_or("Unknown project")?;
+        let agents = item
+            .assignments
+            .get_mut(server)
+            .ok_or("Unknown project assignment")?;
+        agents.remove(agent).ok_or("Unknown project assignment")?;
+        if agents.is_empty() {
+            item.assignments.remove(server);
+        }
+        self.save_projects()
     }
 
     pub(super) fn project_views(&self, agents: &[AgentView]) -> Vec<ProjectView> {
@@ -373,6 +390,18 @@ impl Workspace {
                         let (path, local) = match local {
                             Ok(value) => value,
                             Err(error) => {
+                                for (server, assignments) in &project.assignments {
+                                    if assignments.contains_key(&agent.id) {
+                                        view.servers.insert(
+                                            server.clone(),
+                                            ProjectStatus {
+                                                state: "conflict",
+                                                owned: true,
+                                                message: Some(error.clone()),
+                                            },
+                                        );
+                                    }
+                                }
                                 view.error = Some(error);
                                 return Some((agent.id.clone(), view));
                             }
@@ -543,6 +572,19 @@ mod tests {
                 agent: agent.into(),
                 enabled,
             };
+            if agent == "opencode" {
+                let jsonc = global.join("opencode.jsonc");
+                fs::write(&jsonc, original.replace("neighbor", "tool")).unwrap();
+                assert!(
+                    workspace
+                        .change(assign(true))
+                        .err()
+                        .unwrap()
+                        .contains("global configuration")
+                );
+                assert_eq!(fs::read_to_string(&file).unwrap(), original);
+                fs::remove_file(jsonc).unwrap();
+            }
             let snapshot = workspace.change(assign(true)).unwrap();
             let status = &snapshot.projects[0].agents[agent].servers[&server];
             assert_eq!(
@@ -594,6 +636,37 @@ mod tests {
             );
             assert!(workspace.change(assign(false)).is_err());
             assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+            if agent == "opencode" {
+                let scoped = root.join(".opencode/opencode.jsonc");
+                fs::create_dir_all(scoped.parent().unwrap()).unwrap();
+                fs::write(&scoped, "{}").unwrap();
+                let view = workspace.refresh().unwrap();
+                let scope = &view.projects[0].agents[agent];
+                let message = scope.error.as_deref().unwrap();
+                assert!(
+                    message.contains("opencode.json,")
+                        && message.contains(".opencode/opencode.jsonc")
+                );
+                assert!(scope.servers[&server].owned);
+                assert!(workspace.change(assign(false)).is_err());
+                let released = workspace
+                    .change(Action::ProjectRelease {
+                        project: project.clone(),
+                        server: server.clone(),
+                        agent: agent.into(),
+                    })
+                    .unwrap();
+                assert!(
+                    !released.projects[0].agents[agent]
+                        .servers
+                        .contains_key(&server)
+                );
+                assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+                assert_eq!(fs::read_to_string(&scoped).unwrap(), "{}");
+                fs::remove_file(scoped).unwrap();
+                fs::write(&file, &original).unwrap();
+                workspace.change(assign(true)).unwrap();
+            }
             fs::write(&file, source).unwrap();
             workspace.change(assign(false)).unwrap();
             assert_eq!(

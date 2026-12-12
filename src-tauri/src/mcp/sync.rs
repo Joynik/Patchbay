@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Applied {
     path: PathBuf,
     previous: Option<String>,
@@ -214,6 +214,11 @@ pub enum Action {
     },
     RemoveProject {
         id: String,
+    },
+    ProjectRelease {
+        project: String,
+        server: String,
+        agent: String,
     },
     ProjectAssign {
         project: String,
@@ -536,6 +541,24 @@ impl Workspace {
         if matches!(action, Action::UndoAssignment) {
             return self.undo_assignment();
         }
+        let save_library = matches!(
+            action,
+            Action::Add { .. }
+                | Action::Adopt { .. }
+                | Action::Global { .. }
+                | Action::Assign { .. }
+        );
+        let save_settings = matches!(
+            action,
+            Action::Manage { .. }
+                | Action::Folder { .. }
+                | Action::Adopt { .. }
+                | Action::Settings { .. }
+                | Action::Sections { .. }
+                | Action::FormatMarkdown { .. }
+                | Action::TextSize { .. }
+                | Action::AgentOrder { .. }
+        );
         let mut undo_target = None;
         let scope = match &action {
             Action::Global { server, .. } => Some((Some(server.clone()), None)),
@@ -859,6 +882,14 @@ impl Workspace {
                 self.remove_project(&id)?;
                 return self.refresh();
             }
+            Action::ProjectRelease {
+                project,
+                server,
+                agent,
+            } => {
+                self.release_project_assignment(&project, &server, &agent)?;
+                return self.refresh();
+            }
             Action::ProjectAssign {
                 project,
                 server,
@@ -869,8 +900,12 @@ impl Workspace {
                 return self.refresh();
             }
         }
-        storage::save(&self.config.join(MCP_FILE), &self.library)?;
-        storage::save(&self.config.join(SETTINGS_FILE), &self.local)?;
+        if save_library {
+            storage::save(&self.config.join(MCP_FILE), &self.library)?;
+        }
+        if save_settings {
+            storage::save(&self.config.join(SETTINGS_FILE), &self.local)?;
+        }
         if let Some((server, agent)) = scope {
             self.reconcile_scope(server.as_deref(), agent.as_deref(), true);
         }
@@ -1081,7 +1116,7 @@ impl Workspace {
             return Err("OpenCode configuration changed. Rescan before importing.".into());
         }
         if let Some(updated) = &updated_destination {
-            storage::atomic_write(&destination, updated)?;
+            resources::replace(&destination, &original, updated)?;
         }
         if let Err(error) = verify_discovery_source(&other, "OpenCode", &source)
             .and_then(|()| storage::atomic_write(&other, &updated_source))
@@ -1362,12 +1397,9 @@ impl Workspace {
         let previous = self
             .applied
             .get(&server.id)
-            .and_then(|agents| agents.get(agent))
-            .cloned();
+            .and_then(|agents| agents.get(agent));
         if !wanted
-            && previous
-                .as_ref()
-                .is_none_or(|record| record.previous.is_none() && record.expected.is_none())
+            && previous.is_none_or(|record| record.previous.is_none() && record.expected.is_none())
         {
             return Ok(());
         }
@@ -1376,7 +1408,7 @@ impl Workspace {
             .ok_or("Agent settings folder not found")?;
         let mut path = config_path(adapter, &folder, &self.home)?;
         let additional = additional_config_paths(adapter, &folder, &path)?;
-        if let Some(record) = &previous
+        if let Some(record) = previous
             && additional.contains(&record.path)
         {
             path = record.path.clone();
@@ -1388,7 +1420,7 @@ impl Workspace {
                 }
             }
         }
-        if previous.as_ref().is_some_and(|record| {
+        if previous.is_some_and(|record| {
             record.path != path && (record.previous.is_some() || record.expected.is_some())
         }) {
             return Err("Managed entry points to a different file. Restore the old folder before moving it.".into());
@@ -1402,7 +1434,7 @@ impl Workspace {
         let mut entries = adapter.read(content)?;
         let current = entries.get(&server.key).map(storage::fingerprint);
         if current.is_some()
-            && previous.as_ref().is_none_or(|record| {
+            && previous.is_none_or(|record| {
                 record.path != path || (record.previous != current && record.expected != current)
             })
         {
@@ -1410,13 +1442,13 @@ impl Workspace {
                 "Configuration conflict: the entry exists or was changed outside Patchbay".into(),
             );
         }
-        let imported = previous.and_then(|record| record.imported);
+        let imported = previous.and_then(|record| record.imported.as_ref());
         let connection = server.connection_for(agent);
         let value = if wanted {
             if !adapter.supports(connection) {
                 return Err("This transport is unavailable for this agent".into());
             }
-            Some(match imported.as_ref() {
+            Some(match imported {
                 Some(value) => {
                     activate_native(edit_imported_connection(adapter, value, connection)?)
                 }
@@ -1470,21 +1502,17 @@ impl Workspace {
             path: path.clone(),
             previous: current.clone(),
             expected: expected.clone(),
-            imported,
+            imported: imported.cloned(),
         };
-        self.applied
-            .entry(server.id.clone())
-            .or_default()
-            .insert(agent.into(), record);
-        self.save_applied()?;
+        if previous != Some(&record) {
+            self.applied
+                .entry(server.id.clone())
+                .or_default()
+                .insert(agent.into(), record);
+            self.save_applied()?;
+        }
         if let Some(updated) = updated {
-            if storage::read(&path)? != source {
-                return Err(
-                    "Configuration changed during the update. Retry to review the current version."
-                        .into(),
-                );
-            }
-            storage::atomic_write(&path, &updated)?;
+            resources::replace(&path, &source, &updated)?;
             self.applied
                 .get_mut(&server.id)
                 .unwrap()

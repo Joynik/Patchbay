@@ -152,8 +152,8 @@ export function Settings({
                     <Switch
                         id="format-markdown"
                         aria-describedby="format-markdown-hint"
-                        checked={data.formatter_available && data.format_markdown}
-                        disabled={busy || !data.formatter_available}
+                        checked={data.format_markdown}
+                        disabled={busy || (!data.formatter_available && !data.format_markdown)}
                         onCheckedChange={(enabled) =>
                             void act({ type: "format_markdown", enabled })
                         }

@@ -125,7 +125,7 @@ function ProjectAssignment({
     const translated = status?.message && backendError(status.message, t, locale);
     const detail = translated && translated !== t.errorUnknown ? translated : undefined;
     const label =
-        (configurationError ? t.unsupported : null) ??
+        (configurationError ? backendError(configurationError, t, locale) : null) ??
         detail ??
         (state
             ? labels[state]
@@ -181,6 +181,26 @@ function ProjectAssignment({
                 )}
                 {Badge && <Badge className="project-agent-badge" size={13} aria-hidden="true" />}
             </span>
+            {state === "conflict" && status.owned && (
+                <button
+                    type="button"
+                    className="button"
+                    aria-label={`${t.release} · ${name}`}
+                    disabled={busy}
+                    onClick={() => {
+                        if (window.confirm(t.projectReleaseConfirm)) {
+                            void act({
+                                type: "project_release",
+                                project: project.id,
+                                server: server.id,
+                                agent: agent.id,
+                            });
+                        }
+                    }}
+                >
+                    {t.release}
+                </button>
+            )}
             {state === "missing" && status.owned && (
                 <button
                     type="button"

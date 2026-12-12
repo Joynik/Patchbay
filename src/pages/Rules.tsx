@@ -74,13 +74,14 @@ function RuleEditor({
         }
     }
 
-    async function save() {
+    async function save(skipFormat = false) {
         if (!document || pending) {
             return;
         }
         setPending(true);
         try {
-            const result = await saveRules(agent, document.revision, text, project);
+            setError("");
+            const result = await saveRules(agent, document.revision, text, project, skipFormat);
             setDocument(result);
             setText(result.text ?? "");
         } catch (cause) {
@@ -89,6 +90,17 @@ function RuleEditor({
             setPending(false);
         }
     }
+
+    const fallback = /rumdl is not installed/i.test(error) ? (
+        <button
+            type="button"
+            className="button primary"
+            disabled={pending}
+            onClick={() => void save(true)}
+        >
+            {t.saveUnformatted}
+        </button>
+    ) : undefined;
 
     return (
         <section className="stack">
@@ -144,6 +156,7 @@ function RuleEditor({
             {error && (
                 <ErrorDialog t={t} close={() => setError("")}>
                     {backendError(error, t, locale)}
+                    {fallback}
                 </ErrorDialog>
             )}
         </section>

@@ -9,6 +9,7 @@ export const en = {
     hooksAfterTool: "After a tool runs",
     hooksBeforeAgent: "Before the agent starts its turn",
     hooksAfterAgent: "After the agent finishes its turn",
+    saveUnformatted: "Save without formatting",
     formatterMissing: "rumdl is not installed or is unavailable.",
     formatterFailed: "rumdl could not format this Markdown.",
     connectionScope: "Connection for",
@@ -177,6 +178,8 @@ export const en = {
     globallyEnabled: "Enabled globally",
     projectClaudeDisabled: "Disabled in Claude Code. Click to enable it in this project.",
     projectApproval: "Requires approval in Claude Code",
+    projectReleaseConfirm:
+        "Stop managing this assignment? The agent configuration will stay unchanged.",
     projectRemoveAssignment: "Remove project assignment",
     projectMissing: "Project entry missing. Click to restore.",
     projectAssignmentConflict: "MCP is assigned to projects",

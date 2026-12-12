@@ -209,6 +209,9 @@ impl Workspace {
                 .folder
                 .canonicalize()
                 .map_err(|error| error.to_string())?;
+            if root != project.folder || !root.is_dir() {
+                return Err("Project folder is missing or has moved".into());
+            }
             let path = root.join(&paths.project);
             let parent = path.parent().ok_or("Invalid file path")?;
             match fs::symlink_metadata(parent) {
@@ -770,6 +773,29 @@ fn edit(path: PathBuf, store: &Path, expected: &str, action: Edit) -> Result<Hoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_redirected_project_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("work");
+        let moved = temp.path().join("moved");
+        fs::create_dir(&folder).unwrap();
+        let mut workspace =
+            Workspace::open(temp.path().into(), temp.path().join("legacy")).unwrap();
+        workspace
+            .change(Action::SaveProject {
+                id: None,
+                name: "Work".into(),
+                folder: folder.clone(),
+            })
+            .unwrap();
+        let id = &workspace.projects[0].id;
+        assert!(workspace.hooks_path("codex", Some(id)).is_ok());
+        fs::rename(&folder, &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, &folder).unwrap();
+        assert!(workspace.hooks_path("codex", Some(id)).is_err());
+    }
 
     #[test]
     fn pi_hooks_require_the_package_and_preserve_global_and_project_settings() {
