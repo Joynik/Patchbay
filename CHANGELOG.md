@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-12
+
+### Fixed
+
+- Use the same dropdown style for MCP connection and transport selection, and show only enabled
+  agents in the connection dropdown.
+
 ## 0.10.0 — 2026-12-12
 
 ### Added

@@ -1,5 +1,5 @@
 import { Activity, Cable, Compass, Pencil, Plus, Trash2, Undo2, Unplug } from "lucide-react";
-import { type FormEvent, lazy, Suspense, useMemo, useState } from "react";
+import { type FormEvent, lazy, Suspense, useId, useMemo, useState } from "react";
 
 import {
     type Action,
@@ -15,6 +15,7 @@ import { AgentIcon } from "../components/ui/AgentIcon";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
+import { Select } from "../components/ui/Select";
 import { Switch } from "../components/ui/Switch";
 import type { Messages } from "../i18n";
 import { inputError } from "../i18n/errors";
@@ -56,11 +57,24 @@ export function Library({
         [busy, t.openCatalog],
     );
     const [server, setServer] = useState<Server | null>(null);
+    const connectionScopeId = useId();
     const [connectionAgent, setConnectionAgent] = useState("");
     const editedConnection = useMemo(
         () =>
             server ? { ...server, connection: connectionFor(server, connectionAgent) } : undefined,
         [server, connectionAgent],
+    );
+    const connectionScopes = useMemo<[string, string][]>(
+        () => [
+            ["", t.defaultConnection],
+            ...data.agents
+                .filter(
+                    (agent) =>
+                        agent.enabled && (agent.folder || server?.agent_connections?.[agent.id]),
+                )
+                .map((agent): [string, string] => [agent.id, agent.name]),
+        ],
+        [data.agents, server?.agent_connections, t.defaultConnection],
     );
     const [formError, setFormError] = useState("");
     const [projectConflict, setProjectConflict] = useState<Project[]>();
@@ -510,26 +524,16 @@ export function Library({
                     }}
                 >
                     {dialog === "edit" && server && (
-                        <label className="field">
-                            {t.connectionScope}
-                            <select
+                        <div className="field">
+                            <label htmlFor={connectionScopeId}>{t.connectionScope}</label>
+                            <Select
+                                id={connectionScopeId}
                                 value={connectionAgent}
                                 disabled={busy}
-                                onChange={(event) => setConnectionAgent(event.target.value)}
-                            >
-                                <option value="">{t.defaultConnection}</option>
-                                {data.agents
-                                    .filter(
-                                        (agent) =>
-                                            agent.folder || server.agent_connections?.[agent.id],
-                                    )
-                                    .map((agent) => (
-                                        <option key={agent.id} value={agent.id}>
-                                            {agent.name}
-                                        </option>
-                                    ))}
-                            </select>
-                        </label>
+                                options={connectionScopes}
+                                onChange={setConnectionAgent}
+                            />
+                        </div>
                     )}
                     {confirmation ? (
                         <p>{dialog === "release" ? t.confirmRelease : t.confirmRemove}</p>

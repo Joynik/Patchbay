@@ -696,7 +696,7 @@ test("reorders agent cards by dragging and keyboard and restores the order", asy
     await openSettings();
     await expect(cards).toHaveText(["Codex", "Pi", "Gemini"]);
     await expect(page.getByTitle("/fixture/.codex/config.toml")).toContainText("config.toml");
-    const icon = page.getByRole("region", { name: "Codex" }).locator('img[data-icon-theme="dark"]');
+    const icon = page.getByRole("region", { name: "Codex" }).locator(".agent-icon img");
     await expect(icon).toBeVisible();
     await expect
         .poll(() => icon.evaluate((image: HTMLImageElement) => image.naturalWidth))
@@ -989,18 +989,23 @@ test("sets an agent connection without changing the default connection", async (
     page,
 }) => {
     const agent = { ...codex, id: "claude_desktop", name: "Claude Desktop", supports_http: false };
+    const disabledAgent = { ...codex, id: "gemini", name: "Gemini CLI", enabled: false };
     const server = {
         ...fixtureServer,
         connection: { type: "http", url: "https://example.test/mcp" },
     } as const;
     const connection = { type: "stdio", command: "/usr/bin/true", args: [] } as const;
-    await desktop.open({ agents: [codex, agent], servers: [server] });
+    await desktop.open({ agents: [codex, agent, disabledAgent], servers: [server] });
     await page.getByRole("button", { name: "MCP", exact: true }).click();
     const assignment = page.getByRole("switch", { name: "Claude Desktop · fixture" });
     await expect(assignment).toBeDisabled();
     await page.getByRole("button", { name: "Edit server", exact: true }).click();
     const editor = page.getByRole("dialog");
-    await editor.getByLabel("Connection for").selectOption(agent.id);
+    const scope = editor.getByRole("combobox", { name: "Connection for" });
+    await expect(scope).toHaveText("Default connection");
+    await scope.click();
+    await expect(page.getByRole("option", { name: "Gemini CLI" })).toHaveCount(0);
+    await page.getByRole("option", { name: "Claude Desktop" }).click();
     await editor.getByRole("tab", { name: "JSON" }).click();
     await editor.locator("[data-server-json]").fill(JSON.stringify(connection));
     desktop.reply(
