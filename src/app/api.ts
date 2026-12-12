@@ -9,7 +9,7 @@ export type Connection =
     | { type: "http"; url: string; headers?: EnvHeaders }
     | { type: "sse"; url: string };
 
-export interface ServerDetails {
+interface ServerDetails {
     name: string;
     homepage?: string;
     documentation?: string;
@@ -25,6 +25,11 @@ export interface Server extends ServerDetails {
     key: string;
     enabled: boolean;
     agents: string[];
+    agent_connections?: Record<string, Connection>;
+}
+
+export function connectionFor(server: Server, agent: string): Connection {
+    return server.agent_connections?.[agent] ?? server.connection;
 }
 
 export type TextSize = "small" | "default" | "large";
@@ -35,7 +40,9 @@ export interface Agent {
     folder: string | null;
     display_folder?: string | null;
     rules_file?: string | null;
+    project_rules_file?: string | null;
     supports_hooks?: boolean;
+    project_only?: boolean;
     override_folder: string | null;
     config_file: string | null;
     enabled: boolean;
@@ -124,13 +131,15 @@ export interface Snapshot {
     theme: string;
     locale: string;
     text_size: TextSize;
-    issues: { agent: string; server: string; message: string }[];
+    undo_assignment?: { server: string; agent: string } | null;
+    issues: { agent: string; server: string; message: string; path?: string | null }[];
 }
 
 export type Action =
     | { type: "subagents"; action: SubagentAction }
     | ({ type: "add"; key: string; disabled?: boolean } & ServerDetails)
     | ({ type: "edit"; server: string } & ServerDetails)
+    | { type: "agent_connection"; server: string; agent: string; connection: Connection | null }
     | { type: "remove"; server: string }
     | { type: "release"; server: string }
     | { type: "global"; server: string; enabled: boolean }
@@ -148,7 +157,9 @@ export type Action =
     | { type: "save_project"; id: string | null; name: string; folder: string }
     | { type: "remove_project"; id: string }
     | { type: "project_assign"; project: string; server: string; agent: string; enabled: boolean }
-    | { type: "retry" };
+    | { type: "undo_assignment" }
+    | { type: "retry" }
+    | { type: "retry_assignment"; server: string; agent: string };
 
 export interface AgentMcpSection {
     path: string;

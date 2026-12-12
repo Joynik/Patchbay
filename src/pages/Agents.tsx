@@ -188,12 +188,14 @@ export function Agents({
                                 >
                                     {agent.display_folder ?? agent.folder ?? t.missing}
                                 </p>
-                                <AgentMcpPreview
-                                    agent={agent}
-                                    busy={busy}
-                                    locale={data.locale}
-                                    t={t}
-                                />
+                                {!agent.project_only && (
+                                    <AgentMcpPreview
+                                        agent={agent}
+                                        busy={busy}
+                                        locale={data.locale}
+                                        t={t}
+                                    />
+                                )}
                                 <button
                                     className="icon-button"
                                     title={t.setFolder}

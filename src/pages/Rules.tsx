@@ -7,26 +7,43 @@ import type { Messages } from "../i18n";
 import { backendError } from "../i18n/errors";
 import { AgentTabs } from "./resources/AgentTabs";
 
-export function Rules({ data, t }: { data: Snapshot; t: Messages }) {
+export function Rules({ data, t, project }: { data: Snapshot; t: Messages; project?: string }) {
     const agents = useMemo(
-        () => data.agents.filter((agent) => agent.enabled && agent.folder && agent.rules_file),
-        [data.agents],
+        () =>
+            data.agents.filter((agent) =>
+                project
+                    ? agent.project_rules_file
+                    : agent.enabled && agent.folder && agent.rules_file,
+            ),
+        [data.agents, project],
     );
     return (
         <AgentTabs agents={agents} preserveDrafts t={t}>
-            {(agent) => <RuleEditor agent={agent.id} locale={data.locale} t={t} />}
+            {(agent) => (
+                <RuleEditor agent={agent.id} locale={data.locale} t={t} project={project} />
+            )}
         </AgentTabs>
     );
 }
 
-function RuleEditor({ agent, locale, t }: { agent: string; locale: string; t: Messages }) {
+function RuleEditor({
+    agent,
+    locale,
+    t,
+    project,
+}: {
+    agent: string;
+    locale: string;
+    t: Messages;
+    project?: string;
+}) {
     const [document, setDocument] = useState<RuleDocument>();
     const [text, setText] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     useEffect(() => {
         let current = true;
-        void readRules(agent)
+        void readRules(agent, project)
             .then((result) => {
                 if (current) {
                     setDocument(result);
@@ -42,12 +59,12 @@ function RuleEditor({ agent, locale, t }: { agent: string; locale: string; t: Me
         return () => {
             current = false;
         };
-    }, [agent]);
+    }, [agent, project]);
 
     async function refresh() {
         setPending(true);
         try {
-            const result = await readRules(agent);
+            const result = await readRules(agent, project);
             setDocument(result);
             setText(result.text ?? "");
         } catch (cause) {
@@ -63,7 +80,7 @@ function RuleEditor({ agent, locale, t }: { agent: string; locale: string; t: Me
         }
         setPending(true);
         try {
-            const result = await saveRules(agent, document.revision, text);
+            const result = await saveRules(agent, document.revision, text, project);
             setDocument(result);
             setText(result.text ?? "");
         } catch (cause) {

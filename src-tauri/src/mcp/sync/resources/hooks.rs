@@ -83,6 +83,29 @@ struct AppliedHookCounts {
 }
 
 impl Workspace {
+    pub(in crate::mcp::sync) fn check_project_hooks(&self, folder: &Path) -> Result<(), String> {
+        let store: ManagedHooks = storage::load(&self.config.join("hooks.json"))?;
+        let has_hooks = self.definitions.iter().any(|agent| {
+            let Some(paths) = &agent.hooks else {
+                return false;
+            };
+            let path = folder.join(&paths.project);
+            if self
+                .folder(agent)
+                .is_some_and(|global| global.join(&paths.global) == path)
+            {
+                return false;
+            }
+            store
+                .get(path.to_string_lossy().as_ref())
+                .is_some_and(|hooks| !hooks.is_empty())
+        });
+        if has_hooks {
+            return Err("Remove or release the project's managed hooks first".into());
+        }
+        Ok(())
+    }
+
     pub(in crate::mcp::sync) fn supports_hooks(&self, definition: &Definition) -> bool {
         definition.hooks.is_some()
             && (definition.id != "pi"
@@ -707,11 +730,14 @@ pub fn read_hooks(
     project: Option<String>,
 ) -> Result<HookView, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let view = view(
-        workspace.hooks_path(&agent, project.as_deref())?,
-        &workspace.config.join("hooks.json"),
-    )?;
-    display_view(view, &workspace, project.as_deref())
+    let result = (|| {
+        let view = view(
+            workspace.hooks_path(&agent, project.as_deref())?,
+            &workspace.config.join("hooks.json"),
+        )?;
+        display_view(view, &workspace, project.as_deref())
+    })();
+    workspace.report_error("Hook configuration could not be read", result)
 }
 
 #[tauri::command]
@@ -723,14 +749,17 @@ pub fn edit_hooks(
     action: Edit,
 ) -> Result<HookView, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let view = edit_config(
-        workspace.hooks_path(&agent, project.as_deref())?,
-        &workspace.config.join("hooks.json"),
-        &revision,
-        action,
-        (agent == "pi").then_some(project.is_some()),
-    )?;
-    display_view(view, &workspace, project.as_deref())
+    let result = (|| {
+        let view = edit_config(
+            workspace.hooks_path(&agent, project.as_deref())?,
+            &workspace.config.join("hooks.json"),
+            &revision,
+            action,
+            (agent == "pi").then_some(project.is_some()),
+        )?;
+        display_view(view, &workspace, project.as_deref())
+    })();
+    workspace.report_error("Hook configuration change failed", result)
 }
 
 #[cfg(test)]

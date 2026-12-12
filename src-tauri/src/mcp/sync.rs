@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     agents::{self, Definition},
-    storage,
+    error_log, storage,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -72,7 +72,9 @@ pub struct AgentView {
     folder: Option<PathBuf>,
     display_folder: Option<PathBuf>,
     rules_file: Option<String>,
+    project_rules_file: Option<String>,
     supports_hooks: bool,
+    project_only: bool,
     override_folder: Option<PathBuf>,
     config_file: Option<PathBuf>,
     enabled: bool,
@@ -100,6 +102,21 @@ pub struct Snapshot {
     format_markdown: bool,
     formatter_available: bool,
     issues: Vec<Issue>,
+    undo_assignment: Option<UndoAssignment>,
+}
+
+#[derive(Clone, Serialize)]
+struct UndoAssignment {
+    server: String,
+    agent: String,
+    #[serde(skip)]
+    enabled: bool,
+    #[serde(skip)]
+    path: PathBuf,
+    #[serde(skip)]
+    expected: Option<String>,
+    #[serde(skip)]
+    connection: Connection,
 }
 
 #[derive(Serialize)]
@@ -107,6 +124,7 @@ struct Issue {
     agent: String,
     server: String,
     message: String,
+    path: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +148,11 @@ pub enum Action {
         homepage: Option<String>,
         documentation: Option<String>,
         connection: Connection,
+    },
+    AgentConnection {
+        server: String,
+        agent: String,
+        connection: Option<Connection>,
     },
     Remove {
         server: String,
@@ -198,36 +221,49 @@ pub enum Action {
         agent: String,
         enabled: bool,
     },
+    UndoAssignment,
     Retry,
+    RetryAssignment {
+        server: String,
+        agent: String,
+    },
 }
 
 const MCP_FILE: &str = "mcp.json";
 const SETTINGS_FILE: &str = "settings.json";
 const PROJECT_FILE: &str = "project.json";
+const APPLIED_FILE: &str = "applied.json";
 
 pub struct Workspace {
     home: PathBuf,
-    data: PathBuf,
     config: PathBuf,
     definitions: Vec<Definition>,
     library: Library,
     local: Local,
     applied: AppliedMap,
     issues: Vec<Issue>,
+    undo_assignment: Option<UndoAssignment>,
     projects: Vec<projects::Project>,
     subagents: subagents::Store,
 }
 
 impl Workspace {
-    pub fn open(home: PathBuf, data: PathBuf) -> Result<Self, String> {
-        fs::create_dir_all(&data).map_err(|error| error.to_string())?;
+    pub fn open(home: PathBuf, legacy_data: PathBuf) -> Result<Self, String> {
         let config = home.join(".config/patchbay");
-        fs::create_dir_all(&config).map_err(|error| error.to_string())?;
-        let applied = storage::load(&data.join("applied.json"))?;
-        let library = load_library(&config)?;
+        if let Err(error) = error_log::prepare(&config) {
+            eprintln!("Could not create the Patchbay logs directory: {error}");
+        }
+        let result = Self::open_config(home, &config, &legacy_data);
+        error_log::report(&config, "Workspace startup failed", result)
+    }
+
+    fn open_config(home: PathBuf, config: &Path, legacy_data: &Path) -> Result<Self, String> {
+        fs::create_dir_all(config).map_err(|error| error.to_string())?;
+        let applied = load_applied(config, legacy_data)?;
+        let library = load_library(config)?;
         let local = storage::load(&config.join(SETTINGS_FILE))?;
         let projects = storage::load(&config.join(PROJECT_FILE))?;
-        let subagents = subagents::Store::load(&config)?;
+        let subagents = subagents::Store::load(config)?;
         storage::create_json_if_missing(&config.join(MCP_FILE), &library)?;
         storage::create_json_if_missing(&config.join(SETTINGS_FILE), &local)?;
         storage::create_json_if_missing(&config.join(PROJECT_FILE), &projects)?;
@@ -237,11 +273,11 @@ impl Workspace {
             applied,
             projects,
             subagents,
-            data,
-            config,
+            config: config.into(),
             definitions: agents::definitions()?,
             library,
             issues: Vec::new(),
+            undo_assignment: None,
         };
         workspace.reconcile(false);
         Ok(workspace)
@@ -303,7 +339,15 @@ impl Workspace {
     }
 
     fn save_applied(&self) -> Result<(), String> {
-        storage::save(&self.data.join("applied.json"), &self.applied)
+        storage::save(&self.config.join(APPLIED_FILE), &self.applied)
+    }
+
+    pub(crate) fn report_error<T, E>(
+        &self,
+        operation: &'static str,
+        result: Result<T, E>,
+    ) -> Result<T, E> {
+        error_log::report(&self.config, operation, result)
     }
 
     pub fn probe_connection(&self, id: &str) -> Result<Connection, String> {
@@ -326,7 +370,7 @@ impl Workspace {
     fn reload(&mut self) -> Result<(), String> {
         let library = load_library(&self.config)?;
         let local = storage::load(&self.config.join(SETTINGS_FILE))?;
-        let applied = storage::load(&self.data.join("applied.json"))?;
+        let applied = storage::load(&self.config.join(APPLIED_FILE))?;
         self.projects = storage::load(&self.config.join(PROJECT_FILE))?;
         self.subagents = subagents::Store::load(&self.config)?;
         self.library = library;
@@ -370,7 +414,9 @@ impl Workspace {
                     folder: folder.clone(),
                     display_folder: folder.as_deref().map(|path| home_relative(path, &self.home)),
                     rules_file: definition.rules.clone(),
+                    project_rules_file: definition.project_rules.clone(),
                     supports_hooks: self.supports_hooks(definition),
+                    project_only: false,
                     override_folder: state.and_then(|state| state.folder.clone()),
                     config_file: None,
                     enabled: state.is_some_and(|state| state.enabled),
@@ -384,10 +430,11 @@ impl Workspace {
                 };
                 let result = (|| -> Result<(), String> {
                     let adapter = adapters::get(&definition.adapter)?;
+                    view.project_only = !adapter.supports_global();
                     view.supports_http = adapter.supports_http();
                     view.supports_sse = adapter.supports_sse();
                     view.supports_env_headers = adapter.supports_env_headers();
-                    let Some(folder) = folder else {
+                    let Some(folder) = folder.filter(|_| adapter.supports_global()) else {
                         return Ok(());
                     };
                     let path = config_path(adapter, &folder, &self.home)?;
@@ -469,6 +516,7 @@ impl Workspace {
             sections: self.local.sections,
             format_markdown: self.local.format_markdown,
             formatter_available: resources::rules::rumdl_path().is_some(),
+            undo_assignment: self.undo_assignment.clone(),
             issues: self
                 .issues
                 .iter()
@@ -476,6 +524,7 @@ impl Workspace {
                     agent: issue.agent.clone(),
                     server: issue.server.clone(),
                     message: issue.message.clone(),
+                    path: issue.path.clone(),
                 })
                 .collect(),
         }
@@ -484,7 +533,21 @@ impl Workspace {
     pub fn change(&mut self, action: Action) -> Result<Snapshot, String> {
         // Reload durable state after a previous partial failure.
         self.reload()?;
-        let mut sync = true;
+        if matches!(action, Action::UndoAssignment) {
+            return self.undo_assignment();
+        }
+        let mut undo_target = None;
+        let scope = match &action {
+            Action::Global { server, .. } => Some((Some(server.clone()), None)),
+            Action::Assign { server, agent, .. } | Action::RetryAssignment { server, agent } => {
+                Some((Some(server.clone()), Some(agent.clone())))
+            }
+            Action::Manage { agent, .. } | Action::Folder { agent, .. } => {
+                Some((None, Some(agent.clone())))
+            }
+            Action::Retry => Some((None, None)),
+            _ => None,
+        };
         match action {
             Action::Subagents { action } => {
                 self.change_subagents(action)?;
@@ -512,10 +575,10 @@ impl Workspace {
                     homepage: validate_link(homepage)?.unwrap_or_default(),
                     documentation: validate_link(documentation)?.unwrap_or_default(),
                     connection,
+                    agent_connections: BTreeMap::new(),
                     enabled: !disabled,
                     agents: BTreeSet::new(),
                 });
-                sync = false;
             }
             Action::Edit {
                 server,
@@ -532,11 +595,14 @@ impl Workspace {
                     .ok_or("Unknown server")?;
                 connection.validate_input(Some(&item.connection))?;
                 let changed = item.connection != connection;
-                if changed {
-                    self.check_project_assignments(&server, None)?;
-                }
+                let mut targets = Vec::new();
                 if changed {
                     for definition in &self.definitions {
+                        if item.agent_connections.contains_key(&definition.id) {
+                            continue;
+                        }
+                        self.check_project_assignments(&server, Some(&definition.id))?;
+                        targets.push(definition.id.clone());
                         let imported = self
                             .applied
                             .get(&server)
@@ -580,19 +646,25 @@ impl Workspace {
                     item.documentation = documentation;
                 }
                 item.connection = connection;
-                let item = item.clone();
                 storage::save(&self.config.join(MCP_FILE), &self.library)?;
-                if changed {
-                    self.issues.retain(|issue| issue.server != server);
-                    self.reconcile_server(&item, true);
+                for agent in targets {
+                    self.reconcile_scope(Some(&server), Some(&agent), true);
                 }
+                return Ok(self.snapshot());
+            }
+            Action::AgentConnection {
+                server,
+                agent,
+                connection,
+            } => {
+                self.set_agent_connection(&server, &agent, connection)?;
                 return Ok(self.snapshot());
             }
             Action::Remove { server } => {
                 self.check_project_assignments(&server, None)?;
                 self.server_mut(&server)?.enabled = false;
                 storage::save(&self.config.join(MCP_FILE), &self.library)?;
-                self.reconcile(true);
+                self.reconcile_scope(Some(&server), None, true);
                 if self.issues.iter().any(|issue| issue.server == server) {
                     return Ok(self.snapshot());
                 }
@@ -632,6 +704,9 @@ impl Workspace {
                 enabled,
             } => {
                 let adapter = adapters::get(&self.definition(&agent)?.adapter)?;
+                if enabled && !adapter.supports_global() {
+                    return Err("This agent supports only project MCP assignments".into());
+                }
                 if enabled
                     && self
                         .library
@@ -641,17 +716,24 @@ impl Workspace {
                 {
                     self.check_project_assignments(&server, Some(&agent))?;
                 }
+                let agent_enabled = self
+                    .local
+                    .agents
+                    .get(&agent)
+                    .is_some_and(|state| state.enabled);
                 let item = self.server_mut(&server)?;
                 if enabled {
-                    if !adapter.supports(&item.connection) {
+                    if !adapter.supports(item.connection_for(&agent)) {
                         return Err(
                             "This agent does not support this transport in its local configuration"
                                 .into(),
                         );
                     }
-                    item.agents.insert(agent);
-                } else {
-                    item.agents.remove(&agent);
+                    if item.agents.insert(agent.clone()) && item.enabled && agent_enabled {
+                        undo_target = Some((server, agent, false));
+                    }
+                } else if item.agents.remove(&agent) && item.enabled && agent_enabled {
+                    undo_target = Some((server, agent, true));
                 }
             }
             Action::Manage { agent, enabled } => {
@@ -660,9 +742,11 @@ impl Workspace {
                     let folder = self
                         .folder(definition)
                         .ok_or("Agent settings folder not found")?;
-                    let path =
-                        config_path(adapters::get(&definition.adapter)?, &folder, &self.home)?;
-                    self.check_config_owner(&agent, &path)?;
+                    let adapter = adapters::get(&definition.adapter)?;
+                    if adapter.supports_global() {
+                        let path = config_path(adapter, &folder, &self.home)?;
+                        self.check_config_owner(&agent, &path)?;
+                    }
                 }
                 self.local.agents.entry(agent).or_default().enabled = enabled;
             }
@@ -681,9 +765,11 @@ impl Workspace {
                     .is_some_and(|state| state.enabled)
                     && let Some(resolved) = definition.folder(&self.home, folder.as_deref())
                 {
-                    let path =
-                        config_path(adapters::get(&definition.adapter)?, &resolved, &self.home)?;
-                    self.check_config_owner(&agent, &path)?;
+                    let adapter = adapters::get(&definition.adapter)?;
+                    if adapter.supports_global() {
+                        let path = config_path(adapter, &resolved, &self.home)?;
+                        self.check_config_owner(&agent, &path)?;
+                    }
                 }
                 self.local.agents.entry(agent).or_default().folder = folder;
             }
@@ -697,7 +783,6 @@ impl Workspace {
                     return Err(error);
                 }
                 self.save_applied()?;
-                sync = false;
             }
             Action::RemoveDiscovered { key, targets } => {
                 self.remove_discovered(&key, &targets)?;
@@ -737,22 +822,18 @@ impl Workspace {
                 }
                 self.local.theme = theme;
                 self.local.locale = locale;
-                sync = false;
             }
             Action::Sections { sections } => {
                 self.local.sections = sections;
-                sync = false;
             }
             Action::FormatMarkdown { enabled } => {
                 if enabled && resources::rules::rumdl_path().is_none() {
                     return Err("rumdl is not installed".into());
                 }
                 self.local.format_markdown = enabled;
-                sync = false;
             }
             Action::TextSize { size } => {
                 self.local.text_size = size;
-                sync = false;
             }
             Action::AgentOrder { ids } => {
                 let expected: BTreeSet<_> =
@@ -761,9 +842,15 @@ impl Workspace {
                     return Err("Agent order must contain every agent exactly once".into());
                 }
                 self.local.agent_order = ids;
-                sync = false;
             }
+            Action::UndoAssignment => unreachable!(),
             Action::Retry => {}
+            Action::RetryAssignment { server, agent } => {
+                self.definition(&agent)?;
+                self.server_mut(&server)?;
+                self.reconcile_scope(Some(&server), Some(&agent), true);
+                return Ok(self.snapshot());
+            }
             Action::SaveProject { id, name, folder } => {
                 self.save_project(id, name, folder)?;
                 return self.refresh();
@@ -784,8 +871,11 @@ impl Workspace {
         }
         storage::save(&self.config.join(MCP_FILE), &self.library)?;
         storage::save(&self.config.join(SETTINGS_FILE), &self.local)?;
-        if sync {
-            self.reconcile(true);
+        if let Some((server, agent)) = scope {
+            self.reconcile_scope(server.as_deref(), agent.as_deref(), true);
+        }
+        if let Some((server, agent, enabled)) = undo_target {
+            self.undo_assignment = self.record_assignment_undo(server, agent, enabled);
         }
         Ok(self.snapshot())
     }
@@ -1039,7 +1129,7 @@ impl Workspace {
             .iter_mut()
             .find(|server| server.key == key)
         {
-            if existing.connection != connection {
+            if existing.connection_for(agent) != &connection {
                 return Err("This key belongs to a different library server".into());
             }
             if self
@@ -1069,6 +1159,7 @@ impl Workspace {
                 documentation: String::new(),
                 enabled,
                 connection,
+                agent_connections: BTreeMap::new(),
                 agents: BTreeSet::from([agent.into()]),
             });
             id
@@ -1087,26 +1178,171 @@ impl Workspace {
         Ok(())
     }
 
+    fn record_assignment_undo(
+        &self,
+        server: String,
+        agent: String,
+        enabled: bool,
+    ) -> Option<UndoAssignment> {
+        if self
+            .issues
+            .iter()
+            .any(|issue| issue.server == server && issue.agent == agent)
+        {
+            return None;
+        }
+        let applied = self.applied.get(&server)?.get(&agent)?;
+        let item = self.library.servers.iter().find(|item| item.id == server)?;
+        Some(UndoAssignment {
+            path: applied.path.clone(),
+            expected: applied.expected.clone(),
+            connection: item.connection_for(&agent).clone(),
+            server,
+            agent,
+            enabled,
+        })
+    }
+
+    fn undo_assignment(&mut self) -> Result<Snapshot, String> {
+        let undo = self
+            .undo_assignment
+            .clone()
+            .ok_or("No MCP assignment to undo")?;
+        let item = self
+            .library
+            .servers
+            .iter()
+            .find(|item| item.id == undo.server)
+            .ok_or("MCP assignment changed since the last update")?;
+        let definition = self.definition(&undo.agent)?;
+        let adapter = adapters::get(&definition.adapter)?;
+        let folder = self
+            .folder(definition)
+            .ok_or("Agent settings folder not found")?;
+        let managed = self
+            .local
+            .agents
+            .get(&undo.agent)
+            .is_some_and(|state| state.enabled);
+        let path = config_path(adapter, &folder, &self.home)?;
+        let additional = additional_config_paths(adapter, &folder, &path)?;
+        let current = storage::read(&undo.path)?;
+        let entries = adapter.read(current.as_deref().unwrap_or_default())?;
+        let hash = entries.get(&item.key).map(storage::fingerprint);
+        if !managed
+            || !item.enabled
+            || item.agents.contains(&undo.agent) == undo.enabled
+            || item.connection_for(&undo.agent) != &undo.connection
+            || (path != undo.path && !additional.contains(&undo.path))
+            || hash != undo.expected
+        {
+            return Err("MCP assignment changed since the last update".into());
+        }
+        if undo.enabled {
+            self.check_project_assignments(&undo.server, Some(&undo.agent))?;
+            self.check_config_owner(&undo.agent, &undo.path)?;
+        }
+        self.apply(&item.clone(), &undo.agent, false)?;
+        self.change(Action::Assign {
+            server: undo.server,
+            agent: undo.agent,
+            enabled: undo.enabled,
+        })?;
+        self.undo_assignment = None;
+        Ok(self.snapshot())
+    }
+
+    fn set_agent_connection(
+        &mut self,
+        server: &str,
+        agent: &str,
+        connection: Option<Connection>,
+    ) -> Result<(), String> {
+        let definition = self.definition(agent)?;
+        let adapter = adapters::get(&definition.adapter)?;
+        let item = self
+            .library
+            .servers
+            .iter()
+            .find(|item| item.id == server)
+            .ok_or("Unknown server")?;
+        let desired = connection.as_ref().unwrap_or(&item.connection);
+        let previous = item.connection_for(agent);
+        let changed = desired != previous;
+        if let Some(connection) = &connection {
+            connection.validate_input(Some(previous))?;
+            if !adapter.supports(connection) {
+                return Err(
+                    "This agent does not support this transport in its local configuration".into(),
+                );
+            }
+        }
+        if changed {
+            self.check_project_assignments(server, Some(agent))?;
+            if item.agents.contains(agent) && !adapter.supports(desired) {
+                return Err(
+                    "This agent does not support this transport in its local configuration".into(),
+                );
+            }
+            if let Some(imported) = self
+                .applied
+                .get(server)
+                .and_then(|records| records.get(agent))
+                .and_then(|record| record.imported.as_ref())
+            {
+                edit_imported_connection(adapter, imported, desired)?;
+            }
+        }
+        let item = self.server_mut(server)?;
+        if let Some(connection) = connection {
+            item.agent_connections.insert(agent.into(), connection);
+        } else {
+            item.agent_connections.remove(agent);
+        }
+        storage::save(&self.config.join(MCP_FILE), &self.library)?;
+        if changed {
+            self.reconcile_scope(Some(server), Some(agent), true);
+        }
+        Ok(())
+    }
+
     fn reconcile(&mut self, write: bool) {
-        self.issues.clear();
-        for server in self.library.servers.clone() {
-            self.reconcile_server(&server, write);
+        self.reconcile_scope(None, None, write);
+    }
+
+    fn reconcile_scope(&mut self, server: Option<&str>, agent: Option<&str>, write: bool) {
+        self.issues.retain(|issue| {
+            !server.is_none_or(|id| issue.server == id) || !agent.is_none_or(|id| issue.agent == id)
+        });
+        for item in self.library.servers.clone() {
+            if server.is_none_or(|id| item.id == id) {
+                self.reconcile_server(&item, agent, write);
+            }
         }
     }
 
-    fn reconcile_server(&mut self, server: &Server, write: bool) {
+    fn reconcile_server(&mut self, server: &Server, agent: Option<&str>, write: bool) {
         let mut targets = server.agents.clone();
         if let Some(records) = self.applied.get(&server.id) {
             targets.extend(records.keys().cloned());
         }
-        for agent in targets {
-            if self.definition(&agent).is_err() {
+        for target in targets {
+            if agent.is_some_and(|id| target != id) || self.definition(&target).is_err() {
                 continue;
             }
-            if let Err(message) = self.apply(server, &agent, write) {
+            if let Err(message) = self.apply(server, &target, write) {
+                if write {
+                    error_log::record(&self.config, "MCP assignment could not be applied");
+                }
+                let path = self
+                    .applied
+                    .get(&server.id)
+                    .and_then(|agents| agents.get(&target))
+                    .map(|record| record.path.clone());
                 self.issues.push(Issue {
+                    path,
                     server: server.id.clone(),
-                    agent,
+                    agent: target,
                     message,
                 });
             }
@@ -1175,17 +1411,16 @@ impl Workspace {
             );
         }
         let imported = previous.and_then(|record| record.imported);
+        let connection = server.connection_for(agent);
         let value = if wanted {
-            if !adapter.supports(&server.connection) {
+            if !adapter.supports(connection) {
                 return Err("This transport is unavailable for this agent".into());
             }
             Some(match imported.as_ref() {
-                Some(value) => activate_native(edit_imported_connection(
-                    adapter,
-                    value,
-                    &server.connection,
-                )?),
-                None => adapter.encode(&server.connection)?,
+                Some(value) => {
+                    activate_native(edit_imported_connection(adapter, value, connection)?)
+                }
+                None => adapter.encode(connection)?,
             })
         } else {
             None
@@ -1259,6 +1494,36 @@ impl Workspace {
             self.save_applied()?;
         }
         Ok(())
+    }
+}
+
+fn load_applied(config: &Path, legacy_data: &Path) -> Result<AppliedMap, String> {
+    use std::io::ErrorKind;
+
+    let destination = config.join(APPLIED_FILE);
+    if let Some(source) = storage::read(&destination)? {
+        return serde_json::from_str(&source).map_err(|error| error.to_string());
+    }
+    let legacy = legacy_data.join(APPLIED_FILE);
+    let Some(source) = storage::read(&legacy)? else {
+        return Ok(AppliedMap::default());
+    };
+    let applied = serde_json::from_str(&source).map_err(|error| error.to_string())?;
+    match storage::create_new(&destination, &source) {
+        Ok(()) => {
+            // Keep the old copy if another process changed it during the migration.
+            if storage::read(&legacy).ok().flatten().as_deref() == Some(source.as_str())
+                && let Err(error) = fs::remove_file(&legacy)
+                && error.kind() != ErrorKind::NotFound
+            {
+                error_log::record(config, "Legacy MCP state could not be removed");
+            }
+            Ok(applied)
+        }
+        Err(error) => match storage::read(&destination)? {
+            Some(source) => serde_json::from_str(&source).map_err(|error| error.to_string()),
+            None => Err(error),
+        },
     }
 }
 
@@ -1373,6 +1638,9 @@ fn activate_native(mut value: Value) -> Value {
 }
 
 fn config_path(adapter: &dyn Adapter, folder: &Path, home: &Path) -> Result<PathBuf, String> {
+    if !adapter.supports_global() {
+        return Err("This agent supports only project MCP assignments".into());
+    }
     let path = adapter.path(folder, home);
     resolve_config_path(path)
 }

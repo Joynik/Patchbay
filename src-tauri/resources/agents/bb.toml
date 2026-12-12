@@ -1,0 +1,7 @@
+id = "bb"
+name = "bb"
+adapter = "bb"
+
+[[paths.macos]]
+root = "$HOME"
+folder = ".bb"

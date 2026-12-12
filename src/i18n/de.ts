@@ -44,6 +44,10 @@ export const de = {
     hooksHandlersHint:
         "Gib ein JSON-Array ein. Ein command-Handler legt den Befehl für das ausgewählte Ereignis fest.",
     hooksInvalid: "Gib ein gültiges JSON-Array mit mindestens einem Handler ein.",
+    connectionScope: "Verbindung für",
+    defaultConnection: "Standardverbindung",
+    projectRules: "Projektregeln",
+    undoAssignment: "MCP-Zuweisung rückgängig machen",
     rules: "Regeln",
     hooks: "Hooks",
     collapseSidebar: "Seitenleiste einklappen",
@@ -175,6 +179,7 @@ export const de = {
     globallyEnabled: "Global aktiviert",
     projectClaudeDisabled: "In Claude Code deaktiviert. Zum Aktivieren in diesem Projekt klicken.",
     projectApproval: "Bestätigung in Claude Code erforderlich",
+    projectRemoveAssignment: "Projektzuweisung entfernen",
     projectMissing: "Projekteintrag fehlt. Zum Wiederherstellen klicken.",
     projectAssignmentConflict: "MCP ist Projekten zugewiesen",
     projectAssignmentConflictHelp:
@@ -263,6 +268,7 @@ export const de = {
         "Die Einstellungen für die MCP-ID {id} unterscheiden sich in den OpenCode-Dateien.",
     errorMissingFolder: "Der Einstellungsordner oder die Konfigurationsdatei wurde nicht gefunden.",
     errorAccess: "Der Zugriff auf die Konfigurationsdatei wurde verweigert.",
+    errorProjectHooks: "Entferne zuerst die verwalteten Hooks des Projekts oder gib sie frei.",
     errorProjectConflict: "Diese Aktion steht im Konflikt mit einer MCP-Zuweisung im Projekt.",
     errorRequired: "Füllen Sie das Pflichtfeld aus.",
     errorInvalidUrl: "Geben Sie eine gültige HTTP(S)-Adresse ein.",

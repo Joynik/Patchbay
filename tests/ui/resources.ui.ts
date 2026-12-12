@@ -25,6 +25,10 @@ test("creates a missing rules file and shows the formatted result", async ({ des
     await expect(page.getByText(display_path)).toBeVisible();
     await expect(page.getByRole("tab", { name: "Claude Code" })).toHaveCount(0);
     await editor.fill("# Rules   ");
+    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+    await expect(editor).toBeHidden();
+    await page.getByRole("button", { name: "Rules", exact: true }).click();
+    await expect(editor).toHaveValue("# Rules   ");
     desktop.resourceReply(
         "save_rules",
         { agent: "codex", revision: "new", text: "# Rules   " },

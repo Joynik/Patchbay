@@ -67,18 +67,16 @@ impl Workspace {
             return Err("This folder is already in Projects".into());
         }
         if let Some(id) = id {
-            let project = self
+            let index = self
                 .projects
-                .iter_mut()
-                .find(|project| project.id == id)
+                .iter()
+                .position(|project| project.id == id)
                 .ok_or("Unknown project")?;
-            if project.folder != folder
-                && (!project.assignments.is_empty() || self.subagents.uses_project(&project.id))
-            {
-                return Err(
-                    "Remove the project's MCP assignments before changing its folder".into(),
-                );
+            let project = &self.projects[index];
+            if project.folder != folder {
+                self.check_project_resources(project)?;
             }
+            let project = &mut self.projects[index];
             project.name = name.into();
             project.folder = folder;
         } else {
@@ -98,11 +96,16 @@ impl Workspace {
             .iter()
             .position(|project| project.id == id)
             .ok_or("Unknown project")?;
-        if !self.projects[index].assignments.is_empty() || self.subagents.uses_project(id) {
-            return Err("Remove the project's MCP assignments before deleting the project".into());
-        }
+        self.check_project_resources(&self.projects[index])?;
         self.projects.remove(index);
         self.save_projects()
+    }
+
+    fn check_project_resources(&self, project: &Project) -> Result<(), String> {
+        if !project.assignments.is_empty() || self.subagents.uses_project(&project.id) {
+            return Err("Remove the project's MCP and subagent assignments first".into());
+        }
+        self.check_project_hooks(&project.folder)
     }
 
     pub(super) fn check_project_assignments(
@@ -229,19 +232,21 @@ impl Workspace {
             {
                 return Err("Enable the agent in Settings first".into());
             }
-            if !adapter.supports(&item.connection) {
+            if !adapter.supports(item.connection_for(agent)) {
                 return Err(
                     "This agent does not support this transport in its local configuration".into(),
                 );
             }
-            if let Some(folder) = self.folder(definition) {
+            if adapter.supports_global()
+                && let Some(folder) = self.folder(definition)
+            {
                 let global = config_path(adapter, &folder, &self.home)?;
                 let source = storage::read(&global)?.unwrap_or_default();
                 let entries = adapter.read(&source)?;
                 if let Some(value) = entries.get(&item.key).filter(|value| native_enabled(value)) {
                     if agent == "claude_code"
                         && recorded.is_none()
-                        && adapter.decode(value).as_ref() == Some(&item.connection)
+                        && adapter.decode(value).as_ref() == Some(item.connection_for(agent))
                         && !adapter
                             .read(&storage::read(&path)?.unwrap_or_default())?
                             .contains_key(&item.key)
@@ -285,7 +290,7 @@ impl Workspace {
             ));
         }
         let value = if enabled {
-            Some(adapter.encode(&item.connection)?)
+            Some(adapter.encode(item.connection_for(agent))?)
         } else {
             None
         };
@@ -422,7 +427,7 @@ impl Workspace {
                                 }
                                 (None, None)
                                     if global.is_some_and(|value| {
-                                        value.as_ref() != Some(&server.connection)
+                                        value.as_ref() != Some(server.connection_for(&agent.id))
                                     }) =>
                                 {
                                     (

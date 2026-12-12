@@ -44,6 +44,10 @@ export const es = {
     hooksHandlersHint:
         "Introduce un array JSON. Un manejador command especifica el comando para el evento seleccionado.",
     hooksInvalid: "Introduce un array JSON válido con al menos un manejador.",
+    connectionScope: "Conexión para",
+    defaultConnection: "Conexión predeterminada",
+    projectRules: "Reglas del proyecto",
+    undoAssignment: "Deshacer asignación MCP",
     rules: "Reglas",
     hooks: "Hooks",
     collapseSidebar: "Contraer barra lateral",
@@ -174,6 +178,7 @@ export const es = {
     globallyEnabled: "Activado globalmente",
     projectClaudeDisabled: "Desactivado en Claude Code. Haz clic para activarlo en este proyecto.",
     projectApproval: "Requiere aprobación en Claude Code",
+    projectRemoveAssignment: "Quitar la asignación del proyecto",
     projectMissing: "Falta la entrada. Haz clic para restaurarla.",
     projectAssignmentConflict: "El MCP está asignado a proyectos",
     projectAssignmentConflictHelp:
@@ -258,6 +263,7 @@ export const es = {
         "Los archivos de OpenCode tienen configuraciones distintas para el ID de MCP {id}.",
     errorMissingFolder: "No se encontró la carpeta de ajustes o el archivo de configuración.",
     errorAccess: "Se denegó el acceso al archivo de configuración.",
+    errorProjectHooks: "Elimina los hooks gestionados del proyecto o deja de gestionarlos primero.",
     errorProjectConflict: "Esta acción entra en conflicto con una asignación MCP del proyecto.",
     errorRequired: "Rellena el campo obligatorio.",
     errorInvalidUrl: "Introduce una URL HTTP o HTTPS válida.",

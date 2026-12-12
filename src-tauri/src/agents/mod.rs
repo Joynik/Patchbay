@@ -10,6 +10,7 @@ pub struct Definition {
     pub name: String,
     pub adapter: String,
     pub rules: Option<String>,
+    pub project_rules: Option<String>,
     pub hooks: Option<HookPaths>,
     pub paths: BTreeMap<String, Vec<SearchPath>>,
 }
@@ -37,6 +38,7 @@ const CONFIGS: &[&str] = &[
     include_str!("../../resources/agents/oh_my_pi.toml"),
     include_str!("../../resources/agents/hermes.toml"),
     include_str!("../../resources/agents/deepseek_harness.toml"),
+    include_str!("../../resources/agents/bb.toml"),
 ];
 
 pub fn definitions() -> Result<Vec<Definition>, String> {

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Added
+
+- Configure bb ACP MCP servers in the project’s shared `.mcp.json`.
+- Choose an MCP connection per agent and retry a failed assignment on its own.
+- Undo the latest MCP assignment made in the Library while the app is open.
+- Edit project instructions for Codex and Claude Code from Projects.
+- Record application errors in `~/.config/patchbay/logs/errors.log`.
+
+### Changed
+
+- Move the MCP ownership journal into `~/.config/patchbay` on upgrade.
+
+### Fixed
+
+- Apply MCP edits only to the selected server or agent and keep unrelated changes pending.
+- Keep project hooks accessible by requiring removal or release before moving or removing a project.
+- Allow removing a project MCP assignment when its configuration entry is missing.
+- Preserve unsaved Rules drafts when switching pages.
+
 ## 0.9.0 — 2026-12-03
 
 ### Added

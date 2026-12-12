@@ -30,7 +30,7 @@ export type Entry = {
 
 export const CATALOG_LIMIT = 10;
 
-export const endpoints = {
+const endpoints = {
     official: "https://registry.modelcontextprotocol.io/v0.1/servers",
     github: "https://api.mcp.github.com/2025-09-15/v0/servers",
 };

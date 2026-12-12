@@ -16,6 +16,58 @@ fn fixture() -> (tempfile::TempDir, PathBuf, Workspace) {
 }
 
 #[test]
+fn moves_mcp_ownership_to_the_user_configuration_once() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join(".config/patchbay");
+    let legacy = root.path().join("legacy");
+    fs::create_dir(&legacy).unwrap();
+    let old = legacy.join(APPLIED_FILE);
+    let state = json!({
+        "example": {
+            "codex": { "path": "/example/config.toml", "previous": "abc", "expected": "abc" }
+        }
+    });
+    storage::save(&old, &state).unwrap();
+    let workspace = Workspace::open(root.path().into(), legacy.clone()).unwrap();
+    let new = config.join(APPLIED_FILE);
+    assert!(!old.exists());
+    assert!(config.join("logs").is_dir());
+    assert_eq!(
+        storage::load::<Value>(&new).unwrap()["example"]["codex"]["expected"],
+        "abc"
+    );
+    assert_eq!(
+        workspace.applied["example"]["codex"].expected.as_deref(),
+        Some("abc")
+    );
+
+    storage::save(&old, &json!({})).unwrap();
+    let reopened = Workspace::open(root.path().into(), legacy).unwrap();
+    assert!(reopened.applied.contains_key("example"));
+    assert!(old.is_file());
+
+    let fresh = tempfile::tempdir().unwrap();
+    let absent = fresh.path().join("legacy");
+    Workspace::open(fresh.path().into(), absent.clone()).unwrap();
+    assert!(!absent.exists());
+}
+
+#[test]
+fn preserves_invalid_legacy_mcp_state_when_migration_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let legacy = root.path().join("legacy");
+    fs::create_dir(&legacy).unwrap();
+    let old = legacy.join(APPLIED_FILE);
+    fs::write(&old, "invalid data").unwrap();
+    assert!(Workspace::open(root.path().into(), legacy).is_err());
+    assert_eq!(fs::read_to_string(old).unwrap(), "invalid data");
+    let config = root.path().join(".config/patchbay");
+    assert!(!config.join(APPLIED_FILE).exists());
+    let log = fs::read_to_string(config.join("logs/errors.log")).unwrap();
+    assert!(log.ends_with(" ERROR Workspace startup failed\n"));
+}
+
+#[test]
 fn hides_discoveries_per_agent_without_editing_configurations() {
     let (root, codex_file, mut workspace) = fixture();
     let folder = root.path().join(".pi/agent");
@@ -380,6 +432,32 @@ fn persists_desired_state_and_retries_after_invalid_toml_is_repaired() {
     let mut reopened = Workspace::open(root.path().into(), root.path().join("patchbay")).unwrap();
     assert_eq!(reopened.snapshot().issues.len(), 1);
     assert_eq!(fs::read_to_string(&file).unwrap(), "# fixed by user\n");
+    let other = reopened
+        .change(Action::Add {
+            key: None,
+            disabled: false,
+            name: "other".into(),
+            homepage: None,
+            documentation: None,
+            connection: Connection::Stdio {
+                command: "/usr/bin/true".into(),
+                args: Vec::new(),
+            },
+        })
+        .unwrap()
+        .servers
+        .into_iter()
+        .find(|server| server.key == "other")
+        .unwrap();
+    let state = reopened
+        .change(Action::Global {
+            server: other.id,
+            enabled: false,
+        })
+        .unwrap();
+    assert_eq!(state.issues.len(), 1);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "# fixed by user\n");
+
     let state = reopened.change(Action::Retry).unwrap();
     assert!(state.issues.is_empty());
     assert_eq!(state.agents[0].applied, 1);
@@ -1556,6 +1634,58 @@ fn dashboard_counts_managed_hooks_for_current_scopes() {
 }
 
 #[test]
+fn protects_managed_hooks_when_moving_or_removing_a_project() {
+    let (root, _, mut workspace) = fixture();
+    let folder = root.path().join("work");
+    let destination = root.path().join("other");
+    fs::create_dir(&folder).unwrap();
+    fs::create_dir(&destination).unwrap();
+    workspace
+        .change(Action::SaveProject {
+            id: None,
+            name: "Work".into(),
+            folder: folder.clone(),
+        })
+        .unwrap();
+    let id = workspace.projects[0].id.clone();
+    let hooks = workspace.config.join("hooks.json");
+    let local_file = folder.canonicalize().unwrap().join(".codex/hooks.json");
+    storage::save(
+        &hooks,
+        &json!({(local_file.to_string_lossy()): {
+            "kept": {"event": "SessionStart", "group": {}, "enabled": false}
+        }}),
+    )
+    .unwrap();
+    let change_folder = || Action::SaveProject {
+        id: Some(id.clone()),
+        name: "Work".into(),
+        folder: destination.clone(),
+    };
+    let remove = || Action::RemoveProject { id: id.clone() };
+    assert!(
+        workspace
+            .change(change_folder())
+            .err()
+            .unwrap()
+            .contains("managed hooks")
+    );
+    assert!(
+        workspace
+            .change(remove())
+            .err()
+            .unwrap()
+            .contains("managed hooks")
+    );
+    assert_eq!(workspace.projects[0].folder, folder.canonicalize().unwrap());
+
+    storage::save(&hooks, &json!({})).unwrap();
+    workspace.change(change_folder()).unwrap();
+    workspace.change(remove()).unwrap();
+    assert!(workspace.projects.is_empty());
+}
+
+#[test]
 fn imported_codex_stdio_drops_redundant_type_without_changing_native_fields() {
     let adapter = adapters::get("codex").unwrap();
     let entry = serde_json::json!({
@@ -1570,4 +1700,170 @@ fn imported_codex_stdio_drops_redundant_type_without_changing_native_fields() {
     let mut expected = entry;
     expected.as_object_mut().unwrap().remove("type");
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn applies_agent_override_and_undoes_only_the_latest_assignment() {
+    let (root, file, mut workspace) = fixture();
+    let desktop = root.path().join("desktop");
+    fs::create_dir(&desktop).unwrap();
+    for (agent, folder) in [("claude_desktop", Some(desktop.clone())), ("codex", None)] {
+        if let Some(folder) = folder {
+            workspace
+                .change(Action::Folder {
+                    agent: agent.into(),
+                    folder: Some(folder),
+                })
+                .unwrap();
+        }
+        workspace
+            .change(Action::Manage {
+                agent: agent.into(),
+                enabled: true,
+            })
+            .unwrap();
+    }
+    let base = Connection::http("https://example.test/mcp".into());
+    let server = workspace
+        .change(Action::Add {
+            key: Some("sample".into()),
+            name: "Sample".into(),
+            disabled: false,
+            homepage: None,
+            documentation: None,
+            connection: base.clone(),
+        })
+        .unwrap()
+        .servers
+        .into_iter()
+        .find(|item| item.key == "sample")
+        .unwrap()
+        .id;
+    let assign = |agent: &str| Action::Assign {
+        agent: agent.into(),
+        server: server.clone(),
+        enabled: true,
+    };
+    workspace.change(assign("codex")).unwrap();
+    let codex = fs::read_to_string(&file).unwrap();
+    assert!(workspace.change(assign("claude_desktop")).is_err());
+    let stdio = Connection::Stdio {
+        command: "/usr/bin/true".into(),
+        args: vec![],
+    };
+    workspace
+        .change(Action::AgentConnection {
+            server: server.clone(),
+            agent: "claude_desktop".into(),
+            connection: Some(stdio.clone()),
+        })
+        .unwrap();
+    let desktop_config = desktop.join("claude_desktop_config.json");
+    assert!(
+        workspace
+            .change(assign("claude_desktop"))
+            .unwrap()
+            .undo_assignment
+            .is_some()
+    );
+    let adapter = adapters::get("claude_desktop").unwrap();
+    let source = fs::read_to_string(&desktop_config).unwrap();
+    let entries = adapter.read(&source).unwrap();
+    assert_eq!(adapter.decode(&entries["sample"]), Some(stdio));
+    assert_eq!(fs::read_to_string(&file).unwrap(), codex);
+
+    let changed = source.replace("/usr/bin/true", "/usr/bin/false");
+    fs::write(&desktop_config, &changed).unwrap();
+    assert!(workspace.change(Action::UndoAssignment).is_err());
+    assert_eq!(fs::read_to_string(&desktop_config).unwrap(), changed);
+    fs::write(&desktop_config, &source).unwrap();
+    let state = workspace.change(Action::UndoAssignment).unwrap();
+    assert!(state.undo_assignment.is_none());
+    assert!(
+        adapter
+            .read(&fs::read_to_string(&desktop_config).unwrap())
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), codex);
+    let item = state.servers.iter().find(|item| item.id == server).unwrap();
+    assert_eq!(item.connection, base);
+    assert!(item.agents.contains("codex"));
+    assert!(!item.agents.contains("claude_desktop"));
+}
+
+#[test]
+fn bb_only_manages_mcp_in_the_project_file() {
+    let (root, _, mut workspace) = fixture();
+    let bb = root.path().join(".bb");
+    fs::create_dir(&bb).unwrap();
+    workspace
+        .change(Action::Folder {
+            agent: "bb".into(),
+            folder: Some(bb.clone()),
+        })
+        .unwrap();
+    workspace
+        .change(Action::Manage {
+            agent: "bb".into(),
+            enabled: true,
+        })
+        .unwrap();
+    let project = root.path().join("work");
+    fs::create_dir(&project).unwrap();
+    let project_file = project.join(".mcp.json");
+    let existing = r#"{"mcpServers":{"neighbor":{"command":"neighbor"}},"setting":true}"#;
+    fs::write(&project_file, existing).unwrap();
+    workspace
+        .change(Action::SaveProject {
+            id: None,
+            name: "Work".into(),
+            folder: project,
+        })
+        .unwrap();
+    let project = workspace.projects[0].id.clone();
+    let server = workspace
+        .change(Action::Add {
+            key: Some("sample".into()),
+            name: "Sample".into(),
+            disabled: false,
+            homepage: None,
+            documentation: None,
+            connection: Connection::Stdio {
+                command: "/usr/bin/true".into(),
+                args: vec![],
+            },
+        })
+        .unwrap()
+        .servers
+        .into_iter()
+        .find(|item| item.key == "sample")
+        .unwrap()
+        .id;
+    assert!(
+        workspace
+            .change(Action::Assign {
+                server: server.clone(),
+                agent: "bb".into(),
+                enabled: true
+            })
+            .is_err()
+    );
+    let assign = |enabled| Action::ProjectAssign {
+        project: project.clone(),
+        server: server.clone(),
+        agent: "bb".into(),
+        enabled,
+    };
+    workspace.change(assign(true)).unwrap();
+    let actual: Value = storage::load(&project_file).unwrap();
+    assert_eq!(actual["mcpServers"]["sample"]["command"], "/usr/bin/true");
+    assert_eq!(actual["mcpServers"]["neighbor"]["command"], "neighbor");
+    assert_eq!(actual["setting"], true);
+    assert!(!bb.join(".mcp.json").exists());
+    workspace.change(assign(false)).unwrap();
+    assert_eq!(
+        storage::load::<Value>(&project_file).unwrap(),
+        serde_json::from_str::<Value>(existing).unwrap()
+    );
 }

@@ -8,7 +8,7 @@ export interface RuleDocument {
 
 export type HookGroup = Record<string, unknown>;
 
-export interface ManagedHook {
+interface ManagedHook {
     event: string;
     group: HookGroup;
     enabled: boolean;
@@ -30,10 +30,11 @@ export type HookAction =
     | { type: "enable"; id: string; enabled: boolean }
     | { type: "remove" | "release"; id: string };
 
-export const readRules = (agent: string) => invoke<RuleDocument>("read_rules", { agent });
+export const readRules = (agent: string, project?: string) =>
+    invoke<RuleDocument>("read_rules", { agent, ...(project ? { project } : {}) });
 
-export const saveRules = (agent: string, revision: string, text: string) =>
-    invoke<RuleDocument>("save_rules", { agent, revision, text });
+export const saveRules = (agent: string, revision: string, text: string, project?: string) =>
+    invoke<RuleDocument>("save_rules", { agent, revision, text, ...(project ? { project } : {}) });
 
 export const readHooks = (agent: string, project: string | null) =>
     invoke<HooksDocument>("read_hooks", { agent, project });

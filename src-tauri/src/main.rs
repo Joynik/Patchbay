@@ -1,5 +1,6 @@
 mod agents;
 mod commands;
+mod error_log;
 mod mcp;
 mod storage;
 

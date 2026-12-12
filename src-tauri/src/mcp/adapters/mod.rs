@@ -1,4 +1,5 @@
 mod antigravity;
+mod bb;
 pub(super) mod claude_code;
 mod claude_desktop;
 mod codex;
@@ -56,6 +57,9 @@ pub trait Adapter: Sync {
             Connection::Sse { .. } => self.supports_sse(),
         }
     }
+    fn supports_global(&self) -> bool {
+        true
+    }
     fn supports_http(&self) -> bool {
         true
     }
@@ -74,6 +78,7 @@ pub trait Adapter: Sync {
 
 pub fn get(id: &str) -> Result<&'static dyn Adapter, String> {
     match id {
+        "bb" => Ok(&bb::Bb),
         "antigravity" => Ok(&antigravity::Antigravity),
         "claude_code" => Ok(&claude_code::ClaudeCode),
         "claude_desktop" => Ok(&claude_desktop::ClaudeDesktop),

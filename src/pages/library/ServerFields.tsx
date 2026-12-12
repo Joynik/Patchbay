@@ -19,12 +19,14 @@ export function ServerFields({
     t,
     busy,
     editing,
+    connectionOnly = false,
     onError,
     server,
 }: {
     t: Messages;
     busy: boolean;
     editing: boolean;
+    connectionOnly?: boolean;
     onError: (message: string) => void;
     server?: Omit<Server, "id" | "enabled" | "agents">;
 }) {
@@ -126,43 +128,51 @@ export function ServerFields({
                 aria-invalid={invalidHeaders}
                 value={hasHeaders ? JSON.stringify(headers) : ""}
             />
-            <div className="server-field-row">
-                <label className="field">
-                    ID
-                    <input
-                        name="key"
-                        required
-                        readOnly={editing}
-                        pattern={editing ? undefined : serverNamePattern}
-                        title={t.invalidServerName}
-                        value={key}
-                        onChange={(event) => {
-                            setKey(event.target.value);
-                            if (!invalidJson) {
-                                setJson(undefined);
-                            }
-                        }}
-                    />
-                </label>
-                <label className="field">
-                    {t.serverTitle}
-                    <input
-                        name="name"
-                        value={serverTitle}
-                        onChange={(event) => setServerTitle(event.target.value)}
-                    />
-                </label>
-            </div>
-            <div className="server-field-row">
-                <label className="field">
-                    {t.homepage}
-                    <input name="homepage" type="url" defaultValue={server?.homepage} />
-                </label>
-                <label className="field">
-                    {t.documentation}
-                    <input name="documentation" type="url" defaultValue={server?.documentation} />
-                </label>
-            </div>
+            {!connectionOnly && (
+                <>
+                    <div className="server-field-row">
+                        <label className="field">
+                            ID
+                            <input
+                                name="key"
+                                required
+                                readOnly={editing}
+                                pattern={editing ? undefined : serverNamePattern}
+                                title={t.invalidServerName}
+                                value={key}
+                                onChange={(event) => {
+                                    setKey(event.target.value);
+                                    if (!invalidJson) {
+                                        setJson(undefined);
+                                    }
+                                }}
+                            />
+                        </label>
+                        <label className="field">
+                            {t.serverTitle}
+                            <input
+                                name="name"
+                                value={serverTitle}
+                                onChange={(event) => setServerTitle(event.target.value)}
+                            />
+                        </label>
+                    </div>
+                    <div className="server-field-row">
+                        <label className="field">
+                            {t.homepage}
+                            <input name="homepage" type="url" defaultValue={server?.homepage} />
+                        </label>
+                        <label className="field">
+                            {t.documentation}
+                            <input
+                                name="documentation"
+                                type="url"
+                                defaultValue={server?.documentation}
+                            />
+                        </label>
+                    </div>
+                </>
+            )}
             <Tabs.Root
                 value={mode}
                 className="stack"

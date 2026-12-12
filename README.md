@@ -5,10 +5,13 @@ servers in local agent settings and lets you manage them from one library. Enabl
 or for individual agents. You can also stop managing a server and leave its agent settings intact.
 
 Patchbay supports Codex, Claude Code, Claude Desktop, Pi, OpenCode, Antigravity, Gemini CLI, Oh My
-Pi, Hermes Agent, and DeepSeek Harness. Transport support varies by agent.
+Pi, Hermes Agent, and DeepSeek Harness. Transport support varies by agent. For bb ACP sessions,
+Patchbay manages the project MCP file `.mcp.json`, which Claude Code also reads. Enable bb in the
+agent settings, then assign a server in Projects. HTTP and SSE depend on the selected ACP provider.
 
-**Rules** edits a supported agent’s global Markdown instructions. Install rumdl with
-`brew install rumdl` to format the document before saving.
+**Rules** edits a supported agent’s global Markdown instructions. Projects also edits root-level
+`AGENTS.md` for Codex and `CLAUDE.md` for Claude Code. Install rumdl with `brew install rumdl` to
+format the document before saving.
 
 **Hooks** manages native hook groups in Codex `hooks.json`, Claude Code `settings.json`, and Gemini
 CLI `settings.json`. Select Global or a project from the project catalog. Patchbay records ownership
@@ -23,8 +26,8 @@ Patchbay requires a Mac with Apple Silicon. Install it with Homebrew.
 brew install --cask joynik/tap/patchbay
 ```
 
-To install manually, download the Apple Silicon ZIP from [GitHub Releases][releases]. Extract it and
-move `Patchbay.app` to Applications. The release builds are not notarized.
+To install manually, download the Apple Silicon DMG from [GitHub Releases][releases]. Open it and
+drag `Patchbay.app` to Applications. The release builds are not notarized.
 
 To upgrade a Homebrew installation, run `brew update` and `brew upgrade --cask joynik/tap/patchbay`.
 

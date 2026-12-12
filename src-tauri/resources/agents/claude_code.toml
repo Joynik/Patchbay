@@ -2,6 +2,7 @@ id = "claude_code"
 name = "Claude Code"
 adapter = "claude_code"
 rules = "CLAUDE.md"
+project_rules = "CLAUDE.md"
 
 [hooks]
 global = "settings.json"

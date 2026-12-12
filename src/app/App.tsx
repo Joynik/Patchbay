@@ -1,5 +1,6 @@
 import {
     BookOpen,
+    CircleAlert,
     FolderKanban,
     LayoutDashboard,
     LibraryBig,
@@ -50,6 +51,7 @@ type Page = keyof typeof pages;
 export function App() {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [page, setPage] = useState<Page>("dashboard");
+    const [rulesVisited, setRulesVisited] = useState(false);
     const [projectId, setProjectId] = useState<string>();
     const [data, setData] = useState<Snapshot>();
     const [hooksRefresh, setHooksRefresh] = useState(0);
@@ -181,6 +183,9 @@ export function App() {
                                 aria-current={page === key ? "page" : undefined}
                                 onClick={() => {
                                     setProjectId(undefined);
+                                    if (key === "rules") {
+                                        setRulesVisited(true);
+                                    }
                                     setPage(key as Page);
                                 }}
                             >
@@ -204,6 +209,15 @@ export function App() {
                         <h1>{t[page]}</h1>
                         {pageHint && <p className="muted mt-1">{pageHint}</p>}
                     </div>
+                    {(issues.length > 0 || agentErrors.length > 0) && !showIssues && (
+                        <button
+                            className="button"
+                            type="button"
+                            onClick={() => setDismissedIssues("")}
+                        >
+                            <CircleAlert size={16} aria-hidden="true" /> {t.issues}
+                        </button>
+                    )}
                     {page !== "rules" && (
                         <HoverTooltip content={t.refresh}>
                             <button
@@ -248,18 +262,16 @@ export function App() {
                         <Subagents data={data} t={t} busy={busy} act={perform} />
                     </Suspense>
                 )}
-                {data && (page === "rules" || page === "hooks") && (
-                    <Suspense fallback={t.loading}>
-                        {page === "rules" ? (
+                {data && rulesVisited && (
+                    <section hidden={page !== "rules"}>
+                        <Suspense fallback={t.loading}>
                             <Rules data={data} t={t} />
-                        ) : (
-                            <Hooks
-                                data={data}
-                                t={t}
-                                onChange={perform}
-                                refreshVersion={hooksRefresh}
-                            />
-                        )}
+                        </Suspense>
+                    </section>
+                )}
+                {data && page === "hooks" && (
+                    <Suspense fallback={t.loading}>
+                        <Hooks data={data} t={t} onChange={perform} refreshVersion={hooksRefresh} />
                     </Suspense>
                 )}
                 {data && page === "projects" && (
@@ -290,21 +302,37 @@ export function App() {
                         {error && <p>{localizeError(error)}</p>}
                         {showIssues && (
                             <ul>
-                                {issues.map((issue) => (
-                                    <li key={`${issue.agent}/${issue.server}`}>
-                                        {
-                                            data?.agents.find((agent) => agent.id === issue.agent)
-                                                ?.name
-                                        }{" "}
-                                        ·{" "}
-                                        {
-                                            data?.servers.find(
-                                                (server) => server.id === issue.server,
-                                            )?.name
-                                        }{" "}
-                                        — {localizeError(issue.message)}
-                                    </li>
-                                ))}
+                                {issues.map((issue) => {
+                                    const agent = data?.agents.find(({ id }) => id === issue.agent);
+                                    const server = data?.servers.find(
+                                        ({ id }) => id === issue.server,
+                                    );
+                                    const path = issue.path ?? agent?.config_file;
+                                    return (
+                                        <li key={`${issue.agent}/${issue.server}`}>
+                                            {agent?.name} · {server?.name} —{" "}
+                                            {localizeError(issue.message)}
+                                            {path && (
+                                                <code className="block break-all">{path}</code>
+                                            )}
+                                            <button
+                                                type="button"
+                                                className="button"
+                                                disabled={busy}
+                                                aria-label={`${t.retry} · ${agent?.name} · ${server?.name}`}
+                                                onClick={() =>
+                                                    void perform({
+                                                        type: "retry_assignment",
+                                                        server: issue.server,
+                                                        agent: issue.agent,
+                                                    })
+                                                }
+                                            >
+                                                <RefreshCw size={14} aria-hidden="true" />
+                                            </button>
+                                        </li>
+                                    );
+                                })}
                                 {agentErrors.map((agent) => (
                                     <li key={agent.id}>
                                         {agent.name} · {localizeError(agent.error ?? "")}

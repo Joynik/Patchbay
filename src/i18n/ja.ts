@@ -43,6 +43,10 @@ export const ja = {
     hooksHandlersHint:
         "ハンドラの JSON 配列を入力してください。command ハンドラは選択したイベントで実行するコマンドを指定します。",
     hooksInvalid: "ハンドラを一つ以上含む有効な JSON 配列を入力してください。",
+    connectionScope: "接続の適用先",
+    defaultConnection: "既定の接続",
+    projectRules: "プロジェクトのルール",
+    undoAssignment: "MCP の割り当てを元に戻す",
     rules: "ルール",
     hooks: "フック",
     collapseSidebar: "サイドバーを折りたたむ",
@@ -172,6 +176,7 @@ export const ja = {
     globallyEnabled: "グローバルで有効",
     projectClaudeDisabled: "Claude Code では無効です。クリックしてこのプロジェクトで有効にします。",
     projectApproval: "Claude Code で承認が必要",
+    projectRemoveAssignment: "プロジェクトの割り当てを解除",
     projectMissing: "プロジェクトの設定がありません。クリックして復元します。",
     projectAssignmentConflict: "MCP はプロジェクトに割り当て済みです",
     projectAssignmentConflictHelp:
@@ -253,6 +258,7 @@ export const ja = {
     errorMcpMismatch: "MCP ID {id} の設定が OpenCode のファイル間で異なります。",
     errorMissingFolder: "設定フォルダーまたは設定ファイルが見つかりませんでした。",
     errorAccess: "設定ファイルへのアクセスが拒否されました。",
+    errorProjectHooks: "先にプロジェクトの管理対象フックを削除するか、管理を解除してください。",
     errorProjectConflict: "この操作はプロジェクトの MCP 割り当てと競合します。",
     errorRequired: "必須項目を入力してください。",
     errorInvalidUrl: "有効な HTTP または HTTPS の URL を入力してください。",

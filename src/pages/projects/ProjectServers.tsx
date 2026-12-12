@@ -1,8 +1,9 @@
-import { ArrowLeft, Check, CircleAlert, Globe2 } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, Globe2, X } from "lucide-react";
 
 import {
     type Action,
     type Agent,
+    connectionFor,
     type Project,
     type Server,
     type Snapshot,
@@ -110,7 +111,7 @@ function ProjectAssignment({
     const state = status?.state;
     const selected = state === "local" || state === "approval" || state === "duplicate";
     const agentUnavailable = !agent.enabled || !agent.folder;
-    const transportUnsupported = !supportsTransport(agent, server.connection);
+    const transportUnsupported = !supportsTransport(agent, connectionFor(server, agent.id));
     const configurationError = scope.error ?? (!selected ? agent.error : null);
     const labels = {
         global: t.globallyEnabled,
@@ -141,43 +142,65 @@ function ProjectAssignment({
     const description = `project-status-${server.id}-${agent.id}`;
 
     return (
-        <span
-            className="project-agent"
-            data-state={configurationError ? "conflict" : state}
-            title={label ? `${name} · ${label}` : name}
-        >
-            <button
-                type="button"
-                role="switch"
-                className="agent-assignment"
-                aria-label={name}
-                aria-describedby={label ? description : undefined}
-                aria-checked={selected || state === "global"}
-                disabled={
-                    busy ||
-                    Boolean(configurationError) ||
-                    state === "global" ||
-                    state === "conflict" ||
-                    (!selected && (agentUnavailable || transportUnsupported))
-                }
-                onClick={() =>
-                    void act({
-                        type: "project_assign",
-                        project: project.id,
-                        server: server.id,
-                        agent: agent.id,
-                        enabled: !selected,
-                    })
-                }
+        <>
+            <span
+                className="project-agent"
+                data-state={configurationError ? "conflict" : state}
+                title={label ? `${name} · ${label}` : name}
             >
-                <AgentIcon id={agent.id} />
-            </button>
-            {label && (
-                <span className="sr-only" id={description}>
-                    {label}
-                </span>
+                <button
+                    type="button"
+                    role="switch"
+                    className="agent-assignment"
+                    aria-label={name}
+                    aria-describedby={label ? description : undefined}
+                    aria-checked={selected || state === "global"}
+                    disabled={
+                        busy ||
+                        Boolean(configurationError) ||
+                        state === "global" ||
+                        state === "conflict" ||
+                        (!selected && (agentUnavailable || transportUnsupported))
+                    }
+                    onClick={() =>
+                        void act({
+                            type: "project_assign",
+                            project: project.id,
+                            server: server.id,
+                            agent: agent.id,
+                            enabled: !selected,
+                        })
+                    }
+                >
+                    <AgentIcon id={agent.id} />
+                </button>
+                {label && (
+                    <span className="sr-only" id={description}>
+                        {label}
+                    </span>
+                )}
+                {Badge && <Badge className="project-agent-badge" size={13} aria-hidden="true" />}
+            </span>
+            {state === "missing" && status.owned && (
+                <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`${t.projectRemoveAssignment} · ${name}`}
+                    title={t.projectRemoveAssignment}
+                    disabled={busy || Boolean(scope.error)}
+                    onClick={() =>
+                        void act({
+                            type: "project_assign",
+                            project: project.id,
+                            server: server.id,
+                            agent: agent.id,
+                            enabled: false,
+                        })
+                    }
+                >
+                    <X size={14} aria-hidden="true" />
+                </button>
             )}
-            {Badge && <Badge className="project-agent-badge" size={13} aria-hidden="true" />}
-        </span>
+        </>
     );
 }

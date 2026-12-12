@@ -1,9 +1,10 @@
-import { Activity, Cable, Compass, Pencil, Plus, Trash2, Unplug } from "lucide-react";
+import { Activity, Cable, Compass, Pencil, Plus, Trash2, Undo2, Unplug } from "lucide-react";
 import { type FormEvent, lazy, Suspense, useMemo, useState } from "react";
 
 import {
     type Action,
     type Connection,
+    connectionFor,
     type Project,
     type Server,
     type Snapshot,
@@ -55,6 +56,12 @@ export function Library({
         [busy, t.openCatalog],
     );
     const [server, setServer] = useState<Server | null>(null);
+    const [connectionAgent, setConnectionAgent] = useState("");
+    const editedConnection = useMemo(
+        () =>
+            server ? { ...server, connection: connectionFor(server, connectionAgent) } : undefined,
+        [server, connectionAgent],
+    );
     const [formError, setFormError] = useState("");
     const [projectConflict, setProjectConflict] = useState<Project[]>();
     function setGlobalAssignment(
@@ -73,7 +80,7 @@ export function Library({
         }
         void act(action);
     }
-    const agents = data.agents.filter((agent) => agent.enabled);
+    const agents = data.agents.filter((agent) => agent.enabled && !agent.project_only);
     const byName = new Intl.Collator(data.locale, { sensitivity: "base", numeric: true });
     // eslint-disable-next-line unicorn/no-array-sort -- toSorted is outside the current TypeScript target.
     const servers = [...data.servers].sort((first, second) =>
@@ -108,7 +115,8 @@ export function Library({
         if (confirmation && server) {
             action = { type: dialog, server: server.id };
         } else {
-            const original = dialog === "edit" ? server?.connection : undefined;
+            const original =
+                dialog === "edit" && server ? connectionFor(server, connectionAgent) : undefined;
             const inputArgs = field("args");
             const command = field("command");
             const originalStdio = original?.type === "stdio" ? original : undefined;
@@ -150,7 +158,14 @@ export function Library({
             };
             action =
                 dialog === "edit" && server
-                    ? { type: "edit", server: server.id, ...values }
+                    ? connectionAgent
+                        ? {
+                              type: "agent_connection",
+                              server: server.id,
+                              agent: connectionAgent,
+                              connection,
+                          }
+                        : { type: "edit", server: server.id, ...values }
                     : {
                           type: "add",
                           key: field("key"),
@@ -180,6 +195,16 @@ export function Library({
                         >
                             <Activity size={17} aria-hidden="true" /> {t.probeAll}
                         </button>
+                        {data.undo_assignment && (
+                            <button
+                                type="button"
+                                className="button"
+                                disabled={busy}
+                                onClick={() => void act({ type: "undo_assignment" })}
+                            >
+                                <Undo2 size={16} aria-hidden="true" /> {t.undoAssignment}
+                            </button>
+                        )}
                         {catalogAvailable && (
                             <Modal
                                 open={catalogOpen}
@@ -268,7 +293,7 @@ export function Library({
                                                         content={
                                                             supportsTransport(
                                                                 agent,
-                                                                item.connection,
+                                                                connectionFor(item, agent.id),
                                                             )
                                                                 ? agent.name
                                                                 : `${agent.name} · ${t.unsupported}`
@@ -287,7 +312,7 @@ export function Library({
                                                                 !agent.folder ||
                                                                 !supportsTransport(
                                                                     agent,
-                                                                    item.connection,
+                                                                    connectionFor(item, agent.id),
                                                                 )
                                                             }
                                                             aria-label={`${agent.name} · ${item.name}`}
@@ -350,6 +375,7 @@ export function Library({
                                                         aria-label={t.edit}
                                                         onClick={() => {
                                                             setServer(item);
+                                                            setConnectionAgent("");
                                                             setDialog("edit");
                                                         }}
                                                     >
@@ -454,6 +480,7 @@ export function Library({
                 act={act}
                 editServer={(item) => {
                     setServer(item);
+                    setConnectionAgent("");
                     setDialog("edit");
                 }}
             />
@@ -482,18 +509,65 @@ export function Library({
                         }
                     }}
                 >
+                    {dialog === "edit" && server && (
+                        <label className="field">
+                            {t.connectionScope}
+                            <select
+                                value={connectionAgent}
+                                disabled={busy}
+                                onChange={(event) => setConnectionAgent(event.target.value)}
+                            >
+                                <option value="">{t.defaultConnection}</option>
+                                {data.agents
+                                    .filter(
+                                        (agent) =>
+                                            agent.folder || server.agent_connections?.[agent.id],
+                                    )
+                                    .map((agent) => (
+                                        <option key={agent.id} value={agent.id}>
+                                            {agent.name}
+                                        </option>
+                                    ))}
+                            </select>
+                        </label>
+                    )}
                     {confirmation ? (
                         <p>{dialog === "release" ? t.confirmRelease : t.confirmRemove}</p>
                     ) : (
                         <ServerFields
+                            key={connectionAgent}
+                            connectionOnly={dialog === "edit" && !!connectionAgent}
                             t={t}
                             busy={busy}
                             editing={dialog === "edit"}
                             onError={setFormError}
-                            server={dialog === "edit" ? (server ?? undefined) : catalogDraft}
+                            server={dialog === "edit" ? editedConnection : catalogDraft}
                         />
                     )}
                     <div className="actions">
+                        {dialog === "edit" &&
+                            server &&
+                            server.agent_connections?.[connectionAgent] && (
+                                <button
+                                    type="button"
+                                    className="button"
+                                    disabled={busy}
+                                    onClick={async () => {
+                                        if (
+                                            await act({
+                                                type: "agent_connection",
+                                                server: server.id,
+                                                agent: connectionAgent,
+                                                connection: null,
+                                            })
+                                        ) {
+                                            setDialog(null);
+                                        }
+                                    }}
+                                >
+                                    {t.defaultConnection}
+                                </button>
+                            )}
                         <button type="button" className="button" onClick={() => setDialog(null)}>
                             {t.cancel}
                         </button>

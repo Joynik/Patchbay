@@ -136,6 +136,28 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await expect(local).toBeDisabled();
     await expect(local).toHaveAccessibleDescription("Edited externally");
     await expect(page.getByRole("heading", { name: project.name })).toBeVisible();
+    const missing: Project = {
+        ...assigned,
+        agents: {
+            ...assigned.agents,
+            pi: {
+                ...assigned.agents.pi,
+                servers: {
+                    [fixtureServer.id]: { state: "missing", owned: true, message: null },
+                },
+            },
+        },
+    };
+    desktop.nextSnapshot({ agents: [codex, { ...pi, enabled: false }], projects: [missing] });
+    await refresh.click();
+    await expect(local).toBeDisabled();
+    const unassign = page.getByRole("button", {
+        name: "Remove project assignment · Pi · Fixture tools",
+    });
+    await expect(unassign).toBeEnabled();
+    desktop.reply({ ...assign, enabled: false }, { projects: [project] });
+    await unassign.click();
+    await expect(unassign).toHaveCount(0);
 });
 
 test("edits a project and confirms removing it from the catalog", async ({ page, desktop }) => {
@@ -275,4 +297,38 @@ test("hides and restores hook UI independently of Projects", async ({ page, desk
     await expect(hooks).toBeVisible();
     await projects.click();
     await expect(page.getByRole("columnheader", { name: "Local hooks" })).toBeVisible();
+});
+
+test("edits the instruction file for a selected project", async ({ desktop, page }) => {
+    const project: Project = { id: "work", name: "Work", folder: "/fixture/work", agents: {} };
+    const display_path = "~/work/AGENTS.md";
+    await desktop.open({
+        sections: {
+            projects: true,
+            hooks: false,
+            subagents: false,
+            catalog: true,
+            official: true,
+            github: true,
+        },
+        projects: [project],
+        agents: [{ ...codex, project_rules_file: "AGENTS.md" }],
+    });
+    desktop.resourceReply(
+        "read_rules",
+        { agent: codex.id, project: project.id },
+        { display_path, text: "# Initial", revision: "before" },
+    );
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    await page.getByRole("button", { name: "Work", exact: true }).click();
+    const rules = page.getByRole("region", { name: "Project rules" });
+    await expect(rules.getByText(display_path)).toBeVisible();
+    await rules.getByRole("textbox").fill("# Revised");
+    desktop.resourceReply(
+        "save_rules",
+        { agent: codex.id, project: project.id, revision: "before", text: "# Revised" },
+        { display_path, text: "# Revised", revision: "after" },
+    );
+    await rules.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(rules.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });

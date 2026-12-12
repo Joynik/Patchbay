@@ -535,7 +535,7 @@ fn universal_tools_use_native_names_and_preserve_custom_names() {
             supports_tools,
             !matches!(
                 agent.id.as_str(),
-                "codex" | "claude_desktop" | "hermes" | "deepseek_harness"
+                "codex" | "claude_desktop" | "hermes" | "deepseek_harness" | "bb"
             ),
             "{}",
             agent.id

@@ -4,6 +4,7 @@ const backendErrors: [RegExp, keyof Messages][] = [
     [/rumdl is not installed/i, "formatterMissing"],
     [/rumdl could not format|Markdown formatting timed out/i, "formatterFailed"],
     [/invalid hook group/i, "hooksInvalid"],
+    [/project.s managed hooks first/i, "errorProjectHooks"],
     [/hook was changed on disk/i, "errorConfigChanged"],
     [/duplicate hook|matching hook group already exists/i, "errorConfigConflict"],
     [/invalid (generated )?subagent setting/i, "subagentInvalid"],
@@ -32,7 +33,7 @@ const backendErrors: [RegExp, keyof Messages][] = [
         "errorConfigConflict",
     ],
     [
-        /configuration changed|entry changed|connection changed|entry no longer exists/i,
+        /configuration changed|entry changed|connection changed|entry no longer exists|assignment changed since/i,
         "errorConfigChanged",
     ],
     [/not permitted|permission denied|access denied/i, "errorAccess"],

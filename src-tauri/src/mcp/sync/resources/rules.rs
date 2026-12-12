@@ -12,8 +12,24 @@ pub struct RuleDocument {
 }
 
 impl Workspace {
-    fn rules_path(&self, agent: &str) -> Result<PathBuf, String> {
+    fn rules_path(&self, agent: &str, project: Option<&str>) -> Result<PathBuf, String> {
         let definition = self.definition(agent)?;
+        if let Some(id) = project {
+            let name = definition
+                .project_rules
+                .as_ref()
+                .ok_or("Project rules are unsupported by this agent")?;
+            let root = &self
+                .projects
+                .iter()
+                .find(|project| project.id == id)
+                .ok_or("Unknown project")?
+                .folder;
+            if !root.is_dir() || root.canonicalize().ok().as_deref() != Some(root) {
+                return Err("Project folder is missing or has moved".into());
+            }
+            return Ok(root.join(name));
+        }
         let name = definition
             .rules
             .as_ref()
@@ -44,43 +60,56 @@ fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
 pub fn read_rules(
     workspace: State<'_, Mutex<Workspace>>,
     agent: String,
+    project: Option<String>,
 ) -> Result<RuleDocument, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    document(&workspace.rules_path(&agent)?, &workspace.home)
+    let result = workspace
+        .rules_path(&agent, project.as_deref())
+        .and_then(|path| document(&path, &workspace.home));
+    workspace.report_error("Rules could not be read", result)
 }
 
 #[tauri::command]
 pub async fn save_rules(
     workspace: State<'_, Mutex<Workspace>>,
     agent: String,
+    project: Option<String>,
     revision: String,
     text: String,
 ) -> Result<RuleDocument, String> {
-    let (path, original, executable) = {
-        let workspace = workspace.lock().map_err(|error| error.to_string())?;
-        let path = workspace.rules_path(&agent)?;
-        let original = document(&path, &workspace.home)?;
-        let executable = if workspace.local.format_markdown {
-            rumdl_path()
-        } else {
-            None
+    let result = async {
+        let (path, original, executable) = {
+            let workspace = workspace.lock().map_err(|error| error.to_string())?;
+            let path = workspace.rules_path(&agent, project.as_deref())?;
+            let original = document(&path, &workspace.home)?;
+            let executable = if workspace.local.format_markdown {
+                rumdl_path()
+            } else {
+                None
+            };
+            (path, original, executable)
         };
-        (path, original, executable)
-    };
-    if original.revision != revision {
-        return Err("Configuration changed on disk. Reload and try again.".into());
+        if original.revision != revision {
+            return Err("Configuration changed on disk. Reload and try again.".into());
+        }
+        let content = if let Some(executable) = executable {
+            format_markdown(&executable, &path, text).await?
+        } else {
+            text
+        };
+        let workspace = workspace.lock().map_err(|error| error.to_string())?;
+        if workspace.rules_path(&agent, project.as_deref())? != path {
+            return Err("Configuration changed on disk. Reload and try again.".into());
+        }
+        replace(&path, &original.text, &content)?;
+        document(&path, &workspace.home)
     }
-    let content = if let Some(executable) = executable {
-        format_markdown(&executable, &path, text).await?
+    .await;
+    if let Ok(workspace) = workspace.lock() {
+        workspace.report_error("Rules could not be saved", result)
     } else {
-        text
-    };
-    let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    if workspace.rules_path(&agent)? != path {
-        return Err("Configuration changed on disk. Reload and try again.".into());
+        result
     }
-    replace(&path, &original.text, &content)?;
-    document(&path, &workspace.home)
 }
 
 pub(in crate::mcp::sync) fn rumdl_path() -> Option<PathBuf> {

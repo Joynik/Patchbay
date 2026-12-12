@@ -417,8 +417,16 @@ test("shows global and per-agent state and reports a failed apply until retry", 
     await assignment.click();
     const alert = page.getByRole("dialog", { name: "Changes need attention" });
     await expect(alert).toContainText("Codex · fixture — Configuration conflict");
-    desktop.reply({ type: "retry" }, { agents: [{ ...codex, applied: 1 }], issues: [] });
-    await alert.getByRole("button", { name: "Retry applying" }).click();
+    await expect(alert).toContainText(codex.config_file!);
+    await alert.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Changes need attention", exact: true }).click();
+    desktop.reply(
+        { type: "retry_assignment", server: fixtureServer.id, agent: codex.id },
+        { agents: [{ ...codex, applied: 1 }], issues: [] },
+    );
+    await alert
+        .getByRole("button", { name: "Retry applying · Codex · fixture", exact: true })
+        .click();
     await expect(alert).toBeHidden();
     await expect(assignment).toBeChecked();
 
@@ -974,4 +982,45 @@ test("collapses the sidebar and keeps navigation available by icon", async ({ pa
     await expand.click();
     await expect(library.getByText("MCP")).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("sets an agent connection without changing the default connection", async ({
+    desktop,
+    page,
+}) => {
+    const agent = { ...codex, id: "claude_desktop", name: "Claude Desktop", supports_http: false };
+    const server = {
+        ...fixtureServer,
+        connection: { type: "http", url: "https://example.test/mcp" },
+    } as const;
+    const connection = { type: "stdio", command: "/usr/bin/true", args: [] } as const;
+    await desktop.open({ agents: [codex, agent], servers: [server] });
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    const assignment = page.getByRole("switch", { name: "Claude Desktop · fixture" });
+    await expect(assignment).toBeDisabled();
+    await page.getByRole("button", { name: "Edit server", exact: true }).click();
+    const editor = page.getByRole("dialog");
+    await editor.getByLabel("Connection for").selectOption(agent.id);
+    await editor.getByRole("tab", { name: "JSON" }).click();
+    await editor.locator("[data-server-json]").fill(JSON.stringify(connection));
+    desktop.reply(
+        {
+            type: "agent_connection",
+            server: server.id,
+            agent: agent.id,
+            connection: { ...connection, args: [] },
+        },
+        {
+            servers: [
+                { ...server, agent_connections: { [agent.id]: { ...connection, args: [] } } },
+            ],
+        },
+    );
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(editor).toBeHidden();
+    await expect(assignment).toBeEnabled();
+    await page.getByRole("button", { name: "Edit server", exact: true }).click();
+    await expect(editor.getByRole("textbox", { name: "Endpoint URL" })).toHaveValue(
+        server.connection.url,
+    );
 });

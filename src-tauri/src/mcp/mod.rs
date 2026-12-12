@@ -145,7 +145,17 @@ pub struct Server {
     pub documentation: String,
     pub enabled: bool,
     pub connection: Connection,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub agent_connections: BTreeMap<String, Connection>,
     pub agents: BTreeSet<String>,
+}
+
+impl Server {
+    pub fn connection_for(&self, agent: &str) -> &Connection {
+        self.agent_connections
+            .get(agent)
+            .unwrap_or(&self.connection)
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

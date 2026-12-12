@@ -15,10 +15,9 @@ pub fn show_main_window(window: WebviewWindow, background: String) -> Result<(),
 
 #[tauri::command]
 pub fn snapshot(workspace: State<'_, Mutex<Workspace>>) -> Result<Snapshot, String> {
-    workspace
-        .lock()
-        .map_err(|error| error.to_string())?
-        .refresh()
+    let mut workspace = workspace.lock().map_err(|error| error.to_string())?;
+    let result = workspace.refresh();
+    workspace.report_error("MCP state could not be loaded", result)
 }
 
 #[tauri::command]
@@ -26,18 +25,18 @@ pub fn agent_mcp_sections(
     workspace: State<'_, Mutex<Workspace>>,
     agent: String,
 ) -> Result<Vec<AgentMcpSection>, String> {
-    workspace
-        .lock()
-        .map_err(|error| error.to_string())?
-        .agent_mcp_sections(&agent)
+    let workspace = workspace.lock().map_err(|error| error.to_string())?;
+    workspace.report_error(
+        "Agent MCP configuration could not be read",
+        workspace.agent_mcp_sections(&agent),
+    )
 }
 
 #[tauri::command]
 pub fn change(workspace: State<'_, Mutex<Workspace>>, action: Action) -> Result<Snapshot, String> {
-    workspace
-        .lock()
-        .map_err(|error| error.to_string())?
-        .change(action)
+    let mut workspace = workspace.lock().map_err(|error| error.to_string())?;
+    let result = workspace.change(action);
+    workspace.report_error("Configuration change failed", result)
 }
 
 #[tauri::command]
@@ -84,5 +83,10 @@ pub async fn probe_server(
     if connection != expected {
         return Err(ProbeError::Unavailable);
     }
-    check(&connection).await
+    let result = check(&connection).await;
+    if let Ok(workspace) = workspace.lock() {
+        workspace.report_error("MCP connection check failed", result)
+    } else {
+        result
+    }
 }

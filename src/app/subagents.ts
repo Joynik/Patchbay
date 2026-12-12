@@ -22,7 +22,7 @@ export interface SubagentOptions {
     settings?: SubagentSettings;
 }
 
-export interface SubagentAssignment {
+interface SubagentAssignment {
     target: SubagentTarget;
     options: SubagentOptions;
     active: boolean;
