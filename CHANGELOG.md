@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-12
+
+### Added
+
+- Stop managing a conflicting project assignment without changing agent files.
+- Save rules without formatting for a single edit when rumdl is unavailable.
+
+### Fixed
+
+- Protect newly created MCP files from concurrent replacement and reject redirected project hooks.
+- Check global and project OpenCode configurations for conflicts before assigning servers.
+- Avoid rewriting unchanged MCP ownership records and unrelated settings during synchronization.
+
 ## 0.10.1 — 2026-12-12
 
 ### Fixed
