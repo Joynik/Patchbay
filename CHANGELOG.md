@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-12
+
 ### Added
 
 - Configure bb ACP MCP servers in the project’s shared `.mcp.json`.
