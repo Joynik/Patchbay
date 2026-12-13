@@ -44,6 +44,7 @@
     {
         "key": "request",
         "native": "request",
-        "kind": "json"
+        "kind": "json",
+        "shape": "object"
     }
 ]

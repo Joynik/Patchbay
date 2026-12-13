@@ -7,7 +7,7 @@
                 "pi": "read",
                 "oh_my_pi": "read",
                 "gemini": "read_file",
-                "antigravity": "view_file"
+                "antigravity": "read_file"
             }
         },
         "search": {
@@ -35,7 +35,7 @@
                 "pi": "edit",
                 "oh_my_pi": "edit",
                 "gemini": "replace",
-                "antigravity": "replace_file_content"
+                "antigravity": "edit_file"
             },
             "write": {
                 "claude_code": "Write",
@@ -43,7 +43,7 @@
                 "oh_my_pi": "write",
                 "gemini": "write_file",
                 "opencode": "edit",
-                "antigravity": "write_to_file"
+                "antigravity": "write_file"
             }
         },
         "shell": {

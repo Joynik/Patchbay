@@ -28,6 +28,10 @@ test("manages a subagent and saves a project supplement with its own tool permis
                 color: "green",
                 effort: "high",
                 maxTurns: 8,
+                autoCompactWindow: 100000,
+                experimental: { cacheTtl: "5m" },
+                disallowedTools: ["Bash", "Edit"],
+                mcpServers: ["docs"],
                 background: false,
                 permissionMode: "plan",
             },
@@ -80,6 +84,16 @@ test("manages a subagent and saves a project supplement with its own tool permis
     const height = (await tabPanel.boundingBox())?.height;
     await choose(page, "Reasoning effort", "high");
     await dialog.getByLabel("Maximum turns", { exact: true }).fill("8");
+    const windowLimit = tabPanel.getByLabel("Auto Compact Window", { exact: true });
+    await expect(windowLimit).toHaveAttribute("min", "100000");
+    await windowLimit.fill("100000");
+    await tabPanel.getByLabel("Experimental", { exact: true }).fill('{"cacheTtl":"5m"}');
+    await tabPanel.getByLabel("Disallowed Tools", { exact: true }).fill("Bash\nEdit");
+    const servers = tabPanel.getByPlaceholder('["context7", "playwright"]');
+    await servers.fill("{}");
+    await expect(servers).toHaveAttribute("aria-invalid", "true");
+    await servers.fill('["docs"]');
+    await expect(servers).toHaveAttribute("aria-invalid", "false");
     await choose(page, "Run in background", "No");
     await choose(page, "Permission mode", "plan");
     await choose(page, "Permission mode", "Default");
@@ -128,9 +142,9 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await expect(dialog.getByRole("checkbox", { name: "Search", exact: true })).toHaveCount(0);
     await dialog.getByRole("checkbox", { name: "grep", exact: true }).check();
     await expect(dialog.getByRole("checkbox", { name: "glob", exact: true })).not.toBeChecked();
-    await dialog.getByRole("textbox", { name: "Tool name" }).fill("Read");
+    await dialog.getByRole("textbox", { name: "Tool name", exact: true }).fill("Read");
     await expect(dialog.getByRole("button", { name: "Add tool" })).toBeDisabled();
-    await dialog.getByRole("textbox", { name: "Tool name" }).fill("custom_tool");
+    await dialog.getByRole("textbox", { name: "Tool name", exact: true }).fill("custom_tool");
     await dialog.getByRole("button", { name: "Add tool" }).click();
     await expect(dialog.getByRole("button", { name: "custom_tool ×" })).toBeVisible();
     desktop.reply(
@@ -268,7 +282,7 @@ test("previews, copies, and confirms removal of a discovered definition", async 
     await page.getByRole("button", { name: "Subagents", exact: true }).click();
     await expect(page.getByText(item.id, { exact: true })).toHaveCount(0);
     desktop.nextSnapshot({ subagents: view });
-    await page.getByRole("button", { name: "Refresh" }).click();
+    await page.locator(".page-header").getByRole("button", { name: "Refresh" }).click();
     await page
         .getByRole("button", { name: "Import · parsed-reviewer · Codex", exact: true })
         .click();

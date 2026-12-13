@@ -25,6 +25,9 @@ interface Field {
         | "json"
         | "permissions";
     choices?: string[];
+    min?: number;
+    max?: number;
+    shape?: string;
 }
 
 const files = import.meta.glob<Field[]>("../../../src-tauri/resources/subagent-templates/*.json", {
@@ -36,8 +39,51 @@ export const subagentTemplates = Object.fromEntries(
     Object.entries(files).map(([path, fields]) => [path.split("/").at(-1)!.slice(0, -5), fields]),
 );
 
-function isToolField({ key }: Field) {
-    return ["tools", "disallowedTools", "mutationTools", "permissions"].includes(key);
+const record = (entry: unknown): entry is Record<string, unknown> =>
+    !!entry && typeof entry === "object" && !Array.isArray(entry);
+
+function structuredValue(input: string, shape: Field["shape"]) {
+    const value: unknown = JSON.parse(input);
+    if (value === null) {
+        throw new Error();
+    }
+    if (!shape) {
+        return value;
+    }
+    if (shape === "scope") {
+        if (
+            typeof value === "boolean" ||
+            (typeof value === "string" && value.trim()) ||
+            (Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim()))
+        ) {
+            return value;
+        }
+        throw new Error();
+    }
+    if (shape === "servers" || shape === "objects") {
+        if (
+            !Array.isArray(value) ||
+            !value.every(
+                (item) =>
+                    (shape === "servers" && typeof item === "string" && item.trim()) ||
+                    (record(item) && Object.keys(item).length),
+            )
+        ) {
+            throw new Error();
+        }
+    } else if (
+        !record(value) ||
+        (shape === "mapping" && !Object.values(value).every(record)) ||
+        (shape === "hooks" && !Object.values(value).every(Array.isArray)) ||
+        (shape === "features" && !Object.values(value).every((flag) => flag === false)) ||
+        (shape === "experimental" &&
+            "cacheTtl" in value &&
+            value.cacheTtl !== "5m" &&
+            value.cacheTtl !== "1h")
+    ) {
+        throw new Error();
+    }
+    return value;
 }
 
 function fieldOptions(kind: Field["kind"], choices: string[] | undefined, t: Messages) {
@@ -52,13 +98,11 @@ function fieldOptions(kind: Field["kind"], choices: string[] | undefined, t: Mes
 
 export function TemplateFields({
     agent,
-    fields: scope,
     value,
     change,
     t,
 }: {
     agent: string;
-    fields?: "settings";
     value?: SubagentSettings;
     change: (next: SubagentSettings) => void;
     t: Messages;
@@ -66,8 +110,7 @@ export function TemplateFields({
     const id = useId();
     const [invalid, setInvalid] = useState<Record<string, string>>({});
     const fields = (subagentTemplates[agent] ?? []).filter(
-        (field) =>
-            (!scope || !isToolField(field)) && !(agent === "opencode" && field.key === "color"),
+        (field) => !(agent === "opencode" && field.key === "color"),
     );
     const model = agent === "opencode" && typeof value?.model === "string" ? value.model : "";
     const variantSeparator = model.indexOf("#");
@@ -91,7 +134,7 @@ export function TemplateFields({
 
     return (
         <div className="server-field-row">
-            {fields.map(({ key, native, kind, choices }) => {
+            {fields.map(({ key, native, kind, choices, min, max, shape }) => {
                 const fieldLabel =
                     labels[key] ??
                     (hintLanguage === "ru"
@@ -195,7 +238,7 @@ export function TemplateFields({
                     } else if (!input.trim()) {
                         delete next[key];
                     } else if (structured) {
-                        next[key] = JSON.parse(input);
+                        next[key] = structuredValue(input, shape);
                     } else if (numeric) {
                         next[key] = Number(input);
                     } else if (kind === "boolean") {
@@ -293,8 +336,14 @@ export function TemplateFields({
                                 id={`${id}-${key}`}
                                 type={numeric ? "number" : "text"}
                                 min={
-                                    kind === "integer" ? 1 : kind === "nonnegative" ? 0 : undefined
+                                    min ??
+                                    (kind === "integer"
+                                        ? 1
+                                        : kind === "nonnegative"
+                                          ? 0
+                                          : undefined)
                                 }
+                                max={max}
                                 step={kind === "number" ? "any" : undefined}
                                 pattern={customColor ? "#[0-9a-fA-F]{6}" : undefined}
                                 required={agent === "opencode" && key === "model" && !!modelVariant}

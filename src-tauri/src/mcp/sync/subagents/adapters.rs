@@ -335,12 +335,15 @@ pub(super) fn render(
     permissions: Option<&[String]>,
     profile: &templates::Settings,
 ) -> Result<String, String> {
-    let has_native_tools = {
-        profile
-            .get("tools")
-            .or_else(|| profile.get("permissions"))
-            .is_some_and(|value| !value.is_null())
+    let tools_key = if adapter.name_from_filename {
+        "permissions"
+    } else {
+        "tools"
     };
+    let has_native_tools = profile
+        .get(tools_key)
+        .or_else(|| definition.settings.get(tools_key))
+        .is_some_and(|value| !value.is_null());
     let raw = (adapter.render)(
         definition,
         prompt,

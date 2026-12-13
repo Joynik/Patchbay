@@ -58,17 +58,20 @@
     {
         "key": "mcpServers",
         "native": "mcpServers",
-        "kind": "json"
+        "kind": "json",
+        "shape": "servers"
     },
     {
         "key": "hooks",
         "native": "hooks",
-        "kind": "json"
+        "kind": "json",
+        "shape": "hooks"
     },
     {
         "key": "autoCompactWindow",
         "native": "autoCompactWindow",
-        "kind": "integer"
+        "kind": "integer",
+        "min": 100000
     },
     {
         "key": "initialPrompt",
@@ -91,5 +94,11 @@
         "native": "isolation",
         "kind": "select",
         "choices": ["worktree"]
+    },
+    {
+        "key": "experimental",
+        "native": "experimental",
+        "kind": "json",
+        "shape": "experimental"
     }
 ]

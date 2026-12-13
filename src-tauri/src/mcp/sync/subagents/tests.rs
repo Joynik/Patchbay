@@ -472,7 +472,7 @@ fn universal_tools_use_native_names_and_preserve_custom_names() {
         ("pi", "read", "grep", "write"),
         ("oh_my_pi", "read", "grep", "write"),
         ("gemini", "read_file", "grep_search", "write_file"),
-        ("antigravity", "view_file", "grep_search", "write_to_file"),
+        ("antigravity", "read_file", "grep_search", "write_file"),
     ] {
         let adapter = adapters::get(agent).unwrap();
         let raw =
@@ -526,7 +526,7 @@ fn universal_tools_use_native_names_and_preserve_custom_names() {
         Some(&["search".into(), "edit".into()]),
     )
     .unwrap();
-    assert!(!raw.contains("find_by_name") && !raw.contains("write_to_file"));
+    assert!(!raw.contains("find_by_name") && !raw.contains("write_file"));
     for agent in crate::agents::definitions().unwrap() {
         crate::mcp::adapters::get(&agent.adapter).unwrap();
         let supports_tools = adapters::get(&agent.adapter)
@@ -632,7 +632,7 @@ fn other_templates_round_trip_runtime_settings() {
         ),
         (
             "oh_my_pi",
-            serde_json::json!({"model":["openai/example","@smol"],"effort":"low","tools":[]}),
+            serde_json::json!({"model":["openai/example","@smol"],"effort":"low","tools":[],"skills":["review*"],"memory":false,"mcp":["docs"]}),
         ),
         (
             "opencode",
@@ -740,4 +740,91 @@ fn imports_claude_yaml_tools_and_preserves_custom_tool_names() {
     assert!(!profile.contains_key("tools"));
     assert!(permissions.contains(&"tool:mcp__docs__search".to_string()));
     assert!(permissions.contains(&"tool:skill".to_string()));
+}
+
+#[test]
+fn rejects_malformed_native_settings_before_assignment() {
+    use serde_json::json;
+    for (agent, bad) in [
+        ("gemini", json!({"temperature":-0.1})),
+        ("gemini", json!({"temperature":2.1})),
+        ("gemini", json!({"mcpServers":["docs"]})),
+        ("antigravity", json!({"mcpServers":{"docs":{}}})),
+        ("claude_code", json!({"mcpServers":{"docs":{}}})),
+        ("claude_code", json!({"experimental":{"cacheTtl":"2h"}})),
+        ("claude_code", json!({"autoCompactWindow":99999})),
+        (
+            "claude_code",
+            json!({"hooks":{"Stop":[{"hooks":[{"type":"command"}]}]}}),
+        ),
+        ("codex", json!({"features":{"apps":true}})),
+        ("codex", json!({"skills":"oops"})),
+        ("opencode", json!({"request":[]})),
+    ] {
+        let adapter = adapters::get(agent).unwrap();
+        assert!(
+            templates::validate_profile(adapter.template, bad.as_object().unwrap()).is_err(),
+            "{agent} {bad}"
+        );
+    }
+}
+
+#[test]
+fn nested_subagent_settings_survive_native_files_and_clearing_tool_overrides() {
+    use serde_json::json;
+    let definition = definition();
+    for (agent, settings) in [
+        (
+            "codex",
+            json!({"features":{"shell_tool":false},"skills":{"config":[{"name":"review","enabled":false}]}}),
+        ),
+        (
+            "gemini",
+            json!({"temperature":0.25,"mcpServers":{"docs":{"httpUrl":"https://example.test"}}}),
+        ),
+        (
+            "antigravity",
+            json!({"mcpServers":[{"name":"docs","serverUrl":"https://example.test"}]}),
+        ),
+        (
+            "claude_code",
+            json!({"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo done"}]}]},"mcpServers":["docs"],"experimental":{"cacheTtl":"5m"},"autoCompactWindow":100000}),
+        ),
+    ] {
+        let adapter = adapters::get(agent).unwrap();
+        let mut profile = settings.as_object().unwrap().clone();
+        let permissions = ["read".to_owned()];
+        let inherited = adapter.tool_agent.map(|_| permissions.as_slice());
+        if inherited.is_some() {
+            profile.insert("tools".into(), json!(null));
+        }
+        let raw = adapters::render(
+            adapter,
+            &definition,
+            &definition.instructions,
+            inherited,
+            &profile,
+        )
+        .unwrap();
+        let (reloaded, tools) = adapters::parse(adapter, agent, &definition.id, &raw)
+            .unwrap_or_else(|| panic!("{agent}: {raw}"));
+        assert_eq!(tools.as_deref(), inherited);
+        assert_eq!(&reloaded.profiles[agent], settings.as_object().unwrap());
+    }
+}
+
+#[test]
+fn pi_permissions_do_not_erase_the_tool_allowlist() {
+    let adapter = adapters::get("pi").unwrap();
+    let settings = serde_json::json!({"permissions":{"mode":"ask"}});
+    let raw = adapters::render(
+        adapter,
+        &definition(),
+        "Review",
+        Some(&["read".to_owned()]),
+        settings.as_object().unwrap(),
+    )
+    .unwrap();
+    let (_, tools) = adapters::parse(adapter, "pi", "test-reviewer", &raw).unwrap();
+    assert_eq!(tools.unwrap(), ["read"]);
 }

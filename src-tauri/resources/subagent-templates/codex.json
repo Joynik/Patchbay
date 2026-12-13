@@ -25,11 +25,13 @@
     {
         "key": "features",
         "native": "features",
-        "kind": "json"
+        "kind": "json",
+        "shape": "features"
     },
     {
         "key": "skills",
         "native": "skills",
-        "kind": "json"
+        "kind": "json",
+        "shape": "object"
     }
 ]

@@ -17,6 +17,22 @@
         "kind": "list"
     },
     {
+        "key": "mcp",
+        "native": "mcp",
+        "kind": "json",
+        "shape": "scope"
+    },
+    {
+        "key": "skills",
+        "native": "skills",
+        "kind": "list"
+    },
+    {
+        "key": "memory",
+        "native": "memory",
+        "kind": "boolean"
+    },
+    {
         "key": "spawns",
         "native": "spawns",
         "kind": "list"

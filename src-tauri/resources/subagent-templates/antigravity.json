@@ -12,7 +12,8 @@
     {
         "key": "mcpServers",
         "native": "mcpServers",
-        "kind": "json"
+        "kind": "json",
+        "shape": "objects"
     },
     {
         "key": "commandExecutionPolicy",

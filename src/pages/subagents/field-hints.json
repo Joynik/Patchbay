@@ -1,4 +1,27 @@
 {
+    "oh_my_pi.mcp": {
+        "en": "List inherited MCP servers by name. Use false to disable all servers or leave blank to inherit access.",
+        "ru": "Перечислите доступные MCP-серверы по именам. Значение false отключает все серверы. Пустое поле наследует доступ.",
+        "example": "[\"docs\", \"github\"]"
+    },
+    "oh_my_pi.memory": {
+        "en": "Set to false to disable the memory bank for this subagent.",
+        "ru": "Укажите «Нет», чтобы отключить память для этого субагента."
+    },
+    "oh_my_pi.skills": {
+        "en": "Limit inherited skills by name or pattern. Use [] to exclude all.",
+        "ru": "Ограничьте унаследованные навыки по имени или шаблону. Значение [] исключает все навыки."
+    },
+    "experimental": {
+        "en": "Set the Claude Code prompt cache lifetime to 5m or 1h.",
+        "ru": "Задаёт срок хранения кеша запросов Claude Code. Допустимые значения — 5m и 1h.",
+        "example": "{\"cacheTtl\": \"5m\"}"
+    },
+    "gemini.mcpServers": {
+        "en": "Enter a JSON object with a configuration for each server name.",
+        "ru": "Укажите объект JSON с конфигурацией для каждого имени сервера.",
+        "example": "{\"docs\": {\"httpUrl\": \"https://example.test/mcp\"}}"
+    },
     "features": {
         "en": "Disables specific Codex features for this subagent, such as plugins or the shell tool. Omit to keep the parent session’s features.",
         "ru": "Отключает отдельные возможности Codex для этого субагента, например плагины или инструмент терминала. Без настройки действуют возможности основной сессии.",

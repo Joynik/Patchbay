@@ -6,6 +6,9 @@ pub(super) struct Field {
     key: String,
     native: String,
     kind: String,
+    min: Option<f64>,
+    max: Option<f64>,
+    shape: Option<String>,
     #[serde(default)]
     choices: Vec<String>,
     #[serde(default)]
@@ -19,6 +22,11 @@ pub(super) fn fields(template: &str) -> Vec<Field> {
 }
 
 fn valid(field: &Field, value: &Value) -> bool {
+    if let Some(number) = value.as_f64()
+        && (field.min.is_some_and(|min| number < min) || field.max.is_some_and(|max| number > max))
+    {
+        return false;
+    }
     match field.kind.as_str() {
         "text" => value.as_str().is_some_and(|value| !value.trim().is_empty()),
         "variant" => value.as_str().is_some_and(|value| {
@@ -49,7 +57,47 @@ fn valid(field: &Field, value: &Value) -> bool {
                 })
             })
         }),
-        "json" => true,
+        "json" => match field.shape.as_deref() {
+            None => true,
+            Some("scope") => {
+                value.is_boolean()
+                    || value.as_str().is_some_and(|s| !s.trim().is_empty())
+                    || string_list(value)
+            }
+            Some("object") => value.is_object(),
+            Some("mapping") => value
+                .as_object()
+                .is_some_and(|map| map.values().all(Value::is_object)),
+            Some("hooks") => value.as_object().is_some_and(|map| {
+                map.iter().all(|(event, groups)| {
+                    groups.as_array().is_some_and(|items| {
+                        items.iter().all(|group| {
+                            super::super::resources::hooks::validate(event, group).is_ok()
+                        })
+                    })
+                })
+            }),
+            Some("features") => value.as_object().is_some_and(|map| {
+                map.iter().all(|(key, flag)| {
+                    matches!(
+                        key.as_str(),
+                        "shell_tool" | "apps" | "plugins" | "memories" | "request_permissions_tool"
+                    ) && flag.as_bool() == Some(false)
+                })
+            }),
+            Some("experimental") => value.as_object().is_some_and(|map| {
+                map.get("cacheTtl")
+                    .is_none_or(|ttl| matches!(ttl.as_str(), Some("5m" | "1h")))
+            }),
+            Some(shape @ ("servers" | "objects")) => value.as_array().is_some_and(|items| {
+                items.iter().all(|entry| {
+                    (shape == "servers"
+                        && entry.as_str().is_some_and(|name| !name.trim().is_empty()))
+                        || entry.as_object().is_some_and(|map| !map.is_empty())
+                })
+            }),
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -106,7 +154,10 @@ pub(super) fn write(
             continue;
         };
         if value.is_null() {
-            metadata.remove(&field.native);
+            // Clearing a native override restores the shared permission picker.
+            if !matches!(field.native.as_str(), "tools" | "permissions") {
+                metadata.remove(&field.native);
+            }
             continue;
         }
         if !valid(&field, value) {

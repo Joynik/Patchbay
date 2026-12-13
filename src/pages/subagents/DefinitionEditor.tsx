@@ -197,7 +197,6 @@ export function DefinitionEditor({
                                         agent={agent}
                                         value={draft(agent)}
                                         change={(next) => updateProfile(agent, next)}
-                                        fields="settings"
                                         t={t}
                                     />
                                 </Tabs.Content>

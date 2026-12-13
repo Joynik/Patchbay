@@ -22,12 +22,15 @@
     {
         "key": "temperature",
         "native": "temperature",
-        "kind": "number"
+        "kind": "number",
+        "min": 0,
+        "max": 2
     },
     {
         "key": "mcpServers",
         "native": "mcpServers",
-        "kind": "json"
+        "kind": "json",
+        "shape": "mapping"
     },
     {
         "key": "kind",
