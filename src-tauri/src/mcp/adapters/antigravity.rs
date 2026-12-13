@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 pub struct Antigravity;
 
 impl Adapter for Antigravity {
+    fn project_path(&self, root: &Path) -> Option<PathBuf> {
+        Some(root.join(".agents/mcp_config.json"))
+    }
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf {
         folder.join("mcp_config.json")
     }

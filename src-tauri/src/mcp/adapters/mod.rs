@@ -73,13 +73,23 @@ pub trait Adapter: Sync {
     fn read(&self, source: &str) -> Result<Entries, String>;
     fn update(&self, source: &str, key: &str, value: Option<Value>) -> Result<String, String>;
     fn decode(&self, value: &Value) -> Option<Connection> {
-        decode_standard(value)
+        let mut connection = decode_standard(value)?;
+        if let Connection::Http { headers, .. } = &mut connection
+            && let Some(template) = self.header_template()
+        {
+            *headers = template.decode(value);
+        }
+        Some(connection)
     }
     fn encode(&self, connection: &Connection) -> Result<Value, String> {
         if !self.supports(connection) {
             return Err("This agent does not support this transport".into());
         }
-        Ok(encode_standard(connection))
+        let mut value = encode_standard(connection);
+        if let Some(template) = self.header_template() {
+            template.encode(connection, &mut value);
+        }
+        Ok(value)
     }
 }
 

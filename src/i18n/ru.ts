@@ -281,7 +281,7 @@ export const ru = {
     removeHttpHeader: "Удалить заголовок",
     invalidHttpHeaders:
         "Укажите уникальное имя HTTP-заголовка и допустимое имя переменной окружения в каждой строке.",
-    invalidJson: "Вставьте один сервер stdio или HTTP с поддерживаемыми полями.",
+    invalidJson: "Вставьте один сервер stdio, HTTP или SSE с поддерживаемыми полями.",
     fillFields: "Заполнить поля",
     textSize: "Размер текста",
     textSizeHint: "Измените размер текста в Patchbay.",

@@ -278,7 +278,7 @@ export const uk = {
     removeHttpHeader: "Видалити заголовок",
     invalidHttpHeaders:
         "Укажіть у кожному рядку унікальну назву HTTP-заголовка й допустиме ім’я змінної середовища.",
-    invalidJson: "Вставте один сервер stdio або HTTP з підтримуваними полями.",
+    invalidJson: "Вставте один сервер stdio, HTTP або SSE з підтримуваними полями.",
     fillFields: "Заповнити поля",
     textSize: "Розмір тексту",
     textSizeHint: "Змініть розмір тексту в Patchbay.",

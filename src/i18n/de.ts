@@ -289,7 +289,7 @@ export const de = {
     removeHttpHeader: "Header entfernen",
     invalidHttpHeaders:
         "Geben Sie pro Zeile einen eindeutigen HTTP-Headernamen und einen gültigen Namen für die Umgebungsvariable ein.",
-    invalidJson: "Gib einen stdio- oder HTTP-Server mit unterstützten Feldern ein.",
+    invalidJson: "Gib einen stdio-, HTTP- oder SSE-Server mit unterstützten Feldern ein.",
     fillFields: "Felder ausfüllen",
     textSize: "Textgröße",
     textSizeHint: "Passe die Textgröße in Patchbay an.",

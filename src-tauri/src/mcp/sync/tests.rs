@@ -271,6 +271,7 @@ fn converts_environment_headers_without_resolving_secrets() {
         ("opencode", "headers", "{env:MCP_API_KEY}"),
         ("claude_code", "headers", "${MCP_API_KEY}"),
         ("pi", "headers", "${MCP_API_KEY}"),
+        ("hermes", "headers", "${MCP_API_KEY}"),
     ] {
         let adapter = adapters::get(agent).unwrap();
         assert!(adapter.supports(&connection));

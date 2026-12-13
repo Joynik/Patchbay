@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect } from "@playwright/test";
 
+import { parseServerJson } from "../../src/pages/library/server-json";
 import { codex, fixtureServer, test } from "./fixture";
 
 function errorDialog(page: import("@playwright/test").Page) {
@@ -669,7 +670,18 @@ test("validates pasted JSON and fills editable server fields", async ({ page, de
 
     const connection = { type: "http" as const, url: "https://example.test/mcp" };
     await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
-    await source.fill('"fixture": {"type":"http","url":"https://example.test/mcp"}');
+    await source.fill(
+        '{"mcp":{"servers":{"fixture":{"type":"local","command":["runner","arg one","--flag"]}}}}',
+    );
+    await importer.getByRole("button", { name: "Fill fields" }).click();
+    await expect(dialog.getByRole("textbox", { name: "Command" })).toHaveValue("runner");
+    await expect(dialog.getByLabel("Arguments, one per line")).toHaveValue("arg one\n--flag");
+    await dialog.getByRole("button", { name: "Import from JSON", exact: true }).click();
+    await source.fill('{"httpUrl":"https://one.test","url":"https://two.test"}');
+    await importer.getByRole("button", { name: "Fill fields" }).click();
+    await expect(errorDialog(page)).toBeVisible();
+    await closeError(page);
+    await source.fill('{"mcpServers":{"fixture":{"httpUrl":"https://example.test/mcp"}}}');
     await importer.getByRole("button", { name: "Fill fields" }).click();
     await expect(dialog.getByLabel("Endpoint URL")).toHaveValue(connection.url);
     await dialog.getByLabel("Title", { exact: true }).fill("Remote");
@@ -1086,4 +1098,31 @@ test("bb shows its gateway and only accepts remote HTTP globally", async ({ page
             }),
         ),
     );
+});
+
+test("normalizes native MCP entries and rejects mixed transports or lost arguments", () => {
+    const url = "https://example.test/mcp";
+    for (const config of [
+        { mcp_servers: { docs: { url } } },
+        { mcpServers: { docs: { serverUrl: url, disabled: false } } },
+        { mcpServers: { docs: { url, enabled: true } } },
+        { serverName: "docs", transport: "streamable-http", url },
+        { mcp: { servers: { docs: { type: "remote", url } } } },
+    ]) {
+        expect(parseServerJson(JSON.stringify(config))).toMatchObject({
+            key: "docs",
+            transport: "http",
+            url,
+        });
+    }
+    for (const config of [
+        { type: "local", command: ["run"], args: ["lost"] },
+        { type: "local", command: [] },
+        { url, serverUrl: url },
+        { command: "run", transport: "streamable-http" },
+        { url, disabled: true },
+        { mcp_servers: { docs: { url } }, mcpServers: { docs: { url } } },
+    ]) {
+        expect(() => parseServerJson(JSON.stringify(config))).toThrow();
+    }
 });

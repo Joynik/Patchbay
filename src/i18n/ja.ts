@@ -277,7 +277,7 @@ export const ja = {
     addHttpHeader: "ヘッダーを追加",
     removeHttpHeader: "ヘッダーを削除",
     invalidHttpHeaders: "各行に一意の HTTP ヘッダー名と有効な環境変数名を入力してください。",
-    invalidJson: "対応する項目を持つ stdio または HTTP サーバーを 1 件入力してください。",
+    invalidJson: "対応する項目を持つ stdio、HTTP または SSE サーバーを 1 件入力してください。",
     fillFields: "項目を入力",
     textSize: "文字サイズ",
     textSizeHint: "Patchbay の文字サイズを調整します。",

@@ -262,7 +262,7 @@ export const zh = {
     addHttpHeader: "添加标头",
     removeHttpHeader: "移除标头",
     invalidHttpHeaders: "请在每一行输入唯一的 HTTP 标头名称和有效的环境变量名称。",
-    invalidJson: "请输入一个使用受支持字段的 stdio 或 HTTP 服务器。",
+    invalidJson: "请输入一个使用受支持字段的 stdio、HTTP 或 SSE 服务器。",
     fillFields: "填充字段",
     textSize: "文字大小",
     textSizeHint: "调整 Patchbay 的文字大小。",

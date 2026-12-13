@@ -280,7 +280,7 @@ export const en = {
     removeHttpHeader: "Remove header",
     invalidHttpHeaders:
         "Enter a unique HTTP header name and a valid environment variable name for each row.",
-    invalidJson: "Enter one stdio or HTTP server with supported fields.",
+    invalidJson: "Enter one stdio, HTTP or SSE server with supported fields.",
     fillFields: "Fill fields",
     textSize: "Text size",
     textSizeHint: "Adjust text throughout Patchbay.",

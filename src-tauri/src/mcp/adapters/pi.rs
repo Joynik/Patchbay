@@ -14,15 +14,6 @@ impl Adapter for Pi {
     fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
         super::header_template("pi")
     }
-    fn decode(&self, value: &Value) -> Option<Connection> {
-        let mut connection = super::decode_standard(value)?;
-        if let Connection::Http { headers, .. } = &mut connection
-            && let Some(template) = self.header_template()
-        {
-            *headers = template.decode(value);
-        }
-        Some(connection)
-    }
     fn encode(&self, connection: &Connection) -> Result<Value, String> {
         let mut value = super::encode_standard(connection);
         if let Some(template) = self.header_template() {

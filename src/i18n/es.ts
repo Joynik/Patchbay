@@ -284,7 +284,7 @@ export const es = {
     removeHttpHeader: "Eliminar encabezado",
     invalidHttpHeaders:
         "Introduce un nombre de encabezado HTTP único y un nombre válido de variable de entorno en cada fila.",
-    invalidJson: "Introduce un servidor stdio o HTTP con campos compatibles.",
+    invalidJson: "Introduce un servidor stdio, HTTP o SSE con campos compatibles.",
     fillFields: "Rellenar campos",
     textSize: "Tamaño del texto",
     textSizeHint: "Ajusta el tamaño del texto en Patchbay.",

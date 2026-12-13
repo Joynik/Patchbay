@@ -6,6 +6,9 @@ use yaml_edit::Mapping;
 pub struct Hermes;
 
 impl Adapter for Hermes {
+    fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
+        super::header_template("hermes")
+    }
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf {
         folder.join("config.yaml")
     }

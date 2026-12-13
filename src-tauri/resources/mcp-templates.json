@@ -1,12 +1,18 @@
 {
     "json": {
         "container": "mcpServers",
+        "containers": ["mcpServers", "mcp_servers", "mcp"],
+        "httpAliases": ["httpUrl", "serverUrl"],
         "metadata": ["name", "description"],
         "defaultTypes": {
             "local": "stdio",
             "remote": "http"
         },
         "formats": {
+            "local": {
+                "transport": "stdio",
+                "fields": ["command", "disabled"]
+            },
             "stdio": {
                 "transport": "stdio",
                 "fields": ["command", "args"]
@@ -35,6 +41,11 @@
         "nativeHeaderSources": ["codex"]
     },
     "agents": {
+        "hermes": {
+            "headerField": "headers",
+            "prefix": "${",
+            "suffix": "}"
+        },
         "codex": {
             "headerField": "env_http_headers",
             "prefix": "",

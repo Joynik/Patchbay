@@ -42,16 +42,67 @@ const nativeHeaderFields = new Map(
 export function parseServerJson(source: string): Fields {
     const text = source.trim();
     const root = object(JSON.parse(text.startsWith('"') ? `{${text}}` : text));
-    const direct = typeof root.command === "string" || typeof root.url === "string";
-    const container = jsonTemplates.container;
-    const entries = Object.entries(container in root ? object(root[container]) : root);
+    const direct =
+        typeof root.command === "string" ||
+        Array.isArray(root.command) ||
+        typeof root.url === "string" ||
+        jsonTemplates.httpAliases.some((field) => typeof root[field] === "string");
+    const containers = jsonTemplates.containers.filter((field) => field in root);
+    if (containers.length > 1 || (direct && containers.length)) {
+        throw new Error();
+    }
+    const container = containers[0];
+    let servers = container ? object(root[container]) : root;
+    if (
+        container === "mcp" &&
+        "servers" in servers &&
+        Object.keys(servers).length === 1 &&
+        !("type" in object(servers.servers))
+    ) {
+        servers = object(servers.servers);
+    }
+    const entries = Object.entries(servers);
     if (!direct && entries.length !== 1) {
         throw new Error();
     }
 
-    const [key, input] = direct ? [undefined, root] : entries[0];
-    const config = object(input);
-    const { name, type, command, args, url, headers } = config;
+    const [entryKey, input] = direct ? [undefined, root] : entries[0];
+    const config = { ...object(input) };
+    let key = entryKey;
+    if ("transport" in config) {
+        if (
+            "type" in config ||
+            (config.transport !== "stdio" && config.transport !== "streamable-http")
+        ) {
+            throw new Error();
+        }
+        config.type = config.transport;
+        delete config.transport;
+        if ("serverName" in config) {
+            if (typeof config.serverName !== "string" || (key && config.serverName !== key)) {
+                throw new Error();
+            }
+            key = config.serverName;
+            delete config.serverName;
+        }
+    }
+    for (const alias of jsonTemplates.httpAliases) {
+        if (alias in config) {
+            if ("url" in config || ("type" in config && config.type !== "http")) {
+                throw new Error();
+            }
+            config.url = config[alias];
+            delete config[alias];
+        }
+    }
+    if (config.disabled === false) {
+        delete config.disabled;
+    }
+    if (config.enabled === true) {
+        delete config.enabled;
+    }
+    const { name, type, url, headers } = config;
+    let { command, args } = config;
     const defaultType =
         typeof url === "string"
             ? jsonTemplates.defaultTypes.remote
@@ -94,6 +145,12 @@ export function parseServerJson(source: string): Fields {
         ) {
             return { key, name, transport, url, headers: references };
         }
+    }
+    if (type === "local") {
+        if (!Array.isArray(command)) {
+            throw new Error();
+        }
+        [command, ...args] = command;
     }
     if (
         transport === "stdio" &&

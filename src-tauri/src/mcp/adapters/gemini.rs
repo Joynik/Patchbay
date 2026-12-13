@@ -35,6 +35,9 @@ impl Adapter for Gemini {
             _ => super::encode_standard(connection),
         })
     }
+    fn project_path(&self, root: &Path) -> Option<PathBuf> {
+        Some(root.join(".gemini/settings.json"))
+    }
     fn path(&self, folder: &Path, _home: &Path) -> PathBuf {
         folder.join("settings.json")
     }

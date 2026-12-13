@@ -535,6 +535,8 @@ mod tests {
             ("claude_code", ".mcp.json"),
             ("pi", ".pi/mcp.json"),
             ("opencode", "opencode.json"),
+            ("antigravity", ".agents/mcp_config.json"),
+            ("gemini", ".gemini/settings.json"),
         ];
         for (agent, relative) in paths {
             let global = home.join(agent);
