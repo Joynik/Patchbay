@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-13
+
+### Added
+
+- Import native MCP entries from OpenCode, Gemini CLI, Antigravity, Hermes and DeepSeek Harness.
+- Assign MCP servers to Gemini CLI and Antigravity projects. Use environment variables for Hermes
+  HTTP headers.
+- Choose additional Codex and Claude Code hook events.
+- Edit native tool restrictions, Claude Code prompt caching and Oh My Pi access to MCP servers,
+  skills and memory in subagent profiles.
+
+### Changed
+
+- Edit one shared `AGENTS.md` file per project. Existing `CLAUDE.md` files remain untouched.
+
+### Fixed
+
+- Preserve shared tool restrictions when clearing overrides or configuring Pi permissions.
+- Use current Antigravity file tool names and validate nested subagent settings before saving.
+- Reject ambiguous MCP imports and incomplete hook handlers before writing configuration files.
+
 ## 0.12.0 — 2026-12-13
 
 ### Added
