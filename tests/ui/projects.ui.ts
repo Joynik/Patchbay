@@ -110,7 +110,7 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     await conflict.getByRole("button", { name: "Work", exact: true }).click();
     await expect(local).toBeChecked();
 
-    const refresh = page.getByRole("button", { name: "Refresh" });
+    const refresh = page.locator(".page-header").getByRole("button", { name: "Refresh" });
     await expect(refresh).toHaveText("");
     desktop.nextSnapshot({
         projects: [
@@ -266,6 +266,7 @@ test("shows only the current project's hooks and summarizes applied hooks", asyn
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([
         "Local MCP",
         "Local hooks",
+        "Project rules",
         "Local subagents",
     ]);
 });
@@ -323,21 +324,25 @@ test("edits the instruction file for a selected project", async ({ desktop, page
             github: true,
         },
         projects: [project],
-        agents: [{ ...codex, project_rules_file: "AGENTS.md" }],
+        agents: [codex],
     });
     desktop.resourceReply(
         "read_rules",
-        { agent: codex.id, project: project.id },
+        { agent: null, project: project.id },
         { display_path, text: "# Initial", revision: "before" },
     );
     await page.getByRole("button", { name: "Projects", exact: true }).click();
     await page.getByRole("button", { name: "Work", exact: true }).click();
     const rules = page.getByRole("region", { name: "Project rules" });
-    await expect(rules.getByText(display_path)).toBeVisible();
+    await expect(rules.getByRole("textbox", { name: "Instructions (Markdown)" })).toHaveValue(
+        "# Initial",
+    );
+    await expect(rules.getByText(display_path)).toHaveCount(0);
+    await expect(rules.getByText("Codex")).toHaveCount(0);
     await rules.getByRole("textbox").fill("# Revised");
     desktop.resourceReply(
         "save_rules",
-        { agent: codex.id, project: project.id, revision: "before", text: "# Revised" },
+        { agent: null, project: project.id, revision: "before", text: "# Revised" },
         { display_path, text: "# Revised", revision: "after" },
     );
     await rules.getByRole("button", { name: "Save", exact: true }).click();

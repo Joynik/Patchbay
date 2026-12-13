@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import type { Snapshot } from "../app/api";
 import { readRules, type RuleDocument, saveRules } from "../app/resources";
@@ -9,19 +9,15 @@ import { AgentTabs } from "./resources/AgentTabs";
 
 export function Rules({ data, t, project }: { data: Snapshot; t: Messages; project?: string }) {
     const agents = useMemo(
-        () =>
-            data.agents.filter((agent) =>
-                project
-                    ? agent.project_rules_file
-                    : agent.enabled && agent.folder && agent.rules_file,
-            ),
-        [data.agents, project],
+        () => data.agents.filter((agent) => agent.enabled && agent.folder && agent.rules_file),
+        [data.agents],
     );
+    if (project) {
+        return <RuleEditor agent={null} locale={data.locale} t={t} project={project} />;
+    }
     return (
         <AgentTabs agents={agents} preserveDrafts t={t}>
-            {(agent) => (
-                <RuleEditor agent={agent.id} locale={data.locale} t={t} project={project} />
-            )}
+            {(agent) => <RuleEditor agent={agent.id} locale={data.locale} t={t} />}
         </AgentTabs>
     );
 }
@@ -32,11 +28,12 @@ function RuleEditor({
     t,
     project,
 }: {
-    agent: string;
+    agent: string | null;
     locale: string;
     t: Messages;
     project?: string;
 }) {
+    const editorId = useId();
     const [document, setDocument] = useState<RuleDocument>();
     const [text, setText] = useState("");
     const [pending, setPending] = useState(false);
@@ -105,7 +102,11 @@ function RuleEditor({
     return (
         <section className="stack">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <code className="muted break-all">{document?.display_path}</code>
+                {project ? (
+                    <label htmlFor={editorId}>{t.rulesMarkdown}</label>
+                ) : (
+                    <code className="muted break-all">{document?.display_path}</code>
+                )}
                 <button
                     className="button"
                     type="button"
@@ -132,16 +133,17 @@ function RuleEditor({
                     }}
                 >
                     {document.text === null && <p className="muted">{t.rulesCreate}</p>}
-                    <label className="field">
-                        {t.rulesMarkdown}
+                    <div className="field">
+                        {!project && <label htmlFor={editorId}>{t.rulesMarkdown}</label>}
                         <textarea
+                            id={editorId}
                             className="resource-editor"
                             value={text}
                             onChange={(event) => setText(event.target.value)}
                             spellCheck={false}
                             disabled={pending}
                         />
-                    </label>
+                    </div>
                     <div className="actions">
                         <button
                             className="button primary"

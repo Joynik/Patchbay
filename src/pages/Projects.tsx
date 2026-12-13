@@ -167,12 +167,10 @@ export function Projects({
                         </div>
                     </Modal>
                 )}
-                {data.agents.some((agent) => agent.project_rules_file) && (
-                    <section className="stack mt-6" aria-label={t.projectRules}>
-                        <h3 className="section-heading">{t.projectRules}</h3>
-                        <Rules key={project.id} data={data} t={t} project={project.id} />
-                    </section>
-                )}
+                <section className="stack mt-6" aria-label={t.projectRules}>
+                    <h3 className="section-heading">{t.projectRules}</h3>
+                    <Rules key={project.id} data={data} t={t} project={project.id} />
+                </section>
                 {data.sections.subagents && (
                     <section className="stack mt-6" aria-label={t.projectLocalSubagents}>
                         <h3 className="section-heading">{t.projectLocalSubagents}</h3>

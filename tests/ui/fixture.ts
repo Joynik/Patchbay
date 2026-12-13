@@ -86,7 +86,8 @@ export const test = base.extend<{ desktop: Desktop }>({
                 command: string,
                 args?: {
                     action?: Action;
-                    agent?: string;
+                    agent?: string | null;
+                    project?: string;
                     background?: string;
                     server?: string;
                     expected?: Connection;
@@ -134,6 +135,15 @@ export const test = base.extend<{ desktop: Desktop }>({
                         "preview_subagent",
                     ].includes(command)
                 ) {
+                    if (
+                        command === "read_rules" &&
+                        args?.agent === null &&
+                        args.project &&
+                        state.projects?.some((project) => project.id === args.project) &&
+                        resourceReplies[0]?.command !== "read_rules"
+                    ) {
+                        return { display_path: "AGENTS.md", text: null, revision: "missing" };
+                    }
                     const resource = resourceReplies.shift();
                     try {
                         expect(resource?.command).toBe(command);

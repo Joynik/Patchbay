@@ -2,7 +2,6 @@ id = "codex"
 name = "Codex"
 adapter = "codex"
 rules = "AGENTS.md"
-project_rules = "AGENTS.md"
 
 [hooks]
 global = "hooks.json"

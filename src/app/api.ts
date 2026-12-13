@@ -40,7 +40,6 @@ export interface Agent {
     folder: string | null;
     display_folder?: string | null;
     rules_file?: string | null;
-    project_rules_file?: string | null;
     supports_hooks?: boolean;
     mcp_gateway?: boolean;
     override_folder: string | null;

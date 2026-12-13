@@ -30,11 +30,11 @@ export type HookAction =
     | { type: "enable"; id: string; enabled: boolean }
     | { type: "remove" | "release"; id: string };
 
-export const readRules = (agent: string, project?: string) =>
+export const readRules = (agent: string | null, project?: string) =>
     invoke<RuleDocument>("read_rules", { agent, ...(project ? { project } : {}) });
 
 export const saveRules = (
-    agent: string,
+    agent: string | null,
     revision: string,
     text: string,
     project?: string,

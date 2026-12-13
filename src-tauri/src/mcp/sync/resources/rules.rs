@@ -12,13 +12,8 @@ pub struct RuleDocument {
 }
 
 impl Workspace {
-    fn rules_path(&self, agent: &str, project: Option<&str>) -> Result<PathBuf, String> {
-        let definition = self.definition(agent)?;
+    fn rules_path(&self, agent: Option<&str>, project: Option<&str>) -> Result<PathBuf, String> {
         if let Some(id) = project {
-            let name = definition
-                .project_rules
-                .as_ref()
-                .ok_or("Project rules are unsupported by this agent")?;
             let root = &self
                 .projects
                 .iter()
@@ -28,8 +23,10 @@ impl Workspace {
             if !root.is_dir() || root.canonicalize().ok().as_deref() != Some(root) {
                 return Err("Project folder is missing or has moved".into());
             }
-            return Ok(root.join(name));
+            return Ok(root.join("AGENTS.md"));
         }
+        let agent = agent.ok_or("Missing agent")?;
+        let definition = self.definition(agent)?;
         let name = definition
             .rules
             .as_ref()
@@ -59,12 +56,12 @@ fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
 #[tauri::command]
 pub fn read_rules(
     workspace: State<'_, Mutex<Workspace>>,
-    agent: String,
+    agent: Option<String>,
     project: Option<String>,
 ) -> Result<RuleDocument, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
     let result = workspace
-        .rules_path(&agent, project.as_deref())
+        .rules_path(agent.as_deref(), project.as_deref())
         .and_then(|path| document(&path, &workspace.home));
     workspace.report_error("Rules could not be read", result)
 }
@@ -72,7 +69,7 @@ pub fn read_rules(
 #[tauri::command]
 pub async fn save_rules(
     workspace: State<'_, Mutex<Workspace>>,
-    agent: String,
+    agent: Option<String>,
     project: Option<String>,
     revision: String,
     text: String,
@@ -81,7 +78,7 @@ pub async fn save_rules(
     let result = async {
         let (path, original, executable) = {
             let workspace = workspace.lock().map_err(|error| error.to_string())?;
-            let path = workspace.rules_path(&agent, project.as_deref())?;
+            let path = workspace.rules_path(agent.as_deref(), project.as_deref())?;
             let original = document(&path, &workspace.home)?;
             let executable = if workspace.local.format_markdown && !skip_format.unwrap_or(false) {
                 Some(rumdl_path().ok_or("rumdl is not installed")?)
@@ -99,7 +96,7 @@ pub async fn save_rules(
             text
         };
         let workspace = workspace.lock().map_err(|error| error.to_string())?;
-        if workspace.rules_path(&agent, project.as_deref())? != path {
+        if workspace.rules_path(agent.as_deref(), project.as_deref())? != path {
             return Err("Configuration changed on disk. Reload and try again.".into());
         }
         replace(&path, &original.text, &content)?;
@@ -169,6 +166,34 @@ async fn format_markdown(executable: &Path, path: &Path, text: String) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_rules_use_only_agents_md() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let mut workspace = Workspace::open(root.clone(), root.join("patchbay")).unwrap();
+        let folder = root.join("work");
+        fs::create_dir(&folder).unwrap();
+        workspace
+            .save_project(None, "Work".into(), folder.clone())
+            .unwrap();
+        let id = &workspace.projects[0].id;
+        for name in ["agent.md", "CLAUDE.md"] {
+            fs::write(folder.join(name), name).unwrap();
+        }
+        let path = workspace.rules_path(None, Some(id)).unwrap();
+        assert_eq!(path, folder.join("AGENTS.md"));
+        let original = document(&path, &root).unwrap();
+        assert!(original.text.is_none());
+        replace(&path, &original.text, "# Shared").unwrap();
+        assert_eq!(
+            document(&path, &root).unwrap().text.as_deref(),
+            Some("# Shared")
+        );
+        for name in ["agent.md", "CLAUDE.md"] {
+            assert_eq!(fs::read_to_string(folder.join(name)).unwrap(), name);
+        }
+    }
 
     #[test]
     fn creates_missing_rules_and_refuses_to_replace_external_changes() {

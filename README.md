@@ -12,9 +12,9 @@ connection store. The preview shows connections without header values. For bb AC
 manages the project MCP file `.mcp.json`, which Claude Code also reads. Enable bb in the agent
 settings, then assign a server in Projects. HTTP and SSE depend on the selected ACP provider.
 
-**Rules** edits a supported agent’s global Markdown instructions. Projects also edits root-level
-`AGENTS.md` for Codex and `CLAUDE.md` for Claude Code. Install rumdl with `brew install rumdl` to
-format the document before saving.
+**Rules** edits a supported agent’s global Markdown instructions. The project editor uses only
+`AGENTS.md` in the project root. Install rumdl with `brew install rumdl` to format the document
+before saving.
 
 **Hooks** manages native hook groups in Codex `hooks.json`, Claude Code `settings.json`, and Gemini
 CLI `settings.json`. Pi uses `hooks.json` when `pi-command-hooks` is installed and configured.

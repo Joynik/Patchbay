@@ -10,7 +10,6 @@ pub struct Definition {
     pub name: String,
     pub adapter: String,
     pub rules: Option<String>,
-    pub project_rules: Option<String>,
     pub hooks: Option<HookPaths>,
     pub paths: BTreeMap<String, Vec<SearchPath>>,
 }
