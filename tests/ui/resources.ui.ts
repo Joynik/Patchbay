@@ -72,6 +72,18 @@ test("creates a command hook in the selected project and disables it", async ({
     await page.getByRole("button", { name: "Add hook" }).click();
     const editor = page.getByRole("dialog", { name: "Add hook", exact: true });
     const event = editor.getByRole("combobox");
+    await event.click();
+    const names = await page.getByRole("option").allTextContents();
+    expect(names).toEqual(
+        expect.arrayContaining([
+            "Interrupt",
+            "PreCompact",
+            "PostCompact",
+            "PreModelRequest",
+            "PostModelRequest",
+        ]),
+    );
+    await page.keyboard.press("Escape");
     const command = editor.getByRole("textbox", { name: "Shell command" });
     await expect(event).toBeVisible();
     await expect(command).toBeVisible();

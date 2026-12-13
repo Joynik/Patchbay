@@ -444,7 +444,7 @@ fn patch(
     Ok(root.to_string())
 }
 
-fn validate(event: &str, group: &Value) -> Result<(), String> {
+pub(in crate::mcp::sync) fn validate(event: &str, group: &Value) -> Result<(), String> {
     if event.is_empty()
         || !event.chars().all(|part| part.is_ascii_alphanumeric())
         || !group
@@ -453,10 +453,23 @@ fn validate(event: &str, group: &Value) -> Result<(), String> {
             .is_some_and(|handlers| {
                 !handlers.is_empty()
                     && handlers.iter().all(|handler| {
-                        handler
-                            .get("type")
-                            .and_then(Value::as_str)
-                            .is_some_and(|kind| !kind.is_empty())
+                        let present = |field: &str| {
+                            handler
+                                .get(field)
+                                .and_then(Value::as_str)
+                                .is_some_and(|text| !text.trim().is_empty())
+                        };
+                        match handler.get("type").and_then(Value::as_str) {
+                            Some("command") => present("command"),
+                            Some("prompt" | "agent") => present("prompt"),
+                            Some("http") => present("url"),
+                            Some("mcp_tool") => {
+                                present("server")
+                                    && present("tool")
+                                    && handler.get("input").is_none_or(Value::is_object)
+                            }
+                            _ => present("type"),
+                        }
                     })
             })
         || group
@@ -464,6 +477,22 @@ fn validate(event: &str, group: &Value) -> Result<(), String> {
             .is_some_and(|matcher| !matcher.is_string())
     {
         return Err("Invalid hook group: provide an event and at least one typed handler".into());
+    }
+    Ok(())
+}
+
+fn validate_handlers(agent: &str, event: &str, group: &Value) -> Result<(), String> {
+    validate(event, group)?;
+    for handler in group["hooks"].as_array().ok_or("Invalid hook group")? {
+        let kind = handler["type"].as_str().ok_or("Invalid hook handler")?;
+        if (agent == "gemini" && kind != "command")
+            || (agent == "codex" && !matches!(kind, "command" | "mcp_tool"))
+            || (agent == "claude_code" && kind == "mcp_tool")
+        {
+            return Err(format!(
+                "Invalid hook group: {agent} does not support {kind}"
+            ));
+        }
     }
     Ok(())
 }
@@ -753,6 +782,9 @@ pub fn edit_hooks(
 ) -> Result<HookView, String> {
     let workspace = workspace.lock().map_err(|error| error.to_string())?;
     let result = (|| {
+        if let Edit::Save { event, group, .. } = &action {
+            validate_handlers(&agent, event, group)?;
+        }
         let view = edit_config(
             workspace.hooks_path(&agent, project.as_deref())?,
             &workspace.config.join("hooks.json"),
@@ -773,6 +805,36 @@ fn edit(path: PathBuf, store: &Path, expected: &str, action: Edit) -> Result<Hoo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_agent_specific_handlers() {
+        let group =
+            json!({"hooks":[{"type":"mcp_tool","server":"docs","tool":"check","input":{}}]});
+        assert!(validate_handlers("codex", "PreToolUse", &group).is_ok());
+        assert!(validate_handlers("gemini", "BeforeTool", &group).is_err());
+        assert!(
+            validate_handlers(
+                "codex",
+                "Stop",
+                &json!({"hooks":[{"type":"prompt","prompt":"check"}]})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_handlers_without_required_payloads() {
+        for handler in [
+            json!({"type":"command","command":"  "}),
+            json!({"type":"http"}),
+            json!({"type":"prompt"}),
+            json!({"type":"agent"}),
+            json!({"type":"mcp_tool","server":"docs"}),
+            json!({"type":"mcp_tool","server":"docs","tool":"check","input":[]}),
+        ] {
+            assert!(validate("Stop", &json!({"hooks":[handler]})).is_err());
+        }
+    }
 
     #[test]
     fn native_hooks_use_agent_paths_and_preserve_existing_mcp() {

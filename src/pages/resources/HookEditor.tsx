@@ -14,7 +14,6 @@ export interface Draft {
 
 // Native lifecycle names. Existing hooks can carry events added by later agent versions.
 const events: Record<string, string[]> = {
-    // https://learn.chatgpt.com/docs/hooks
     pi: [
         "SessionStart",
         "SessionEnd",
@@ -26,6 +25,7 @@ const events: Record<string, string[]> = {
         "PreCompact",
         "PostCompact",
     ],
+    // https://developers.openai.com/codex/hooks
     codex: [
         "SessionStart",
         "SessionEnd",
@@ -36,6 +36,11 @@ const events: Record<string, string[]> = {
         "SubagentStart",
         "SubagentStop",
         "Stop",
+        "Interrupt",
+        "PreCompact",
+        "PostCompact",
+        "PreModelRequest",
+        "PostModelRequest",
     ],
     // https://code.claude.com/docs/en/hooks
     claude_code: [
@@ -53,6 +58,27 @@ const events: Record<string, string[]> = {
         "PreCompact",
         "PostCompact",
         "ConfigChange",
+        "Setup",
+        "UserPromptExpansion",
+        "PreSkillShellCommand",
+        "PermissionDenied",
+        "PostToolBatch",
+        "MessageDisplay",
+        "TaskCreated",
+        "TaskCompleted",
+        "StopFailure",
+        "Interrupt",
+        "TeammateIdle",
+        "InstructionsLoaded",
+        "CwdChanged",
+        "DirectoryAdded",
+        "FileChanged",
+        "WorktreeCreate",
+        "WorktreeRemove",
+        "PreModelSwitch",
+        "PostModelSwitch",
+        "Elicitation",
+        "ElicitationResult",
     ],
     // https://geminicli.com/docs/hooks/
     gemini: [
