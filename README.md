@@ -5,18 +5,21 @@ servers in local agent settings and lets you manage them from one library. Enabl
 or for individual agents. You can also stop managing a server and leave its agent settings intact.
 
 Patchbay supports Codex, Claude Code, Claude Desktop, Pi, OpenCode, Antigravity, Gemini CLI, Oh My
-Pi, Hermes Agent, and DeepSeek Harness. Transport support varies by agent. For bb ACP sessions,
-Patchbay manages the project MCP file `.mcp.json`, which Claude Code also reads. Enable bb in the
-agent settings, then assign a server in Projects. HTTP and SSE depend on the selected ACP provider.
+Pi, Hermes Agent, and DeepSeek Harness. Transport support varies by agent. For bb, enable MCP
+Gateway (`bb settings experiment mcpGateway true`) and use the default `~/.bb` folder. Global
+assignments use `bb mcp-gateway` for remote HTTP servers without environment headers. bb owns the
+connection store. The preview shows connections without header values. For bb ACP sessions, Patchbay
+manages the project MCP file `.mcp.json`, which Claude Code also reads. Enable bb in the agent
+settings, then assign a server in Projects. HTTP and SSE depend on the selected ACP provider.
 
 **Rules** edits a supported agent’s global Markdown instructions. Projects also edits root-level
 `AGENTS.md` for Codex and `CLAUDE.md` for Claude Code. Install rumdl with `brew install rumdl` to
 format the document before saving.
 
 **Hooks** manages native hook groups in Codex `hooks.json`, Claude Code `settings.json`, and Gemini
-CLI `settings.json`. Select Global or a project from the project catalog. Patchbay records ownership
-and disabled groups in `~/.config/patchbay/hooks.json`. The agent runs the hooks and controls any
-trust prompts.
+CLI `settings.json`. Pi uses `hooks.json` when `pi-command-hooks` is installed and configured.
+Select Global or a project from the project catalog. Patchbay records ownership and disabled groups
+in `~/.config/patchbay/hooks.json`. The agent runs the hooks and controls any trust prompts.
 
 ## Install
 

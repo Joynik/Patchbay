@@ -188,14 +188,12 @@ export function Agents({
                                 >
                                     {agent.display_folder ?? agent.folder ?? t.missing}
                                 </p>
-                                {!agent.project_only && (
-                                    <AgentMcpPreview
-                                        agent={agent}
-                                        busy={busy}
-                                        locale={data.locale}
-                                        t={t}
-                                    />
-                                )}
+                                <AgentMcpPreview
+                                    agent={agent}
+                                    busy={busy}
+                                    locale={data.locale}
+                                    t={t}
+                                />
                                 <button
                                     className="icon-button"
                                     title={t.setFolder}
@@ -209,6 +207,12 @@ export function Agents({
                                     <Pencil size={15} />
                                 </button>
                             </div>
+                            {agent.mcp_gateway && (
+                                <p className="agent-config path" title="bb mcp-gateway list">
+                                    <FileCog size={14} />
+                                    MCP Gateway · HTTP
+                                </p>
+                            )}
                             {agent.config_file && (
                                 <p className="agent-config path" title={agent.config_file}>
                                     <FileCog size={14} />

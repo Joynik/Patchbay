@@ -61,7 +61,10 @@ pub trait Adapter: Sync {
             Connection::Sse { .. } => self.supports_sse(),
         }
     }
-    fn supports_global(&self) -> bool {
+    fn supports_global_connection(&self, connection: &Connection) -> bool {
+        self.supports(connection)
+    }
+    fn has_global_file(&self) -> bool {
         true
     }
     fn supports_http(&self) -> bool {

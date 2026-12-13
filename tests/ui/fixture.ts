@@ -190,7 +190,8 @@ export const test = base.extend<{ desktop: Desktop }>({
             open: async (initial) => {
                 state = { ...state, ...initial };
                 await page.goto("/");
-                await expect(page.getByRole("button", { name: "Refresh" })).toBeEnabled();
+                const refresh = state.locale === "ru" ? "Обновить" : "Refresh";
+                await expect(page.getByRole("button", { name: refresh })).toBeEnabled();
             },
             agentMcp: (agent, sections) => agentMcpSections.set(agent, sections),
             probe: (server, error) =>

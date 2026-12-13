@@ -42,7 +42,7 @@ export interface Agent {
     rules_file?: string | null;
     project_rules_file?: string | null;
     supports_hooks?: boolean;
-    project_only?: boolean;
+    mcp_gateway?: boolean;
     override_folder: string | null;
     config_file: string | null;
     enabled: boolean;
@@ -59,6 +59,29 @@ export interface Agent {
     }[];
     applied: number;
     error: string | null;
+}
+
+export function supportsGlobalTransport(agent: Agent, connection: Connection) {
+    if (!agent.mcp_gateway) {
+        return supportsTransport(agent, connection);
+    }
+    if (connection.type !== "http" || Object.keys(connection.headers ?? {}).length) {
+        return false;
+    }
+    try {
+        const url = new URL(connection.url);
+        const host = url.hostname.replace(/\.+$/, "");
+        return (
+            ["http:", "https:"].includes(url.protocol) &&
+            !url.username &&
+            !url.password &&
+            !/^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1?\]|\[::ffff:(7f..:.*|0:0)\])$/.test(
+                host,
+            )
+        );
+    } catch {
+        return false;
+    }
 }
 
 export function supportsTransport(agent: Agent, connection: Connection) {
@@ -131,7 +154,6 @@ export interface Snapshot {
     theme: string;
     locale: string;
     text_size: TextSize;
-    undo_assignment?: { server: string; agent: string } | null;
     issues: { agent: string; server: string; message: string; path?: string | null }[];
 }
 
@@ -158,7 +180,6 @@ export type Action =
     | { type: "remove_project"; id: string }
     | { type: "project_release"; project: string; server: string; agent: string }
     | { type: "project_assign"; project: string; server: string; agent: string; enabled: boolean }
-    | { type: "undo_assignment" }
     | { type: "retry" }
     | { type: "retry_assignment"; server: string; agent: string };
 

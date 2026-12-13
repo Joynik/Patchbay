@@ -1029,3 +1029,61 @@ test("sets an agent connection without changing the default connection", async (
         server.connection.url,
     );
 });
+
+test("MCP toolbar stays compact in Russian", async ({ page, desktop }) => {
+    await page.setViewportSize({ width: 1180, height: 800 });
+    await desktop.open({
+        locale: "ru",
+        servers: [fixtureServer],
+    });
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    const toolbar = page.locator("#managed-servers").locator("..");
+    const buttons = toolbar.getByRole("button");
+    await expect(buttons).toHaveCount(3);
+    expect(await toolbar.evaluate((item) => item.getBoundingClientRect().height)).toBeLessThan(40);
+    await page.setViewportSize({ width: 760, height: 800 });
+    const heights = await buttons.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().height),
+    );
+    expect(Math.max(...heights)).toBeLessThan(40);
+});
+
+test("bb shows its gateway and only accepts remote HTTP globally", async ({ page, desktop }) => {
+    const bb = {
+        ...codex,
+        id: "bb",
+        name: "bb",
+        folder: "/fixture/.bb",
+        config_file: null,
+        mcp_gateway: true,
+        supports_sse: true,
+        supports_env_headers: true,
+    };
+    const remote = { type: "http", url: "https://example.test/mcp" } as const;
+    const servers = [
+        fixtureServer.connection,
+        { ...remote, url: "http://localhost:9000" },
+        { ...remote, type: "sse" as const },
+        { ...remote, headers: { Authorization: { env: "TOKEN" } } },
+        remote,
+    ].map((connection, i) => ({
+        enabled: true,
+        agents: [],
+        id: String(i),
+        key: "test" + i,
+        name: "Server " + i,
+        connection,
+    }));
+    await desktop.open({ agents: [bb], servers });
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByText("MCP Gateway · HTTP")).toBeVisible();
+    await expect(page.getByRole("button", { name: "View MCP configuration · bb" })).toBeVisible();
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    await Promise.all(
+        servers.map((server, i) =>
+            expect(page.getByRole("switch", { name: "bb · " + server.name })).toBeEnabled({
+                enabled: i === 4,
+            }),
+        ),
+    );
+});

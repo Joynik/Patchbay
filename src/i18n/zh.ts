@@ -45,7 +45,6 @@ export const zh = {
     connectionScope: "连接适用范围",
     defaultConnection: "默认连接",
     projectRules: "项目规则",
-    undoAssignment: "撤销 MCP 分配",
     rules: "规则",
     hooks: "钩子",
     collapseSidebar: "折叠侧边栏",

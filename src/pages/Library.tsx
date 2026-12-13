@@ -1,4 +1,4 @@
-import { Activity, Cable, Compass, Pencil, Plus, Trash2, Undo2, Unplug } from "lucide-react";
+import { Activity, Cable, Compass, Pencil, Plus, Trash2, Unplug } from "lucide-react";
 import { type FormEvent, lazy, Suspense, useId, useMemo, useState } from "react";
 
 import {
@@ -8,7 +8,7 @@ import {
     type Project,
     type Server,
     type Snapshot,
-    supportsTransport,
+    supportsGlobalTransport,
     transportLabel,
 } from "../app/api";
 import { AgentIcon } from "../components/ui/AgentIcon";
@@ -94,7 +94,7 @@ export function Library({
         }
         void act(action);
     }
-    const agents = data.agents.filter((agent) => agent.enabled && !agent.project_only);
+    const agents = data.agents.filter((agent) => agent.enabled);
     const byName = new Intl.Collator(data.locale, { sensitivity: "base", numeric: true });
     // eslint-disable-next-line unicorn/no-array-sort -- toSorted is outside the current TypeScript target.
     const servers = [...data.servers].sort((first, second) =>
@@ -195,12 +195,12 @@ export function Library({
     return (
         <div className="library-layout">
             <section className="stack" aria-labelledby="managed-servers">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 id="managed-servers" className="section-heading">
                         <Cable size={17} />
                         {t.managedServers}
                     </h2>
-                    <div className="actions">
+                    <div className="actions flex-wrap whitespace-nowrap">
                         <button
                             type="button"
                             className="button"
@@ -209,16 +209,6 @@ export function Library({
                         >
                             <Activity size={17} aria-hidden="true" /> {t.probeAll}
                         </button>
-                        {data.undo_assignment && (
-                            <button
-                                type="button"
-                                className="button"
-                                disabled={busy}
-                                onClick={() => void act({ type: "undo_assignment" })}
-                            >
-                                <Undo2 size={16} aria-hidden="true" /> {t.undoAssignment}
-                            </button>
-                        )}
                         {catalogAvailable && (
                             <Modal
                                 open={catalogOpen}
@@ -305,12 +295,12 @@ export function Library({
                                                     <HoverTooltip
                                                         key={agent.id}
                                                         content={
-                                                            supportsTransport(
+                                                            supportsGlobalTransport(
                                                                 agent,
                                                                 connectionFor(item, agent.id),
                                                             )
                                                                 ? agent.name
-                                                                : `${agent.name} · ${t.unsupported}`
+                                                                : `${agent.name} · ${t.unsupported}${agent.mcp_gateway ? " · HTTP" : ""}`
                                                         }
                                                     >
                                                         <button
@@ -324,7 +314,7 @@ export function Library({
                                                             disabled={
                                                                 busy ||
                                                                 !agent.folder ||
-                                                                !supportsTransport(
+                                                                !supportsGlobalTransport(
                                                                     agent,
                                                                     connectionFor(item, agent.id),
                                                                 )

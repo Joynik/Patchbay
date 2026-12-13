@@ -15,7 +15,6 @@ export const ru = {
     connectionScope: "Подключение для",
     defaultConnection: "Подключение по умолчанию",
     projectRules: "Правила проекта",
-    undoAssignment: "Отменить назначение MCP",
     rules: "Правила",
     hooks: "Хуки",
     resourceNoAgents: "Нет включённых агентов, для которых доступен этот раздел.",

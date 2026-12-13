@@ -774,6 +774,88 @@ fn edit(path: PathBuf, store: &Path, expected: &str, action: Edit) -> Result<Hoo
 mod tests {
     use super::*;
 
+    #[test]
+    fn native_hooks_use_agent_paths_and_preserve_existing_mcp() {
+        let temp = tempfile::tempdir().unwrap();
+        let work = temp.path().join("project");
+        fs::create_dir(&work).unwrap();
+        let mut workspace = Workspace::open(temp.path().into(), temp.path().join("data")).unwrap();
+        workspace
+            .change(Action::SaveProject {
+                id: None,
+                name: "Test".into(),
+                folder: work.clone(),
+            })
+            .unwrap();
+        let project = workspace.projects[0].id.clone();
+        for (agent, file, local, event) in [
+            ("codex", "hooks.json", ".codex/hooks.json", "PreToolUse"),
+            (
+                "claude_code",
+                "settings.json",
+                ".claude/settings.json",
+                "PreToolUse",
+            ),
+            (
+                "gemini",
+                "settings.json",
+                ".gemini/settings.json",
+                "BeforeTool",
+            ),
+        ] {
+            let folder = temp.path().join(agent);
+            fs::create_dir(&folder).unwrap();
+            workspace
+                .change(Action::Folder {
+                    agent: agent.into(),
+                    folder: Some(folder.clone()),
+                })
+                .unwrap();
+            for (scope, expected) in [
+                (None, folder.canonicalize().unwrap().join(file)),
+                (
+                    Some(project.as_str()),
+                    work.canonicalize().unwrap().join(local),
+                ),
+            ] {
+                let path = workspace.hooks_path(agent, scope).unwrap();
+                assert_eq!(path, expected);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let original = r#"{"mcpServers":{"other":{"command":"foreign"}}}"#;
+                fs::write(&path, original).unwrap();
+                let store = temp.path().join("managed.json");
+                let initial = view(path.clone(), &store).unwrap();
+                let group = json!({"hooks":[{"type":"command","command":"check"}]});
+                edit(
+                    path.clone(),
+                    &store,
+                    &initial.revision,
+                    Edit::Save {
+                        id: None,
+                        disabled: false,
+                        event: event.into(),
+                        group: group.clone(),
+                    },
+                )
+                .unwrap();
+                let actual: Value = storage::load(&path).unwrap();
+                assert_eq!(actual["mcpServers"]["other"]["command"], "foreign");
+                assert_eq!(actual["hooks"][event][0], group);
+            }
+        }
+        for agent in [
+            "bb",
+            "antigravity",
+            "oh_my_pi",
+            "hermes",
+            "deepseek_harness",
+            "claude_desktop",
+            "opencode",
+        ] {
+            assert!(workspace.hooks_path(agent, None).is_err());
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn rejects_redirected_project_root() {

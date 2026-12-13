@@ -1,3 +1,4 @@
+mod gateway;
 mod projects;
 pub mod resources;
 pub(crate) mod subagents;
@@ -74,7 +75,7 @@ pub struct AgentView {
     rules_file: Option<String>,
     project_rules_file: Option<String>,
     supports_hooks: bool,
-    project_only: bool,
+    mcp_gateway: bool,
     override_folder: Option<PathBuf>,
     config_file: Option<PathBuf>,
     enabled: bool,
@@ -102,21 +103,6 @@ pub struct Snapshot {
     format_markdown: bool,
     formatter_available: bool,
     issues: Vec<Issue>,
-    undo_assignment: Option<UndoAssignment>,
-}
-
-#[derive(Clone, Serialize)]
-struct UndoAssignment {
-    server: String,
-    agent: String,
-    #[serde(skip)]
-    enabled: bool,
-    #[serde(skip)]
-    path: PathBuf,
-    #[serde(skip)]
-    expected: Option<String>,
-    #[serde(skip)]
-    connection: Connection,
 }
 
 #[derive(Serialize)]
@@ -226,7 +212,6 @@ pub enum Action {
         agent: String,
         enabled: bool,
     },
-    UndoAssignment,
     Retry,
     RetryAssignment {
         server: String,
@@ -247,7 +232,6 @@ pub struct Workspace {
     local: Local,
     applied: AppliedMap,
     issues: Vec<Issue>,
-    undo_assignment: Option<UndoAssignment>,
     projects: Vec<projects::Project>,
     subagents: subagents::Store,
 }
@@ -282,7 +266,6 @@ impl Workspace {
             definitions: agents::definitions()?,
             library,
             issues: Vec::new(),
-            undo_assignment: None,
         };
         workspace.reconcile(false);
         Ok(workspace)
@@ -396,6 +379,10 @@ impl Workspace {
             .folder(definition)
             .ok_or("Agent settings folder not found")?;
         let adapter = adapters::get(&definition.adapter)?;
+        if agent == "bb" {
+            self.gateway_folder(&folder)?;
+            return gateway::preview(&folder);
+        }
         let mut sections = Vec::new();
         for (path, source) in config_sources(adapter, &folder, &self.home)? {
             let entries = adapter.read(&source)?;
@@ -421,7 +408,7 @@ impl Workspace {
                     rules_file: definition.rules.clone(),
                     project_rules_file: definition.project_rules.clone(),
                     supports_hooks: self.supports_hooks(definition),
-                    project_only: false,
+                    mcp_gateway: definition.id == "bb",
                     override_folder: state.and_then(|state| state.folder.clone()),
                     config_file: None,
                     enabled: state.is_some_and(|state| state.enabled),
@@ -435,11 +422,26 @@ impl Workspace {
                 };
                 let result = (|| -> Result<(), String> {
                     let adapter = adapters::get(&definition.adapter)?;
-                    view.project_only = !adapter.supports_global();
+                    if view.mcp_gateway {
+                        for server in &self.library.servers {
+                            let managed = self.applied.get(&server.id)
+                                .and_then(|records| records.get("bb"))
+                                .is_some_and(|record| record.expected.is_some());
+                            let failed = self.issues.iter()
+                                .any(|issue| issue.agent == "bb" && issue.server == server.id);
+                            if managed && !failed {
+                                view.applied += 1;
+                                view.active_connections.insert(
+                                    server.key.clone(),
+                                    Some(server.connection_for("bb").clone()),
+                                );
+                            }
+                        }
+                    }
                     view.supports_http = adapter.supports_http();
                     view.supports_sse = adapter.supports_sse();
                     view.supports_env_headers = adapter.supports_env_headers();
-                    let Some(folder) = folder.filter(|_| adapter.supports_global()) else {
+                    let Some(folder) = folder.filter(|_| adapter.has_global_file()) else {
                         return Ok(());
                     };
                     let path = config_path(adapter, &folder, &self.home)?;
@@ -521,7 +523,6 @@ impl Workspace {
             sections: self.local.sections,
             format_markdown: self.local.format_markdown,
             formatter_available: resources::rules::rumdl_path().is_some(),
-            undo_assignment: self.undo_assignment.clone(),
             issues: self
                 .issues
                 .iter()
@@ -538,9 +539,6 @@ impl Workspace {
     pub fn change(&mut self, action: Action) -> Result<Snapshot, String> {
         // Reload durable state after a previous partial failure.
         self.reload()?;
-        if matches!(action, Action::UndoAssignment) {
-            return self.undo_assignment();
-        }
         let save_library = matches!(
             action,
             Action::Add { .. }
@@ -559,7 +557,6 @@ impl Workspace {
                 | Action::TextSize { .. }
                 | Action::AgentOrder { .. }
         );
-        let mut undo_target = None;
         let scope = match &action {
             Action::Global { server, .. } => Some((Some(server.clone()), None)),
             Action::Assign { server, agent, .. } | Action::RetryAssignment { server, agent } => {
@@ -642,7 +639,7 @@ impl Workspace {
                                     definition.name
                                 ));
                             }
-                            if !adapter.supports(&connection) {
+                            if !adapter.supports_global_connection(&connection) {
                                 return Err(format!(
                                     "{} does not support this transport in its local configuration",
                                     definition.name
@@ -727,9 +724,6 @@ impl Workspace {
                 enabled,
             } => {
                 let adapter = adapters::get(&self.definition(&agent)?.adapter)?;
-                if enabled && !adapter.supports_global() {
-                    return Err("This agent supports only project MCP assignments".into());
-                }
                 if enabled
                     && self
                         .library
@@ -739,24 +733,17 @@ impl Workspace {
                 {
                     self.check_project_assignments(&server, Some(&agent))?;
                 }
-                let agent_enabled = self
-                    .local
-                    .agents
-                    .get(&agent)
-                    .is_some_and(|state| state.enabled);
                 let item = self.server_mut(&server)?;
                 if enabled {
-                    if !adapter.supports(item.connection_for(&agent)) {
+                    if !adapter.supports_global_connection(item.connection_for(&agent)) {
                         return Err(
                             "This agent does not support this transport in its local configuration"
                                 .into(),
                         );
                     }
-                    if item.agents.insert(agent.clone()) && item.enabled && agent_enabled {
-                        undo_target = Some((server, agent, false));
-                    }
-                } else if item.agents.remove(&agent) && item.enabled && agent_enabled {
-                    undo_target = Some((server, agent, true));
+                    item.agents.insert(agent);
+                } else {
+                    item.agents.remove(&agent);
                 }
             }
             Action::Manage { agent, enabled } => {
@@ -766,7 +753,7 @@ impl Workspace {
                         .folder(definition)
                         .ok_or("Agent settings folder not found")?;
                     let adapter = adapters::get(&definition.adapter)?;
-                    if adapter.supports_global() {
+                    if adapter.has_global_file() {
                         let path = config_path(adapter, &folder, &self.home)?;
                         self.check_config_owner(&agent, &path)?;
                     }
@@ -789,7 +776,7 @@ impl Workspace {
                     && let Some(resolved) = definition.folder(&self.home, folder.as_deref())
                 {
                     let adapter = adapters::get(&definition.adapter)?;
-                    if adapter.supports_global() {
+                    if adapter.has_global_file() {
                         let path = config_path(adapter, &resolved, &self.home)?;
                         self.check_config_owner(&agent, &path)?;
                     }
@@ -866,7 +853,6 @@ impl Workspace {
                 }
                 self.local.agent_order = ids;
             }
-            Action::UndoAssignment => unreachable!(),
             Action::Retry => {}
             Action::RetryAssignment { server, agent } => {
                 self.definition(&agent)?;
@@ -908,9 +894,6 @@ impl Workspace {
         }
         if let Some((server, agent)) = scope {
             self.reconcile_scope(server.as_deref(), agent.as_deref(), true);
-        }
-        if let Some((server, agent, enabled)) = undo_target {
-            self.undo_assignment = self.record_assignment_undo(server, agent, enabled);
         }
         Ok(self.snapshot())
     }
@@ -1213,80 +1196,6 @@ impl Workspace {
         Ok(())
     }
 
-    fn record_assignment_undo(
-        &self,
-        server: String,
-        agent: String,
-        enabled: bool,
-    ) -> Option<UndoAssignment> {
-        if self
-            .issues
-            .iter()
-            .any(|issue| issue.server == server && issue.agent == agent)
-        {
-            return None;
-        }
-        let applied = self.applied.get(&server)?.get(&agent)?;
-        let item = self.library.servers.iter().find(|item| item.id == server)?;
-        Some(UndoAssignment {
-            path: applied.path.clone(),
-            expected: applied.expected.clone(),
-            connection: item.connection_for(&agent).clone(),
-            server,
-            agent,
-            enabled,
-        })
-    }
-
-    fn undo_assignment(&mut self) -> Result<Snapshot, String> {
-        let undo = self
-            .undo_assignment
-            .clone()
-            .ok_or("No MCP assignment to undo")?;
-        let item = self
-            .library
-            .servers
-            .iter()
-            .find(|item| item.id == undo.server)
-            .ok_or("MCP assignment changed since the last update")?;
-        let definition = self.definition(&undo.agent)?;
-        let adapter = adapters::get(&definition.adapter)?;
-        let folder = self
-            .folder(definition)
-            .ok_or("Agent settings folder not found")?;
-        let managed = self
-            .local
-            .agents
-            .get(&undo.agent)
-            .is_some_and(|state| state.enabled);
-        let path = config_path(adapter, &folder, &self.home)?;
-        let additional = additional_config_paths(adapter, &folder, &path)?;
-        let current = storage::read(&undo.path)?;
-        let entries = adapter.read(current.as_deref().unwrap_or_default())?;
-        let hash = entries.get(&item.key).map(storage::fingerprint);
-        if !managed
-            || !item.enabled
-            || item.agents.contains(&undo.agent) == undo.enabled
-            || item.connection_for(&undo.agent) != &undo.connection
-            || (path != undo.path && !additional.contains(&undo.path))
-            || hash != undo.expected
-        {
-            return Err("MCP assignment changed since the last update".into());
-        }
-        if undo.enabled {
-            self.check_project_assignments(&undo.server, Some(&undo.agent))?;
-            self.check_config_owner(&undo.agent, &undo.path)?;
-        }
-        self.apply(&item.clone(), &undo.agent, false)?;
-        self.change(Action::Assign {
-            server: undo.server,
-            agent: undo.agent,
-            enabled: undo.enabled,
-        })?;
-        self.undo_assignment = None;
-        Ok(self.snapshot())
-    }
-
     fn set_agent_connection(
         &mut self,
         server: &str,
@@ -1314,7 +1223,7 @@ impl Workspace {
         }
         if changed {
             self.check_project_assignments(server, Some(agent))?;
-            if item.agents.contains(agent) && !adapter.supports(desired) {
+            if item.agents.contains(agent) && !adapter.supports_global_connection(desired) {
                 return Err(
                     "This agent does not support this transport in its local configuration".into(),
                 );
@@ -1406,6 +1315,9 @@ impl Workspace {
         let folder = self
             .folder(definition)
             .ok_or("Agent settings folder not found")?;
+        if agent == "bb" {
+            return self.apply_gateway(server, &folder, wanted, write);
+        }
         let mut path = config_path(adapter, &folder, &self.home)?;
         let additional = additional_config_paths(adapter, &folder, &path)?;
         if let Some(record) = previous
@@ -1666,8 +1578,8 @@ fn activate_native(mut value: Value) -> Value {
 }
 
 fn config_path(adapter: &dyn Adapter, folder: &Path, home: &Path) -> Result<PathBuf, String> {
-    if !adapter.supports_global() {
-        return Err("This agent supports only project MCP assignments".into());
+    if !adapter.has_global_file() {
+        return Err("This agent uses MCP Gateway instead of a global file".into());
     }
     let path = adapter.path(folder, home);
     resolve_config_path(path)

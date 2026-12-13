@@ -46,7 +46,6 @@ export const uk = {
     connectionScope: "Підключення для",
     defaultConnection: "Підключення за замовчуванням",
     projectRules: "Правила проєкту",
-    undoAssignment: "Скасувати призначення MCP",
     rules: "Правила",
     hooks: "Хуки",
     collapseSidebar: "Згорнути бічне меню",

@@ -746,6 +746,12 @@ fn restores_text_size_and_agent_order_from_local_settings() {
 fn new_adapters_change_only_the_managed_entry() {
     let cases = [
         (
+            "antigravity",
+            "mcp_config.json",
+            r#"{"unrelated": true, "mcpServers":{"foreign":{"command":"other"}}}"#,
+            r#""unrelated": true"#,
+        ),
+        (
             "gemini",
             "settings.json",
             "{\n  \"theme\": \"dark\",\n  \"mcpServers\": { \"foreign\": { \"command\": \"other\" } }\n}\n",
@@ -1703,7 +1709,7 @@ fn imported_codex_stdio_drops_redundant_type_without_changing_native_fields() {
 }
 
 #[test]
-fn applies_agent_override_and_undoes_only_the_latest_assignment() {
+fn applies_agent_override_and_removes_only_the_selected_assignment() {
     let (root, file, mut workspace) = fixture();
     let desktop = root.path().join("desktop");
     fs::create_dir(&desktop).unwrap();
@@ -1759,26 +1765,20 @@ fn applies_agent_override_and_undoes_only_the_latest_assignment() {
         })
         .unwrap();
     let desktop_config = desktop.join("claude_desktop_config.json");
-    assert!(
-        workspace
-            .change(assign("claude_desktop"))
-            .unwrap()
-            .undo_assignment
-            .is_some()
-    );
+    workspace.change(assign("claude_desktop")).unwrap();
     let adapter = adapters::get("claude_desktop").unwrap();
     let source = fs::read_to_string(&desktop_config).unwrap();
     let entries = adapter.read(&source).unwrap();
     assert_eq!(adapter.decode(&entries["sample"]), Some(stdio));
     assert_eq!(fs::read_to_string(&file).unwrap(), codex);
 
-    let changed = source.replace("/usr/bin/true", "/usr/bin/false");
-    fs::write(&desktop_config, &changed).unwrap();
-    assert!(workspace.change(Action::UndoAssignment).is_err());
-    assert_eq!(fs::read_to_string(&desktop_config).unwrap(), changed);
-    fs::write(&desktop_config, &source).unwrap();
-    let state = workspace.change(Action::UndoAssignment).unwrap();
-    assert!(state.undo_assignment.is_none());
+    let state = workspace
+        .change(Action::Assign {
+            server: server.clone(),
+            agent: "claude_desktop".into(),
+            enabled: false,
+        })
+        .unwrap();
     assert!(
         adapter
             .read(&fs::read_to_string(&desktop_config).unwrap())
@@ -1793,7 +1793,7 @@ fn applies_agent_override_and_undoes_only_the_latest_assignment() {
 }
 
 #[test]
-fn bb_only_manages_mcp_in_the_project_file() {
+fn bb_uses_only_the_project_file_for_stdio() {
     let (root, _, mut workspace) = fixture();
     let bb = root.path().join(".bb");
     fs::create_dir(&bb).unwrap();
@@ -1953,4 +1953,101 @@ fn retry_completes_an_interrupted_journal_entry_before_or_after_file_creation() 
         assert!(saved.expected.is_some());
         assert_eq!(saved.previous, saved.expected);
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn bb_gateway_manages_only_its_own_remote_http_connection() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, _, mut workspace) = fixture();
+    let folder = root.path().join(".bb");
+    fs::create_dir_all(folder.join("bin")).unwrap();
+    let cli = folder.join("bin/bb");
+    fs::write(
+        &cli,
+        r#"#!/bin/sh
+set -eu
+cd "$BB_DATA_DIR"
+test "$1" = mcp-gateway
+case "$2" in
+list)
+  printf '{"connections":['
+  if test -f entry; then cat entry; fi
+  printf ']}'
+  ;;
+add|update)
+  if test "$2" = add; then
+    test "$4" = --slug && test "$5" = test_bb && test "$8" = --json || exit 1
+    url=$3
+  else
+    test "$3" = uid && test "$4" = --url || exit 1
+    url=$5
+  fi
+  printf '{"id":"uid","slug":"test_bb","url":"%s","enabled":true}' "$url" > entry
+  printf '{"connection":'
+  cat entry
+  printf '}'
+  ;;
+remove)
+  test "$3" = uid
+  mv entry removed
+  printf '{"removed":"uid"}'
+  ;;
+*) exit 1;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    workspace
+        .change(Action::Manage {
+            agent: "bb".into(),
+            enabled: true,
+        })
+        .unwrap();
+    let snapshot = workspace
+        .change(Action::Add {
+            key: Some("test-bb".into()),
+            name: "Test bb".into(),
+            homepage: None,
+            documentation: None,
+            disabled: false,
+            connection: Connection::http("https://example.test/mcp".into()),
+        })
+        .unwrap();
+    let server = snapshot.servers[0].id.clone();
+    let assign = |enabled| Action::Assign {
+        server: server.clone(),
+        agent: "bb".into(),
+        enabled,
+    };
+    assert!(workspace.change(assign(true)).unwrap().issues.is_empty());
+    assert!(workspace.refresh().unwrap().issues.is_empty());
+    let edit = |url: &str| Action::AgentConnection {
+        server: server.clone(),
+        agent: "bb".into(),
+        connection: Some(Connection::http(url.into())),
+    };
+    assert!(workspace.change(edit("http://127.0.0.1/mcp")).is_err());
+    assert!(
+        workspace
+            .change(edit("https://other.test/mcp"))
+            .unwrap()
+            .issues
+            .is_empty()
+    );
+    assert_eq!(
+        workspace.agent_mcp_sections("bb").unwrap()[0].entries["test_bb"]["url"],
+        "https://other.test/mcp"
+    );
+    let entry = folder.join("entry");
+    let original = fs::read_to_string(&entry).unwrap();
+    let external = original.replace("uid", "someone_else");
+    fs::write(&entry, &external).unwrap();
+    assert_eq!(workspace.change(assign(false)).unwrap().issues.len(), 1);
+    assert_eq!(fs::read_to_string(&entry).unwrap(), external);
+    fs::write(&entry, original).unwrap();
+    assert!(workspace.change(Action::Retry).unwrap().issues.is_empty());
+    assert!(!entry.exists());
+    assert!(!folder.join(".mcp.json").exists());
 }

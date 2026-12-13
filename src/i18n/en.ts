@@ -15,7 +15,6 @@ export const en = {
     connectionScope: "Connection for",
     defaultConnection: "Default connection",
     projectRules: "Project rules",
-    undoAssignment: "Undo MCP assignment",
     rules: "Rules",
     hooks: "Hooks",
     resourceNoAgents: "No enabled agents support this view.",

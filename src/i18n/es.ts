@@ -48,7 +48,6 @@ export const es = {
     connectionScope: "Conexión para",
     defaultConnection: "Conexión predeterminada",
     projectRules: "Reglas del proyecto",
-    undoAssignment: "Deshacer asignación MCP",
     rules: "Reglas",
     hooks: "Hooks",
     collapseSidebar: "Contraer barra lateral",

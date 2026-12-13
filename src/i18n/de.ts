@@ -48,7 +48,6 @@ export const de = {
     connectionScope: "Verbindung für",
     defaultConnection: "Standardverbindung",
     projectRules: "Projektregeln",
-    undoAssignment: "MCP-Zuweisung rückgängig machen",
     rules: "Regeln",
     hooks: "Hooks",
     collapseSidebar: "Seitenleiste einklappen",

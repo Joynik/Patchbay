@@ -235,7 +235,10 @@ impl Workspace {
                     "This agent does not support this transport in its local configuration".into(),
                 );
             }
-            if adapter.supports_global()
+            if agent == "bb" && item.enabled && item.agents.contains(agent) {
+                return Err("The server is also enabled globally".into());
+            }
+            if adapter.has_global_file()
                 && let Some(folder) = self.folder(definition)
             {
                 for (global, source) in config_sources(adapter, &folder, &self.home)? {

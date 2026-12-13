@@ -47,7 +47,6 @@ export const ja = {
     connectionScope: "接続の適用先",
     defaultConnection: "既定の接続",
     projectRules: "プロジェクトのルール",
-    undoAssignment: "MCP の割り当てを元に戻す",
     rules: "ルール",
     hooks: "フック",
     collapseSidebar: "サイドバーを折りたたむ",

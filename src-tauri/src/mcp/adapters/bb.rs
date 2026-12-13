@@ -5,7 +5,30 @@ use std::path::{Path, PathBuf};
 pub struct Bb;
 
 impl Adapter for Bb {
-    fn supports_global(&self) -> bool {
+    fn supports_global_connection(&self, connection: &Connection) -> bool {
+        let Connection::Http { url, headers } = connection else {
+            return false;
+        };
+        headers.is_empty()
+            && connection.validate().is_ok()
+            && url::Url::parse(url).is_ok_and(|url| match url.host() {
+                Some(url::Host::Domain(host)) => {
+                    let host = host.trim_end_matches('.');
+                    host != "localhost" && !host.ends_with(".localhost")
+                }
+                Some(url::Host::Ipv4(ip)) => !ip.is_loopback() && !ip.is_unspecified(),
+                Some(url::Host::Ipv6(ip)) => {
+                    !ip.is_loopback()
+                        && !ip.is_unspecified()
+                        && !ip
+                            .to_ipv4_mapped()
+                            .is_some_and(|v| v.is_loopback() || v.is_unspecified())
+                }
+                None => false,
+            })
+    }
+
+    fn has_global_file(&self) -> bool {
         false
     }
 
