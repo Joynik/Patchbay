@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-13
+
+### Added
+
+- Assign remote HTTP servers globally through bb MCP Gateway and preview its connections.
+
+### Changed
+
+- Keep MCP toolbar labels on one line and wrap whole buttons in narrow windows.
+
+### Removed
+
+- Removed the separate undo button for MCP assignments. Use the agent switches to change
+  assignments.
+
 ## 0.11.0 — 2026-12-12
 
 ### Added
