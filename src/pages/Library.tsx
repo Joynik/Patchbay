@@ -296,7 +296,7 @@ export function Library({
                 {data.servers.length === 0 ? (
                     <div className="panel empty">{t.empty}</div>
                 ) : (
-                    <Card className={cards ? styles.deck : "server-card"}>
+                    <Card className={cards ? styles.deck : styles.list}>
                         <div className="server-filter">
                             <div className={styles.search}>
                                 <label htmlFor={searchId}>
@@ -342,16 +342,16 @@ export function Library({
                             <Table className="managed-table">
                                 <TableHeader className={cards ? "sr-only" : undefined}>
                                     <TableRow>
-                                        <TableHead scope="col">ID</TableHead>
+                                        <TableHead scope="col" className="sr-only">
+                                            ID
+                                        </TableHead>
                                         <TableHead scope="col">{t.serverTitle}</TableHead>
                                         <TableHead scope="col">{t.transport}</TableHead>
                                         <TableHead scope="col">{t.agents}</TableHead>
                                         <TableHead scope="col">
                                             <span className="sr-only">{t.enableMcpServer}</span>
                                         </TableHead>
-                                        <TableHead scope="col">
-                                            <span className="sr-only">{t.actions}</span>
-                                        </TableHead>
+                                        <TableHead scope="col">{t.actions}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -363,15 +363,13 @@ export function Library({
                                                 </TableCell>
                                             </HoverTooltip>
                                             <TableHead scope="row">
-                                                {cards && (
-                                                    <span aria-hidden className={styles.node}>
-                                                        {item.connection.type === "stdio" ? (
-                                                            <Terminal size={18} />
-                                                        ) : (
-                                                            <Globe size={17} />
-                                                        )}
-                                                    </span>
-                                                )}
+                                                <span aria-hidden className={styles.node}>
+                                                    {item.connection.type === "stdio" ? (
+                                                        <Terminal size={18} />
+                                                    ) : (
+                                                        <Globe size={17} />
+                                                    )}
+                                                </span>
                                                 <ServerJsonPreview
                                                     serverKey={item.key}
                                                     configuration={item.connection}

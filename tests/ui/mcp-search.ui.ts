@@ -34,7 +34,10 @@ for (const theme of ["dark", "light"] as const) {
         const list = page.getByRole("button", { name: "Таблица серверов" });
         await list.press("Enter");
         await expect(list).toHaveAttribute("aria-pressed", "true");
-        await expect(page.getByRole("columnheader", { name: "ID", exact: true })).toBeInViewport();
+        await expect(
+            page.getByRole("columnheader", { name: "Название", exact: true }),
+        ).toBeInViewport();
+        await expect(rows.getByRole("cell", { name: "notes-prod", exact: true })).toBeInViewport();
         await expect(rows).toHaveCount(1);
         await expect(search).toHaveValue(" NOTES-PROD ");
         const cards = page.getByRole("button", { name: "Карточки серверов" });
