@@ -1,6 +1,10 @@
 import { Info } from "lucide-react";
-import { Tabs } from "radix-ui";
-import { useState } from "react";
+import { useId, useState } from "react";
+
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { Textarea } from "@/components/shadcn/textarea";
 
 import type { SubagentDefinition, SubagentSettings } from "../../app/subagents";
 import { AgentIcon } from "../../components/ui/AgentIcon";
@@ -46,6 +50,7 @@ export function DefinitionEditor({
     for (const [id, name] of agents) {
         (Object.keys(adapters[id]).length ? toolAgents : otherAgents).push(name);
     }
+    const agentId = useId();
     const [profile, setProfile] = useState(agents[0]?.[0] ?? "");
     const active = agents.some(([id]) => id === profile) ? profile : (agents[0]?.[0] ?? "");
     const [profiles, setProfiles] = useState(value?.profiles ?? {});
@@ -109,9 +114,10 @@ export function DefinitionEditor({
             >
                 {importing && <p className="muted">{t.subagentImportHint}</p>}
                 <div className="server-field-row">
-                    <label className="field">
+                    <label htmlFor={agentId} className="field">
                         ID
-                        <input
+                        <Input
+                            id={agentId}
                             name="id"
                             pattern="[a-z][a-z0-9\x2d]*"
                             maxLength={64}
@@ -121,23 +127,23 @@ export function DefinitionEditor({
                     </label>
                     <label className="field">
                         {t.name}
-                        <input name="name" required defaultValue={value?.name} />
+                        <Input name="name" required defaultValue={value?.name} />
                     </label>
                 </div>
                 <div className="field">
                     <div className="flex items-center gap-2">
                         <label htmlFor="subagent-description">{t.subagentWhen}</label>
                         <HoverTooltip content={t.subagentWhenHint}>
-                            <button
+                            <Button
                                 className="field-help"
                                 type="button"
                                 aria-label={t.subagentWhenHint}
                             >
                                 <Info size={14} aria-hidden="true" />
-                            </button>
+                            </Button>
                         </HoverTooltip>
                     </div>
-                    <input
+                    <Input
                         id="subagent-description"
                         name="description"
                         required
@@ -146,7 +152,7 @@ export function DefinitionEditor({
                 </div>
                 <div className="field">
                     <label htmlFor="subagent-instructions">{t.subagentInstructions}</label>
-                    <textarea
+                    <Textarea
                         id="subagent-instructions"
                         name="instructions"
                         rows={10}
@@ -157,15 +163,15 @@ export function DefinitionEditor({
                 {agents.length > 0 && (
                     <section className="stack">
                         <h3>{t.subagentAgentSettings}</h3>
-                        <Tabs.Root value={active} onValueChange={setProfile}>
-                            <Tabs.List
+                        <Tabs value={active} onValueChange={setProfile}>
+                            <TabsList
                                 className="server-editor-tabs subagent-tabs"
                                 aria-label={t.subagentAgentSettings}
                             >
                                 {agents.map(([agent, name]) => {
                                     const { model, effort } = draft(agent);
                                     return (
-                                        <Tabs.Trigger
+                                        <TabsTrigger
                                             className="button subagent-tab"
                                             key={agent}
                                             value={agent}
@@ -181,12 +187,12 @@ export function DefinitionEditor({
                                                     : t.subagentDefaultValue}
                                                 {typeof effort === "string" && ` · ${effort}`}
                                             </small>
-                                        </Tabs.Trigger>
+                                        </TabsTrigger>
                                     );
                                 })}
-                            </Tabs.List>
+                            </TabsList>
                             {agents.map(([agent]) => (
-                                <Tabs.Content
+                                <TabsContent
                                     key={agent}
                                     value={agent}
                                     forceMount
@@ -199,9 +205,9 @@ export function DefinitionEditor({
                                         change={(next) => updateProfile(agent, next)}
                                         t={t}
                                     />
-                                </Tabs.Content>
+                                </TabsContent>
                             ))}
-                        </Tabs.Root>
+                        </Tabs>
                     </section>
                 )}
                 {agents.length > 0 && (
@@ -226,13 +232,13 @@ export function DefinitionEditor({
                     (saved) => saved.tools !== undefined || saved.permissions !== undefined,
                 ) && <p className="muted">{t.subagentNativeToolsNote}</p>}
                 <div className="actions">
-                    <button
-                        className="button primary"
+                    <Button
+                        variant="default"
                         type="submit"
                         disabled={busy || permissions?.length === 0}
                     >
                         {t.save}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </Modal>

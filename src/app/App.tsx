@@ -14,14 +14,25 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import {
+    Sidebar,
+    SidebarHeader,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarSeparator,
+} from "@/components/shadcn/sidebar";
+
 import { ErrorDialog } from "../components/ui/ErrorDialog";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { labels } from "../i18n";
 import { backendError } from "../i18n/errors";
 import { Dashboard } from "../pages/Dashboard";
-import { Settings } from "../pages/Settings";
 import { type Action, change, load, showMainWindow, type Snapshot } from "./api";
 
+const Settings = lazy(() =>
+    import("../pages/Settings").then((module) => ({ default: module.Settings })),
+);
 const Library = lazy(() =>
     import("../pages/Library").then((module) => ({ default: module.Library })),
 );
@@ -136,14 +147,14 @@ export function App() {
 
     // eslint-disable-next-line react-perf/jsx-no-jsx-as-prop -- ErrorDialog takes an action slot.
     const retryAction = showIssues && issues.length > 0 && (
-        <button
-            className="button"
+        <Button
+            variant="outline"
             type="button"
             disabled={busy}
             onClick={() => void perform({ type: "retry" })}
         >
             {t.retry}
-        </button>
+        </Button>
     );
 
     const sidebarLabel = sidebarCollapsed ? t.expandSidebar : t.collapseSidebar;
@@ -151,36 +162,37 @@ export function App() {
 
     return (
         <div className="shell" data-sidebar-collapsed={sidebarCollapsed}>
-            <aside>
-                <div className="sidebar-header">
+            <Sidebar collapsed={sidebarCollapsed}>
+                <SidebarHeader>
                     {!sidebarCollapsed && (
                         <div className="wordmark">
                             <Waypoints size={23} aria-hidden="true" /> Patchbay
                         </div>
                     )}
                     <HoverTooltip content={sidebarLabel}>
-                        <button
+                        <Button
                             type="button"
-                            className="icon-button"
+                            variant="ghost"
                             aria-label={sidebarLabel}
                             aria-expanded={!sidebarCollapsed}
                             aria-controls="sidebar-navigation"
                             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
                         >
                             <SidebarIcon size={18} aria-hidden="true" />
-                        </button>
+                        </Button>
                     </HoverTooltip>
-                </div>
-                <nav id="sidebar-navigation" className="navigation">
+                </SidebarHeader>
+                <SidebarSeparator />
+                <SidebarMenu id="sidebar-navigation">
                     {visiblePages.map(([key, Icon]) => {
                         const label = t[key as Page];
                         const button = (
-                            <button
+                            <SidebarMenuButton
                                 key={key}
-                                type="button"
+
                                 className={key === "settings" ? "navigation-settings" : undefined}
                                 aria-label={label}
-                                aria-current={page === key ? "page" : undefined}
+                                isActive={page === key}
                                 onClick={() => {
                                     setProjectId(undefined);
                                     if (key === "rules") {
@@ -191,7 +203,7 @@ export function App() {
                             >
                                 <Icon size={18} aria-hidden="true" />
                                 {!sidebarCollapsed && <span>{label}</span>}
-                            </button>
+                            </SidebarMenuButton>
                         );
                         return sidebarCollapsed ? (
                             <HoverTooltip key={key} content={label}>
@@ -201,8 +213,8 @@ export function App() {
                             button
                         );
                     })}
-                </nav>
-            </aside>
+                </SidebarMenu>
+            </Sidebar>
             <main>
                 <header className="page-header">
                     <div>
@@ -210,18 +222,18 @@ export function App() {
                         {pageHint && <p className="muted mt-1">{pageHint}</p>}
                     </div>
                     {(issues.length > 0 || agentErrors.length > 0) && !showIssues && (
-                        <button
-                            className="button"
+                        <Button
+                            variant="outline"
                             type="button"
                             onClick={() => setDismissedIssues("")}
                         >
                             <CircleAlert size={16} aria-hidden="true" /> {t.issues}
-                        </button>
+                        </Button>
                     )}
                     {page !== "rules" && (
                         <HoverTooltip content={t.refresh}>
-                            <button
-                                className="button"
+                            <Button
+                                variant="outline"
                                 type="button"
                                 aria-label={t.refresh}
                                 disabled={busy}
@@ -233,7 +245,7 @@ export function App() {
                                 }}
                             >
                                 <RefreshCw size={16} aria-hidden="true" />
-                            </button>
+                            </Button>
                         </HoverTooltip>
                     )}
                 </header>
@@ -287,7 +299,9 @@ export function App() {
                     </Suspense>
                 )}
                 {data && page === "settings" && (
-                    <Settings data={data} t={t} act={perform} busy={busy} />
+                    <Suspense fallback={t.loading}>
+                        <Settings data={data} t={t} act={perform} busy={busy} />
+                    </Suspense>
                 )}
                 {(error || showIssues) && (
                     <ErrorDialog
@@ -315,9 +329,9 @@ export function App() {
                                             {path && (
                                                 <code className="block break-all">{path}</code>
                                             )}
-                                            <button
+                                            <Button
                                                 type="button"
-                                                className="button"
+                                                variant="outline"
                                                 disabled={busy}
                                                 aria-label={`${t.retry} · ${agent?.name} · ${server?.name}`}
                                                 onClick={() =>
@@ -329,7 +343,7 @@ export function App() {
                                                 }
                                             >
                                                 <RefreshCw size={14} aria-hidden="true" />
-                                            </button>
+                                            </Button>
                                         </li>
                                     );
                                 })}

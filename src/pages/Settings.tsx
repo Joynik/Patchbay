@@ -1,5 +1,7 @@
 import { Moon, Sun, Type } from "lucide-react";
 
+import { Input } from "@/components/shadcn/input";
+
 import { version } from "../../src-tauri/tauri.conf.json";
 import type { Action, Snapshot, TextSize } from "../app/api";
 import { Select } from "../components/ui/Select";
@@ -71,7 +73,7 @@ export function Settings({
                     <div className="segments" role="radiogroup" aria-labelledby="appearance">
                         {themes.map(([theme, Icon]) => (
                             <label key={theme}>
-                                <input
+                                <Input
                                     className="sr-only"
                                     name="appearance"
                                     type="radio"
@@ -97,7 +99,7 @@ export function Settings({
                     <div className="segments" role="radiogroup" aria-labelledby="text-size">
                         {textSizes.map((size) => (
                             <label key={size}>
-                                <input
+                                <Input
                                     className="sr-only"
                                     name="text-size"
                                     type="radio"

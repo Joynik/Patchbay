@@ -1,6 +1,9 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+
 import { openCatalogRepository, transportLabel } from "../../app/api";
 import { ErrorDialog } from "../../components/ui/ErrorDialog";
 import { Modal } from "../../components/ui/Modal";
@@ -35,7 +38,7 @@ export function CatalogDetails({
                 {entry.title !== entry.name && <code className="muted">{entry.name}</code>}
                 {entry.description && <p className="catalog-description">{entry.description}</p>}
                 {repository && (
-                    <button
+                    <Button
                         className="button justify-self-start"
                         type="button"
                         onClick={() =>
@@ -44,7 +47,7 @@ export function CatalogDetails({
                     >
                         <ExternalLink size={15} aria-hidden="true" />
                         {repository.replace("https://", "")}
-                    </button>
+                    </Button>
                 )}
                 {selected ? (
                     <>
@@ -55,7 +58,7 @@ export function CatalogDetails({
                                     className="catalog-connection"
                                     key={JSON.stringify([connection, environment])}
                                 >
-                                    <input
+                                    <Input
                                         type="radio"
                                         name="catalog-connection"
                                         checked={optionIndex === index}
@@ -87,13 +90,13 @@ export function CatalogDetails({
                     <p className="muted">{t.catalogUnsupported}</p>
                 )}
                 <div className="actions">
-                    <button
+                    <Button
                         type="button"
-                        className="button primary"
+                        variant="default"
                         onClick={() => add(draftFor(entry, selected?.connection))}
                     >
                         {selected ? t.catalogAdd : t.catalogManual}
-                    </button>
+                    </Button>
                 </div>
             </div>
             {linkError && (

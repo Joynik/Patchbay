@@ -1,6 +1,13 @@
 import { X } from "lucide-react";
-import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";
+
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogTitle,
+    DialogTrigger,
+} from "@/components/shadcn/dialog";
 
 export function Modal({
     title,
@@ -24,25 +31,23 @@ export function Modal({
     showCloseIcon?: boolean;
 }) {
     return (
-        <Dialog.Root open={open} onOpenChange={setOpen}>
-            {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
-            <Dialog.Portal>
-                <Dialog.Overlay className="overlay" />
-                <Dialog.Content
-                    className={`modal${wide ? " modal-wide" : ""} ${className}`}
-                    aria-describedby={undefined}
-                >
-                    <div className="flex items-center justify-between gap-4">
-                        <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>
-                        {showCloseIcon && (
-                            <Dialog.Close className="icon-button" aria-label={closeLabel}>
-                                <X size={18} />
-                            </Dialog.Close>
-                        )}
-                    </div>
-                    {children}
-                </Dialog.Content>
-            </Dialog.Portal>
-        </Dialog.Root>
+        <Dialog open={open} onOpenChange={setOpen}>
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+
+            <DialogContent
+                className={`modal${wide ? " modal-wide" : ""} ${className}`}
+                aria-describedby={undefined}
+            >
+                <div className="flex items-center justify-between gap-4">
+                    <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
+                    {showCloseIcon && (
+                        <DialogClose className="icon-button" aria-label={closeLabel}>
+                            <X size={18} />
+                        </DialogClose>
+                    )}
+                </div>
+                {children}
+            </DialogContent>
+        </Dialog>
     );
 }

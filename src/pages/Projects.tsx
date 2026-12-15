@@ -1,6 +1,17 @@
 import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import {
     type Action,
     pickProjectFolder,
@@ -99,52 +110,52 @@ export function Projects({
                     <section className="stack mt-6" aria-label={t.projectLocalHooks}>
                         <div className="flex items-center justify-between gap-3">
                             <h3 className="section-heading">{t.projectLocalHooks}</h3>
-                            <button
+                            <Button
                                 type="button"
-                                className="button"
+                                variant="outline"
                                 onClick={() => setEditingHooks(true)}
                             >
                                 <Pencil size={16} aria-hidden="true" /> {t.hooksEditProject}
-                            </button>
+                            </Button>
                         </div>
                         <div className="table-frame">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">{t.hooksEvent}</th>
-                                        <th scope="col">{t.agents}</th>
-                                        <th scope="col">{t.enabled}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead scope="col">{t.hooksEvent}</TableHead>
+                                        <TableHead scope="col">{t.agents}</TableHead>
+                                        <TableHead scope="col">{t.enabled}</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
                                     {(data.hook_counts?.projects[project.id] ?? []).map((hook) => (
-                                        <tr key={`${hook.agent}:${hook.id}`}>
-                                            <th scope="row">{hookLabel(hook)}</th>
-                                            <td>
+                                        <TableRow key={`${hook.agent}:${hook.id}`}>
+                                            <TableHead scope="row">{hookLabel(hook)}</TableHead>
+                                            <TableCell>
                                                 <span className="flex items-center gap-2">
                                                     <AgentIcon id={hook.agent} />
                                                     {data.agents.find(({ id }) => id === hook.agent)
                                                         ?.name ?? hook.agent}
                                                 </span>
-                                            </td>
-                                            <td>
+                                            </TableCell>
+                                            <TableCell>
                                                 {hook.applied
                                                     ? t.enabled
                                                     : hook.enabled
                                                       ? t.errorConfigPending
                                                       : t.disabled}
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     ))}
                                     {!data.hook_counts?.projects[project.id]?.length && (
-                                        <tr>
-                                            <td colSpan={3}>
+                                        <TableRow>
+                                            <TableCell colSpan={3}>
                                                 {data.hook_counts ? t.hooksEmpty : "—"}
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     )}
-                                </tbody>
-                            </table>
+                                </TableBody>
+                            </Table>
                         </div>
                     </section>
                 )}
@@ -196,52 +207,49 @@ export function Projects({
     return (
         <section className="stack">
             <div className="actions">
-                <button
-                    type="button"
-                    className="button primary"
-                    disabled={busy}
-                    onClick={() => edit(null)}
-                >
+                <Button type="button" variant="default" disabled={busy} onClick={() => edit(null)}>
                     <Plus size={16} aria-hidden="true" /> {t.addProject}
-                </button>
+                </Button>
             </div>
             {data.projects.length === 0 ? (
                 <p className="panel muted">{t.noProjects}</p>
             ) : (
                 <div className="table-frame">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th scope="col">{t.name}</th>
-                                <th scope="col">{t.projectLocalServers}</th>
-                                {data.sections.hooks && <th scope="col">{t.projectLocalHooks}</th>}
-                                {data.sections.subagents && (
-                                    <th scope="col">{t.projectLocalSubagents}</th>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead scope="col">{t.name}</TableHead>
+                                <TableHead scope="col">{t.projectLocalServers}</TableHead>
+                                {data.sections.hooks && (
+                                    <TableHead scope="col">{t.projectLocalHooks}</TableHead>
                                 )}
-                                <th scope="col">
+                                {data.sections.subagents && (
+                                    <TableHead scope="col">{t.projectLocalSubagents}</TableHead>
+                                )}
+                                <TableHead scope="col">
                                     <span className="sr-only">{t.actions}</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
                             {data.projects.map((item) => (
-                                <tr key={item.id}>
-                                    <th scope="row" aria-label={item.name}>
+                                <TableRow key={item.id}>
+                                    <TableHead scope="row" aria-label={item.name}>
                                         <HoverTooltip content={item.folder}>
-                                            <button
+                                            <Button
                                                 type="button"
                                                 className="project-link"
                                                 onClick={() => setSelected(item.id)}
                                             >
                                                 {item.name}
-                                            </button>
+                                            </Button>
                                         </HoverTooltip>
-                                    </th>
-                                    <td>
+                                    </TableHead>
+                                    <TableCell>
                                         {localServerNames(item, data.servers) || t.noLocalServers}
-                                    </td>
+                                    </TableCell>
                                     {data.sections.hooks && (
-                                        <td>
+                                        <TableCell>
                                             {[
                                                 ...new Set(
                                                     data.hook_counts?.projects[item.id]
@@ -249,10 +257,10 @@ export function Projects({
                                                         .map(hookLabel),
                                                 ),
                                             ].join(", ") || t.noLocalServers}
-                                        </td>
+                                        </TableCell>
                                     )}
                                     {data.sections.subagents && (
-                                        <td>
+                                        <TableCell>
                                             {data.subagents?.entries
                                                 .filter((entry) =>
                                                     entry.assignments.some(
@@ -262,36 +270,36 @@ export function Projects({
                                                 )
                                                 .map(({ definition }) => definition.name)
                                                 .join(", ") || t.noLocalServers}
-                                        </td>
+                                        </TableCell>
                                     )}
-                                    <td>
+                                    <TableCell>
                                         <div className="flex justify-end gap-1">
-                                            <button
+                                            <Button
                                                 type="button"
-                                                className="icon-button"
+                                                variant="ghost"
                                                 disabled={busy}
                                                 title={t.editProject}
                                                 aria-label={`${t.editProject} · ${item.name}`}
                                                 onClick={() => edit(item)}
                                             >
                                                 <Pencil size={15} aria-hidden="true" />
-                                            </button>
-                                            <button
+                                            </Button>
+                                            <Button
                                                 type="button"
-                                                className="icon-button"
+                                                variant="ghost"
                                                 disabled={busy}
                                                 title={t.removeProject}
                                                 aria-label={`${t.removeProject} · ${item.name}`}
                                                 onClick={() => setRemoving(item)}
                                             >
                                                 <Trash2 size={15} aria-hidden="true" />
-                                            </button>
+                                            </Button>
                                         </div>
-                                    </td>
-                                </tr>
+                                    </TableCell>
+                                </TableRow>
                             ))}
-                        </tbody>
-                    </table>
+                        </TableBody>
+                    </Table>
                 </div>
             )}
             {editing !== undefined && (
@@ -330,7 +338,7 @@ export function Projects({
                     >
                         <label className="field">
                             {t.name}
-                            <input
+                            <Input
                                 name="name"
                                 defaultValue={editing?.name}
                                 required
@@ -340,7 +348,7 @@ export function Projects({
                         <div className="field">
                             <label htmlFor={folderId}>{t.projectFolder}</label>
                             <div className="field-with-action">
-                                <input
+                                <Input
                                     id={folderId}
                                     name="folder"
                                     value={folder}
@@ -348,26 +356,22 @@ export function Projects({
                                     required
                                     disabled={busy || picking}
                                 />
-                                <button
+                                <Button
                                     type="button"
-                                    className="icon-button"
+                                    variant="ghost"
                                     disabled={busy || picking}
                                     title={t.chooseProjectFolder}
                                     aria-label={t.chooseProjectFolder}
                                     onClick={() => void chooseFolder()}
                                 >
                                     <FolderOpen size={16} aria-hidden="true" />
-                                </button>
+                                </Button>
                             </div>
                         </div>
                         <div className="actions">
-                            <button
-                                className="button primary"
-                                type="submit"
-                                disabled={busy || picking}
-                            >
+                            <Button variant="default" type="submit" disabled={busy || picking}>
                                 {t.save}
-                            </button>
+                            </Button>
                         </div>
                     </form>
                 </Modal>
@@ -387,15 +391,15 @@ export function Projects({
                         <p>{removing.name}</p>
                         <p>{t.confirmRemoveProject}</p>
                         <div className="actions">
-                            <button
+                            <Button
                                 type="button"
-                                className="button"
+                                variant="outline"
                                 disabled={busy}
                                 onClick={() => setRemoving(undefined)}
                             >
                                 {t.cancel}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                                 type="button"
                                 className="button danger"
                                 disabled={busy}
@@ -406,7 +410,7 @@ export function Projects({
                                 }}
                             >
                                 {t.removeProject}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </Modal>

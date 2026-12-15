@@ -1,6 +1,16 @@
 import { Eye, Globe2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import type { Action, Snapshot } from "../../app/api";
 import {
     assignmentFor,
@@ -60,25 +70,25 @@ export function SubagentTable({
     return (
         <>
             <div className="table-frame">
-                <table className="subagent-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">ID</th>
-                            <th scope="col">{t.name}</th>
-                            <th scope="col">{t.agents}</th>
+                <Table className="subagent-table">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead scope="col">ID</TableHead>
+                            <TableHead scope="col">{t.name}</TableHead>
+                            <TableHead scope="col">{t.agents}</TableHead>
                             {project === null && (
-                                <th scope="col" className="subagent-global">
+                                <TableHead scope="col" className="subagent-global">
                                     {t.subagentGlobal}
-                                </th>
+                                </TableHead>
                             )}
                             {edit && (
-                                <th scope="col">
+                                <TableHead scope="col">
                                     <span className="sr-only">{t.actions}</span>
-                                </th>
+                                </TableHead>
                             )}
-                        </tr>
-                    </thead>
-                    <tbody>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {entries.map((entry) => {
                             const { id, name } = entry.definition;
                             const agents = data.agents.filter(
@@ -87,10 +97,10 @@ export function SubagentTable({
                                     (agent.enabled || assignmentFor(entry, agent.id, project)),
                             );
                             return (
-                                <tr key={id}>
-                                    <td className="path">{id}</td>
-                                    <th scope="row">{name}</th>
-                                    <td>
+                                <TableRow key={id}>
+                                    <TableCell className="path">{id}</TableCell>
+                                    <TableHead scope="row">{name}</TableHead>
+                                    <TableCell>
                                         <div className="agent-assignments">
                                             {agents.map((agent) => {
                                                 const target = { agent: agent.id, project };
@@ -120,7 +130,7 @@ export function SubagentTable({
                                                                     : (hint ?? agent.name)
                                                             }
                                                         >
-                                                            <button
+                                                            <Button
                                                                 className="agent-assignment"
                                                                 type="button"
                                                                 role="switch"
@@ -152,7 +162,7 @@ export function SubagentTable({
                                                                         }
                                                                     />
                                                                 )}
-                                                            </button>
+                                                            </Button>
                                                         </HoverTooltip>
                                                         {local && (
                                                             <HoverTooltip
@@ -160,8 +170,8 @@ export function SubagentTable({
                                                                     hint ?? t.subagentAssignment
                                                                 }
                                                             >
-                                                                <button
-                                                                    className="icon-button"
+                                                                <Button
+                                                                    variant="ghost"
                                                                     type="button"
                                                                     disabled={busy}
                                                                     aria-label={`${t.subagentAssignment} · ${label}`}
@@ -176,18 +186,18 @@ export function SubagentTable({
                                                                         size={14}
                                                                         aria-hidden="true"
                                                                     />
-                                                                </button>
+                                                                </Button>
                                                             </HoverTooltip>
                                                         )}
                                                     </span>
                                                 );
                                             })}
                                         </div>
-                                    </td>
+                                    </TableCell>
                                     {project === null && (
-                                        <td className="subagent-global">
+                                        <TableCell className="subagent-global">
                                             <HoverTooltip content={`${t.subagentGlobal} · ${name}`}>
-                                                <button
+                                                <Button
                                                     type="button"
                                                     role="switch"
                                                     aria-checked={entry.enabled}
@@ -206,57 +216,57 @@ export function SubagentTable({
                                                     }
                                                 >
                                                     <span className="switch-thumb" />
-                                                </button>
+                                                </Button>
                                             </HoverTooltip>
-                                        </td>
+                                        </TableCell>
                                     )}
                                     {edit && (
-                                        <td aria-label={t.actions}>
+                                        <TableCell aria-label={t.actions}>
                                             <div className="flex justify-end gap-1">
                                                 <HoverTooltip content={t.subagentViewAction}>
-                                                    <button
-                                                        className="icon-button"
+                                                    <Button
+                                                        variant="ghost"
                                                         type="button"
                                                         aria-label={`${t.subagentViewAction} · ${name}`}
                                                         onClick={() => setPreviewing(entry)}
                                                     >
                                                         <Eye size={15} aria-hidden="true" />
-                                                    </button>
+                                                    </Button>
                                                 </HoverTooltip>
                                                 <HoverTooltip
                                                     content={`${t.subagentEditDefinition} · ${name}`}
                                                 >
-                                                    <button
-                                                        className="icon-button"
+                                                    <Button
+                                                        variant="ghost"
                                                         type="button"
                                                         disabled={busy}
                                                         aria-label={`${t.subagentEditDefinition} · ${name}`}
                                                         onClick={() => edit(entry)}
                                                     >
                                                         <Pencil size={15} aria-hidden="true" />
-                                                    </button>
+                                                    </Button>
                                                 </HoverTooltip>
                                                 <HoverTooltip
                                                     content={`${t.subagentRemove} · ${name}`}
                                                 >
-                                                    <button
-                                                        className="icon-button"
+                                                    <Button
+                                                        variant="ghost"
                                                         type="button"
                                                         disabled={busy}
                                                         aria-label={`${t.subagentRemove} · ${name}`}
                                                         onClick={() => remove?.(entry)}
                                                     >
                                                         <Trash2 size={15} aria-hidden="true" />
-                                                    </button>
+                                                    </Button>
                                                 </HoverTooltip>
                                             </div>
-                                        </td>
+                                        </TableCell>
                                     )}
-                                </tr>
+                                </TableRow>
                             );
                         })}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
             </div>
             {previewing && (
                 <SubagentPreview

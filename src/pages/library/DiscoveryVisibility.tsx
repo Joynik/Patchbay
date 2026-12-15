@@ -1,6 +1,17 @@
 import { EyeOff, Undo2 } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import type { Agent } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
 import { HiddenItems } from "../../components/ui/HiddenItems";
@@ -24,21 +35,21 @@ export function HiddenDiscoveries({
     return (
         <HiddenItems label={t.hiddenDiscoveries} count={groups.size}>
             <div className="table-frame">
-                <table className="discovered-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">{t.name}</th>
-                            <th scope="col">{t.agents}</th>
-                            <th scope="col">
+                <Table className="discovered-table">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead scope="col">{t.name}</TableHead>
+                            <TableHead scope="col">{t.agents}</TableHead>
+                            <TableHead scope="col">
                                 <span className="sr-only">{t.actions}</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {Array.from(groups, ([key, agents]) => (
-                            <tr key={key}>
-                                <th scope="row">{key}</th>
-                                <td>
+                            <TableRow key={key}>
+                                <TableHead scope="row">{key}</TableHead>
+                                <TableCell>
                                     <ul className="discovery-agents">
                                         {agents.map((agent) => (
                                             <HoverTooltip key={agent.id} content={agent.name}>
@@ -49,26 +60,26 @@ export function HiddenDiscoveries({
                                             </HoverTooltip>
                                         ))}
                                     </ul>
-                                </td>
-                                <td aria-label={t.actions}>
+                                </TableCell>
+                                <TableCell aria-label={t.actions}>
                                     <div className="flex justify-end">
                                         <HoverTooltip content={t.restoreDiscovery}>
-                                            <button
+                                            <Button
                                                 type="button"
-                                                className="icon-button"
+                                                variant="ghost"
                                                 aria-label={`${t.restoreDiscovery} · ${key}`}
                                                 disabled={busy}
                                                 onClick={() => restore(key, agents)}
                                             >
                                                 <Undo2 size={15} aria-hidden="true" />
-                                            </button>
+                                            </Button>
                                         </HoverTooltip>
                                     </div>
-                                </td>
-                            </tr>
+                                </TableCell>
+                            </TableRow>
                         ))}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
             </div>
         </HiddenItems>
     );
@@ -106,7 +117,7 @@ export function VisibilityDialog({
                     <legend>{t.selectDiscoveryAgents}</legend>
                     {selection.candidates.map(({ id, name }) => (
                         <label key={id} className="flex items-center gap-2">
-                            <input
+                            <Input
                                 type="checkbox"
                                 checked={selected.includes(id)}
                                 disabled={busy}
@@ -124,18 +135,18 @@ export function VisibilityDialog({
                     ))}
                 </fieldset>
                 <div className="actions">
-                    <button type="button" className="button" disabled={busy} onClick={cancel}>
+                    <Button type="button" variant="outline" disabled={busy} onClick={cancel}>
                         {t.cancel}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                         type="button"
-                        className="button primary"
+                        variant="default"
                         disabled={busy || selected.length === 0}
                         onClick={() => void submit(selected)}
                     >
                         <Icon size={15} aria-hidden="true" />
                         {label}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </Modal>

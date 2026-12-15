@@ -1,5 +1,8 @@
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Textarea } from "@/components/shadcn/textarea";
+
 import type { SubagentOptions } from "../../app/subagents";
 import { Modal } from "../../components/ui/Modal";
 import type { Messages } from "../../i18n";
@@ -57,7 +60,7 @@ export function AssignmentEditor({
                 {project && (
                     <label className="field">
                         {t.subagentSupplement}
-                        <textarea
+                        <Textarea
                             rows={5}
                             value={supplement}
                             onChange={(event) => setSupplement(event.target.value)}
@@ -74,13 +77,13 @@ export function AssignmentEditor({
                     <p className="muted">{t.subagentPermissionsUnsupported}</p>
                 )}
                 <div className="actions">
-                    <button
-                        className="button primary"
+                    <Button
+                        variant="default"
                         disabled={busy || permissions?.length === 0}
                         type="submit"
                     >
                         {t.save}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </Modal>

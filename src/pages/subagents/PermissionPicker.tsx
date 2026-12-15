@@ -1,5 +1,16 @@
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import toolMappings from "../../../src-tauri/resources/subagent-tools.json";
 import type { Messages } from "../../i18n";
 
@@ -66,7 +77,7 @@ export function PermissionPicker({
         <fieldset className="stack" disabled={busy || choices.length === 0}>
             <legend>{t.subagentPermissions}</legend>
             <label className="flex items-center gap-2">
-                <input
+                <Input
                     type="checkbox"
                     checked={permissions === null}
                     onChange={(event) => setPermissions(event.target.checked ? null : [])}
@@ -74,22 +85,22 @@ export function PermissionPicker({
                 {t.subagentInherit}
             </label>
             <div className="table-frame subagent-tool-table">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t.subagentToolGroup}</th>
-                            <th scope="col">{t.subagentToolNames}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead scope="col">{t.subagentToolGroup}</TableHead>
+                            <TableHead scope="col">{t.subagentToolNames}</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {choices.map(([id, title]) => (
-                            <tr key={id}>
-                                <th scope="row">{title}</th>
-                                <td>
+                            <TableRow key={id}>
+                                <TableHead scope="row">{title}</TableHead>
+                                <TableCell>
                                     <div className="flex flex-wrap gap-3">
                                         {tools[id].map((tool) => (
                                             <label className="flex items-center gap-2" key={tool}>
-                                                <input
+                                                <Input
                                                     type="checkbox"
                                                     checked={selected.includes(tool)}
                                                     onChange={(event) =>
@@ -100,26 +111,26 @@ export function PermissionPicker({
                                             </label>
                                         ))}
                                     </div>
-                                </td>
-                            </tr>
+                                </TableCell>
+                            </TableRow>
                         ))}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
             </div>
             <div className="flex flex-wrap gap-2">
                 {selected.map((tool) => (
-                    <button
+                    <Button
                         key={tool}
                         className="button mono"
                         type="button"
                         onClick={() => toggle([tool], false)}
                     >
                         {tool} ×
-                    </button>
+                    </Button>
                 ))}
             </div>
             <div className="subagent-tool-add">
-                <input
+                <Input
                     aria-label={t.subagentToolName}
                     placeholder={t.subagentToolName}
                     value={input}
@@ -131,14 +142,14 @@ export function PermissionPicker({
                         }
                     }}
                 />
-                <button
-                    className="button"
+                <Button
+                    variant="outline"
                     type="button"
                     disabled={!validTool.test(name) || selected.includes(name)}
                     onClick={addTool}
                 >
                     {t.subagentToolAdd}
-                </button>
+                </Button>
             </div>
         </fieldset>
     );

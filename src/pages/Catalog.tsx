@@ -1,6 +1,17 @@
 import { Download, Eye, Info, Search, Star } from "lucide-react";
-import { Tabs } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 
 import type { Sections } from "../app/api";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
@@ -57,7 +68,7 @@ export function Catalog({
     }
 
     return (
-        <Tabs.Root
+        <Tabs
             className="stack"
             value={selected}
             onValueChange={(value) => setSource(value === "github" ? "github" : "official")}
@@ -67,13 +78,13 @@ export function Catalog({
                 {selected === "github" ? t.githubRegistryNote : t.communityRegistryNote}
             </output>
             <div className="table-frame catalog-controls">
-                <Tabs.List className="server-editor-tabs catalog-tabs" aria-label={t.catalog}>
+                <TabsList className="server-editor-tabs catalog-tabs" aria-label={t.catalog}>
                     {sources.map((item) => (
-                        <Tabs.Trigger key={item} value={item} className="button">
+                        <TabsTrigger key={item} value={item} className="button">
                             {item === "github" ? "GitHub MCP Registry" : t.officialRegistry}
-                        </Tabs.Trigger>
+                        </TabsTrigger>
                     ))}
-                </Tabs.List>
+                </TabsList>
                 <form
                     key={selected}
                     className="catalog-search"
@@ -83,8 +94,8 @@ export function Catalog({
                         setSearch(selected, input[selected].trim());
                     }}
                 >
-                    <button
-                        className="button primary"
+                    <Button
+                        variant="default"
                         type="button"
                         onClick={() => {
                             if (selected === "github") {
@@ -98,8 +109,8 @@ export function Catalog({
                     >
                         <Download size={16} aria-hidden="true" />
                         {t.catalogLoad}
-                    </button>
-                    <input
+                    </Button>
+                    <Input
                         disabled={!loaded[selected]}
                         type="search"
                         value={input[selected]}
@@ -118,19 +129,19 @@ export function Catalog({
                         aria-label={t.catalogSearch}
                         placeholder={t.catalogSearch}
                     />
-                    <button
-                        className="icon-button"
+                    <Button
+                        variant="ghost"
                         type="submit"
                         disabled={!loaded[selected]}
                         aria-label={t.catalogSearch}
                         title={t.catalogSearch}
                     >
                         <Search size={17} aria-hidden="true" />
-                    </button>
+                    </Button>
                 </form>
             </div>
             {loaded[selected] > 0 && (
-                <Tabs.Content key={selected} value={selected}>
+                <TabsContent key={selected} value={selected}>
                     <CatalogSearch
                         key={JSON.stringify([selected, search[selected], loaded[selected]])}
                         source={selected}
@@ -138,9 +149,9 @@ export function Catalog({
                         add={add}
                         search={search[selected]}
                     />
-                </Tabs.Content>
+                </TabsContent>
             )}
-        </Tabs.Root>
+        </Tabs>
     );
 }
 
@@ -231,24 +242,24 @@ function CatalogSearch({
 
     // eslint-disable-next-line react-perf/jsx-no-jsx-as-prop -- ErrorDialog takes an action slot.
     const retryAction = (
-        <button className="button" type="button" onClick={retryLoad}>
+        <Button variant="outline" type="button" onClick={retryLoad}>
             {t.catalogRetry}
-        </button>
+        </Button>
     );
 
     return (
         <section className="stack">
             <section className="table-frame catalog-list">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t.servers}</th>
-                            <th scope="col">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead scope="col">{t.servers}</TableHead>
+                            <TableHead scope="col">
                                 <span className="sr-only">{t.actions}</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {entries.map((entry) => {
                             const stars =
                                 entry.stars ??
@@ -257,8 +268,8 @@ function CatalogSearch({
                                       repositoryStars.get(entry.repository))
                                     : undefined);
                             return (
-                                <tr key={entryId(entry)}>
-                                    <th scope="row">
+                                <TableRow key={entryId(entry)}>
+                                    <TableHead scope="row">
                                         <div className="catalog-result">
                                             <span>{entry.title}</span>
                                             {stars !== undefined && (
@@ -268,25 +279,25 @@ function CatalogSearch({
                                                 </span>
                                             )}
                                         </div>
-                                    </th>
-                                    <td>
+                                    </TableHead>
+                                    <TableCell>
                                         <HoverTooltip content={t.catalogDetails}>
-                                            <button
+                                            <Button
                                                 type="button"
-                                                className="icon-button"
+                                                variant="ghost"
                                                 aria-haspopup="dialog"
                                                 aria-label={`${t.catalogDetails} · ${entry.title}`}
                                                 onClick={() => setSelected(entryId(entry))}
                                             >
                                                 <Eye size={16} aria-hidden="true" />
-                                            </button>
+                                            </Button>
                                         </HoverTooltip>
-                                    </td>
-                                </tr>
+                                    </TableCell>
+                                </TableRow>
                             );
                         })}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
                 {!loading && !failed && entries.length === 0 && (
                     <p className="muted">{t.catalogEmpty}</p>
                 )}

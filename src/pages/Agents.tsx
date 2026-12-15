@@ -1,6 +1,9 @@
 import { FileCog, GripVertical, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+
 import type { Action, Agent, Snapshot } from "../app/api";
 import { AgentIcon } from "../components/ui/AgentIcon";
 import { Modal } from "../components/ui/Modal";
@@ -90,7 +93,7 @@ export function Agents({
                             style={drag?.id === agent.id ? drag.style : undefined}
                         >
                             <div className="agent-card-header">
-                                <button
+                                <Button
                                     className="icon-button drag-handle"
                                     disabled={busy || data.agents.length < 2}
                                     aria-label={`${t.reorderAgent} · ${agent.name}`}
@@ -169,7 +172,7 @@ export function Agents({
                                     }}
                                 >
                                     <GripVertical size={16} />
-                                </button>
+                                </Button>
                                 <AgentIcon id={agent.id} />
                                 <h3>{agent.name}</h3>
                                 <Switch
@@ -194,8 +197,8 @@ export function Agents({
                                     locale={data.locale}
                                     t={t}
                                 />
-                                <button
-                                    className="icon-button"
+                                <Button
+                                    variant="ghost"
                                     title={t.setFolder}
                                     aria-label={t.setFolder}
                                     disabled={busy}
@@ -205,7 +208,7 @@ export function Agents({
                                     }}
                                 >
                                     <Pencil size={15} />
-                                </button>
+                                </Button>
                             </div>
                             {agent.mcp_gateway && (
                                 <p className="agent-config path" title="bb mcp-gateway list">
@@ -246,7 +249,7 @@ export function Agents({
                     >
                         <label className="field">
                             {t.folder}
-                            <input
+                            <Input
                                 required
                                 value={folder}
                                 onChange={(event) => setFolder(event.target.value)}
@@ -254,9 +257,9 @@ export function Agents({
                         </label>
                         <div className="actions">
                             {editing.override_folder && (
-                                <button
+                                <Button
                                     type="button"
-                                    className="button"
+                                    variant="outline"
                                     disabled={busy}
                                     onClick={async () => {
                                         if (
@@ -271,11 +274,11 @@ export function Agents({
                                     }}
                                 >
                                     {t.resetFolder}
-                                </button>
+                                </Button>
                             )}
-                            <button className="button primary" disabled={busy}>
+                            <Button variant="default" disabled={busy}>
                                 {t.save}
-                            </button>
+                            </Button>
                         </div>
                     </form>
                 )}

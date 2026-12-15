@@ -1,6 +1,10 @@
 import { Info } from "lucide-react";
 import { useId, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import { Textarea } from "@/components/shadcn/textarea";
+
 import colors from "../../../src-tauri/resources/subagent-colors.json";
 import type { SubagentSettings } from "../../app/subagents";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
@@ -294,9 +298,9 @@ export function TemplateFields({
                                     </>
                                 }
                             >
-                                <button className="field-help" type="button" aria-label={hint}>
+                                <Button className="field-help" type="button" aria-label={hint}>
                                     <Info size={14} aria-hidden="true" />
-                                </button>
+                                </Button>
                             </HoverTooltip>
                         </div>
                         {kind === "select" || kind === "boolean" || kind === "variant" ? (
@@ -308,7 +312,7 @@ export function TemplateFields({
                                 onChange={update}
                             />
                         ) : structured || kind === "list" || kind === "models" ? (
-                            <textarea
+                            <Textarea
                                 id={`${id}-${key}`}
                                 rows={structured ? 4 : 2}
                                 placeholder={placeholderExample}
@@ -332,7 +336,7 @@ export function TemplateFields({
                                 aria-invalid={!!invalid[key]}
                             />
                         ) : (
-                            <input
+                            <Input
                                 id={`${id}-${key}`}
                                 type={numeric ? "number" : "text"}
                                 min={

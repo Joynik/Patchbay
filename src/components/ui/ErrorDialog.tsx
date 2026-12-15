@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/shadcn/button";
+
 import type { Messages } from "../../i18n";
 import { Modal } from "./Modal";
 
@@ -34,9 +36,9 @@ export function ErrorDialog({
                 </div>
                 <div className="actions">
                     {action}
-                    <button type="button" className="button" onClick={close}>
+                    <Button type="button" variant="outline" onClick={close}>
                         {t.close}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </Modal>

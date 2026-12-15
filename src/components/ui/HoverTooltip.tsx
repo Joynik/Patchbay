@@ -1,5 +1,11 @@
-import { Tooltip } from "radix-ui";
 import type { ReactElement, ReactNode } from "react";
+
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@/components/shadcn/tooltip";
 
 export const tooltipDelay = 500;
 
@@ -11,15 +17,14 @@ export function HoverTooltip({
     children: ReactElement;
 }) {
     return (
-        <Tooltip.Provider delayDuration={tooltipDelay} skipDelayDuration={0}>
-            <Tooltip.Root>
-                <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-                <Tooltip.Portal>
-                    <Tooltip.Content className="hover-tooltip" sideOffset={6}>
-                        {content}
-                    </Tooltip.Content>
-                </Tooltip.Portal>
-            </Tooltip.Root>
-        </Tooltip.Provider>
+        <TooltipProvider delayDuration={tooltipDelay} skipDelayDuration={0}>
+            <Tooltip>
+                <TooltipTrigger asChild>{children}</TooltipTrigger>
+
+                <TooltipContent className="hover-tooltip" sideOffset={6}>
+                    {content}
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
     );
 }

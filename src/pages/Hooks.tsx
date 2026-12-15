@@ -1,6 +1,16 @@
 import { Archive, Eye, Pencil, Plug, Plus, Trash2, Undo2, Unplug } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import type { Snapshot } from "../app/api";
 import { editHooks, type HookAction, type HooksDocument, readHooks } from "../app/resources";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
@@ -145,20 +155,20 @@ function HookPanel({
     function foundTable(hooks: typeof found) {
         return hooks.length ? (
             <div className="table-frame">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t.name}</th>
-                            <th scope="col">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead scope="col">{t.name}</TableHead>
+                            <TableHead scope="col">
                                 <span className="sr-only">{t.actions}</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {hooks.map(({ event, group, key, hidden: isHidden }) => (
-                            <tr key={key}>
-                                <th scope="row">{hookLabel(event, group)}</th>
-                                <td>
+                            <TableRow key={key}>
+                                <TableHead scope="row">{hookLabel(event, group)}</TableHead>
+                                <TableCell>
                                     <div className="actions">
                                         <HookButton
                                             icon={Eye}
@@ -205,11 +215,11 @@ function HookPanel({
                                             }
                                         />
                                     </div>
-                                </td>
-                            </tr>
+                                </TableCell>
+                            </TableRow>
                         ))}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
             </div>
         ) : (
             <p className="panel muted">{t.hooksEmpty}</p>
@@ -222,23 +232,23 @@ function HookPanel({
                 <code className="path muted break-all">{view?.path}</code>
                 <div className="actions">
                     {project && (
-                        <button
-                            className="button"
+                        <Button
+                            variant="outline"
                             type="button"
                             disabled={!view || pending}
                             onClick={() => void openLibrary()}
                         >
                             {t.hooksFromLibrary}
-                        </button>
+                        </Button>
                     )}
-                    <button
-                        className="button primary"
+                    <Button
+                        variant="default"
                         type="button"
                         disabled={!view || pending}
                         onClick={() => setDraft({ id: null, event: "", group: {} })}
                     >
                         <Plus size={16} aria-hidden="true" /> {t.hooksAdd}
-                    </button>
+                    </Button>
                 </div>
             </div>
             {view && (
@@ -247,23 +257,23 @@ function HookPanel({
                         <h2 className="section-heading">{t.hooksManaged}</h2>
                         {managed.length ? (
                             <div className="table-frame">
-                                <table>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">{t.name}</th>
-                                            <th scope="col">{t.enabled}</th>
-                                            <th scope="col">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead scope="col">{t.name}</TableHead>
+                                            <TableHead scope="col">{t.enabled}</TableHead>
+                                            <TableHead scope="col">
                                                 <span className="sr-only">{t.actions}</span>
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
+                                            </TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
                                         {managed.map(([id, hook]) => (
-                                            <tr key={id}>
-                                                <th scope="row">
+                                            <TableRow key={id}>
+                                                <TableHead scope="row">
                                                     {hookLabel(hook.event, hook.group)}
-                                                </th>
-                                                <td>
+                                                </TableHead>
+                                                <TableCell>
                                                     <Switch
                                                         aria-label={`${t.enabled} · ${hookLabel(hook.event, hook.group)}`}
                                                         checked={hook.enabled}
@@ -276,8 +286,8 @@ function HookPanel({
                                                             })
                                                         }
                                                     />
-                                                </td>
-                                                <td>
+                                                </TableCell>
+                                                <TableCell>
                                                     <div className="actions">
                                                         <HookButton
                                                             icon={Eye}
@@ -330,11 +340,11 @@ function HookPanel({
                                                             }}
                                                         />
                                                     </div>
-                                                </td>
-                                            </tr>
+                                                </TableCell>
+                                            </TableRow>
                                         ))}
-                                    </tbody>
-                                </table>
+                                    </TableBody>
+                                </Table>
                             </div>
                         ) : (
                             <p className="panel muted">{t.hooksEmpty}</p>
@@ -365,9 +375,9 @@ function HookPanel({
                             <p className="muted">{t.hooksEmpty}</p>
                         )}
                         {Object.entries(library).map(([id, hook]) => (
-                            <button
+                            <Button
                                 type="button"
-                                className="button"
+                                variant="outline"
                                 key={id}
                                 onClick={() => {
                                     setLibrary(undefined);
@@ -375,7 +385,7 @@ function HookPanel({
                                 }}
                             >
                                 {hookLabel(hook.event, hook.group)}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 </Modal>
@@ -435,15 +445,15 @@ function HookButton({
 }) {
     return (
         <HoverTooltip content={label}>
-            <button
+            <Button
                 type="button"
-                className="icon-button"
+                variant="ghost"
                 aria-label={label}
                 onClick={onClick}
                 disabled={disabled}
             >
                 <Icon size={16} aria-hidden="true" />
-            </button>
+            </Button>
         </HoverTooltip>
     );
 }

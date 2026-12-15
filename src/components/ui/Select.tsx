@@ -1,6 +1,11 @@
-import { Check, ChevronDown } from "lucide-react";
-import { Select as Primitive } from "radix-ui";
-
+import {
+    Select as SelectRoot,
+    SelectContent,
+    SelectGroup,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/shadcn/select";
 const emptyOption = "__patchbay_empty_option__";
 
 export function Select({
@@ -20,37 +25,24 @@ export function Select({
 }) {
     const hasEmptyOption = options.some(([key]) => key === "");
     return (
-        <Primitive.Root
+        <SelectRoot
             value={hasEmptyOption && value === "" ? emptyOption : value}
             onValueChange={(next) => onChange(next === emptyOption ? "" : next)}
             disabled={disabled}
         >
-            <Primitive.Trigger id={id} aria-labelledby={labelledBy} className="select-trigger">
-                <Primitive.Value />
-                <Primitive.Icon asChild>
-                    <ChevronDown size={16} />
-                </Primitive.Icon>
-            </Primitive.Trigger>
-            <Primitive.Portal>
-                <Primitive.Content position="popper" sideOffset={5} className="select-menu">
-                    <Primitive.Viewport>
-                        <Primitive.Group>
-                            {options.map(([key, label]) => (
-                                <Primitive.Item
-                                    key={key}
-                                    value={key || emptyOption}
-                                    className="select-option"
-                                >
-                                    <Primitive.ItemText>{label}</Primitive.ItemText>
-                                    <Primitive.ItemIndicator>
-                                        <Check size={15} />
-                                    </Primitive.ItemIndicator>
-                                </Primitive.Item>
-                            ))}
-                        </Primitive.Group>
-                    </Primitive.Viewport>
-                </Primitive.Content>
-            </Primitive.Portal>
-        </Primitive.Root>
+            <SelectTrigger id={id} aria-labelledby={labelledBy} className="select-trigger">
+                <SelectValue />
+            </SelectTrigger>
+
+            <SelectContent position="popper" sideOffset={5} className="select-menu">
+                <SelectGroup>
+                    {options.map(([key, label]) => (
+                        <SelectItem key={key} value={key || emptyOption} className="select-option">
+                            {label}
+                        </SelectItem>
+                    ))}
+                </SelectGroup>
+            </SelectContent>
+        </SelectRoot>
     );
 }

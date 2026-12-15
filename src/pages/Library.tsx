@@ -1,5 +1,18 @@
-import { Activity, Cable, Compass, Pencil, Plus, Trash2, Unplug } from "lucide-react";
+import { Activity, Cable, Compass, Pencil, Plus, Search, Trash2, Unplug } from "lucide-react";
 import { type FormEvent, lazy, Suspense, useId, useMemo, useState } from "react";
+
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Input } from "@/components/shadcn/input";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
 
 import {
     type Action,
@@ -50,9 +63,9 @@ export function Library({
         data.sections.catalog && (data.sections.github || data.sections.official);
     const catalogTrigger = useMemo(
         () => (
-            <button type="button" className="button" disabled={busy}>
+            <Button type="button" variant="outline" disabled={busy}>
                 <Compass size={17} aria-hidden="true" /> {t.openCatalog}
-            </button>
+            </Button>
         ),
         [busy, t.openCatalog],
     );
@@ -101,6 +114,13 @@ export function Library({
         byName.compare(first.name, second.name),
     );
 
+    const [serverQuery, setServerQuery] = useState("");
+    const term = serverQuery.trim().toLowerCase();
+    const visibleServers = servers.filter((item) =>
+        [item.name, item.key, transportLabel(item.connection.type)].some((value) =>
+            value.toLowerCase().includes(term),
+        ),
+    );
     const checks = useServerChecks(servers, t);
     const confirmation = dialog === "remove" || dialog === "release";
     const title =
@@ -188,6 +208,9 @@ export function Library({
                       };
         }
         if (await act(action)) {
+            if (dialog === "add" || dialog === "edit") {
+                setServerQuery("");
+            }
             setDialog(null);
         }
     }
@@ -201,14 +224,14 @@ export function Library({
                         {t.managedServers}
                     </h2>
                     <div className="actions flex-wrap whitespace-nowrap">
-                        <button
+                        <Button
                             type="button"
-                            className="button"
+                            variant="outline"
                             disabled={busy || checks.busy || servers.length === 0}
                             onClick={() => void checks.check(servers, true)}
                         >
                             <Activity size={17} aria-hidden="true" /> {t.probeAll}
-                        </button>
+                        </Button>
                         {catalogAvailable && (
                             <Modal
                                 open={catalogOpen}
@@ -241,8 +264,8 @@ export function Library({
                                 </Suspense>
                             </Modal>
                         )}
-                        <button
-                            className="button primary"
+                        <Button
+                            variant="default"
                             disabled={busy}
                             onClick={() => {
                                 setCatalogDraft(undefined);
@@ -252,175 +275,209 @@ export function Library({
                         >
                             <Plus size={17} />
                             {t.add}
-                        </button>
+                        </Button>
                     </div>
                 </div>
                 {data.servers.length === 0 ? (
                     <div className="panel empty">{t.empty}</div>
                 ) : (
-                    <div className="table-frame">
-                        <table className="managed-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">ID</th>
-                                    <th scope="col">{t.serverTitle}</th>
-                                    <th scope="col">{t.transport}</th>
-                                    <th scope="col">{t.agents}</th>
-                                    <th scope="col">
-                                        <span className="sr-only">{t.enableMcpServer}</span>
-                                    </th>
-                                    <th scope="col">
-                                        <span className="sr-only">{t.actions}</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {servers.map((item) => (
-                                    <tr key={item.id}>
-                                        <HoverTooltip content={item.key}>
-                                            <td className="server-id">{item.key}</td>
-                                        </HoverTooltip>
-                                        <th scope="row">
-                                            <ServerJsonPreview
-                                                serverKey={item.key}
-                                                configuration={item.connection}
-                                            >
-                                                {item.name}
-                                            </ServerJsonPreview>
-                                        </th>
-                                        <td>{transportLabel(item.connection.type)}</td>
-                                        <td>
-                                            <div className="agent-assignments">
-                                                {agents.map((agent) => (
-                                                    <HoverTooltip
-                                                        key={agent.id}
-                                                        content={
-                                                            supportsGlobalTransport(
-                                                                agent,
-                                                                connectionFor(item, agent.id),
-                                                            )
-                                                                ? agent.name
-                                                                : `${agent.name} · ${t.unsupported}${agent.mcp_gateway ? " · HTTP" : ""}`
-                                                        }
-                                                    >
-                                                        <button
-                                                            type="button"
-                                                            role="switch"
-                                                            className="agent-assignment"
-                                                            aria-checked={item.agents.includes(
-                                                                agent.id,
-                                                            )}
-
-                                                            disabled={
-                                                                busy ||
-                                                                !agent.folder ||
-                                                                !supportsGlobalTransport(
+                    <Card className="server-card">
+                        <div className="server-filter">
+                            <Search aria-hidden size={16} />
+                            <Input
+                                type="search"
+                                aria-label={t.catalogSearch}
+                                placeholder={t.catalogSearch}
+                                value={serverQuery}
+                                onChange={(event) => setServerQuery(event.target.value)}
+                            />
+                            <output>
+                                {t.enabled}{" "}
+                                <strong>
+                                    {visibleServers.filter((item) => item.enabled).length}
+                                </strong>{" "}
+                                / {visibleServers.length}
+                            </output>
+                        </div>
+                        <div className="table-frame">
+                            <Table className="managed-table">
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead scope="col">ID</TableHead>
+                                        <TableHead scope="col">{t.serverTitle}</TableHead>
+                                        <TableHead scope="col">{t.transport}</TableHead>
+                                        <TableHead scope="col">{t.agents}</TableHead>
+                                        <TableHead scope="col">
+                                            <span className="sr-only">{t.enableMcpServer}</span>
+                                        </TableHead>
+                                        <TableHead scope="col">
+                                            <span className="sr-only">{t.actions}</span>
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {visibleServers.map((item) => (
+                                        <TableRow key={item.id}>
+                                            <HoverTooltip content={item.key}>
+                                                <TableCell className="server-id">
+                                                    {item.key}
+                                                </TableCell>
+                                            </HoverTooltip>
+                                            <TableHead scope="row">
+                                                <ServerJsonPreview
+                                                    serverKey={item.key}
+                                                    configuration={item.connection}
+                                                >
+                                                    {item.name}
+                                                </ServerJsonPreview>
+                                            </TableHead>
+                                            <TableCell>
+                                                <Badge
+                                                    variant="outline"
+                                                    data-transport={item.connection.type}
+                                                >
+                                                    {transportLabel(item.connection.type)}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="agent-assignments">
+                                                    {agents.map((agent) => (
+                                                        <HoverTooltip
+                                                            key={agent.id}
+                                                            content={
+                                                                supportsGlobalTransport(
                                                                     agent,
                                                                     connectionFor(item, agent.id),
                                                                 )
+                                                                    ? agent.name
+                                                                    : `${agent.name} · ${t.unsupported}${agent.mcp_gateway ? " · HTTP" : ""}`
                                                             }
-                                                            aria-label={`${agent.name} · ${item.name}`}
-                                                            onClick={() =>
+                                                        >
+                                                            <Button
+                                                                type="button"
+                                                                role="switch"
+                                                                className="agent-assignment"
+                                                                aria-checked={item.agents.includes(
+                                                                    agent.id,
+                                                                )}
+
+                                                                disabled={
+                                                                    busy ||
+                                                                    !agent.folder ||
+                                                                    !supportsGlobalTransport(
+                                                                        agent,
+                                                                        connectionFor(
+                                                                            item,
+                                                                            agent.id,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                                aria-label={`${agent.name} · ${item.name}`}
+                                                                onClick={() =>
+                                                                    setGlobalAssignment(
+                                                                        {
+                                                                            type: "assign",
+                                                                            server: item.id,
+                                                                            agent: agent.id,
+                                                                            enabled:
+                                                                                !item.agents.includes(
+                                                                                    agent.id,
+                                                                                ),
+                                                                        },
+                                                                        item,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <AgentIcon id={agent.id} />
+                                                            </Button>
+                                                        </HoverTooltip>
+                                                    ))}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell aria-label={t.enableMcpServer}>
+                                                <HoverTooltip content={t.enableMcpServer}>
+                                                    <span className="inline-flex align-middle">
+                                                        <Switch
+                                                            checked={item.enabled}
+                                                            disabled={busy}
+                                                            aria-label={`${t.enableMcpServer} · ${item.name}`}
+                                                            onCheckedChange={(enabled) =>
                                                                 setGlobalAssignment(
                                                                     {
-                                                                        type: "assign",
+                                                                        type: "global",
                                                                         server: item.id,
-                                                                        agent: agent.id,
-                                                                        enabled:
-                                                                            !item.agents.includes(
-                                                                                agent.id,
-                                                                            ),
+                                                                        enabled,
                                                                     },
                                                                     item,
                                                                 )
                                                             }
-                                                        >
-                                                            <AgentIcon id={agent.id} />
-                                                        </button>
-                                                    </HoverTooltip>
-                                                ))}
-                                            </div>
-                                        </td>
-                                        <td aria-label={t.enableMcpServer}>
-                                            <HoverTooltip content={t.enableMcpServer}>
-                                                <span className="inline-flex align-middle">
-                                                    <Switch
-                                                        checked={item.enabled}
-                                                        disabled={busy}
-                                                        aria-label={`${t.enableMcpServer} · ${item.name}`}
-                                                        onCheckedChange={(enabled) =>
-                                                            setGlobalAssignment(
-                                                                {
-                                                                    type: "global",
-                                                                    server: item.id,
-                                                                    enabled,
-                                                                },
-                                                                item,
-                                                            )
-                                                        }
+                                                        />
+                                                    </span>
+                                                </HoverTooltip>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex justify-end gap-1">
+                                                    <ServerCheckButton
+                                                        server={item}
+                                                        status={checks.statusFor(item)}
+                                                        disabled={busy || checks.busy}
+                                                        t={t}
+                                                        check={checks.check}
                                                     />
-                                                </span>
-                                            </HoverTooltip>
-                                        </td>
-                                        <td>
-                                            <div className="flex justify-end gap-1">
-                                                <ServerCheckButton
-                                                    server={item}
-                                                    status={checks.statusFor(item)}
-                                                    disabled={busy || checks.busy}
-                                                    t={t}
-                                                    check={checks.check}
-                                                />
-                                                <HoverTooltip content={t.edit}>
-                                                    <button
-                                                        className="icon-button"
-                                                        disabled={busy}
+                                                    <HoverTooltip content={t.edit}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            disabled={busy}
 
-                                                        aria-label={t.edit}
-                                                        onClick={() => {
-                                                            setServer(item);
-                                                            setConnectionAgent("");
-                                                            setDialog("edit");
-                                                        }}
-                                                    >
-                                                        <Pencil size={15} />
-                                                    </button>
-                                                </HoverTooltip>
-                                                <HoverTooltip content={t.release}>
-                                                    <button
-                                                        className="icon-button"
-                                                        disabled={busy}
+                                                            aria-label={t.edit}
+                                                            onClick={() => {
+                                                                setServer(item);
+                                                                setConnectionAgent("");
+                                                                setDialog("edit");
+                                                            }}
+                                                        >
+                                                            <Pencil size={15} />
+                                                        </Button>
+                                                    </HoverTooltip>
+                                                    <HoverTooltip content={t.release}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            disabled={busy}
 
-                                                        aria-label={t.release}
-                                                        onClick={() => {
-                                                            setServer(item);
-                                                            setDialog("release");
-                                                        }}
-                                                    >
-                                                        <Unplug size={15} />
-                                                    </button>
-                                                </HoverTooltip>
-                                                <HoverTooltip content={t.remove}>
-                                                    <button
-                                                        className="icon-button"
-                                                        disabled={busy}
+                                                            aria-label={t.release}
+                                                            onClick={() => {
+                                                                setServer(item);
+                                                                setDialog("release");
+                                                            }}
+                                                        >
+                                                            <Unplug size={15} />
+                                                        </Button>
+                                                    </HoverTooltip>
+                                                    <HoverTooltip content={t.remove}>
+                                                        <Button
+                                                            variant="ghost"
+                                                            disabled={busy}
 
-                                                        aria-label={t.remove}
-                                                        onClick={() => {
-                                                            setServer(item);
-                                                            setDialog("remove");
-                                                        }}
-                                                    >
-                                                        <Trash2 size={15} />
-                                                    </button>
-                                                </HoverTooltip>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                                            aria-label={t.remove}
+                                                            onClick={() => {
+                                                                setServer(item);
+                                                                setDialog("remove");
+                                                            }}
+                                                        >
+                                                            <Trash2 size={15} />
+                                                        </Button>
+                                                    </HoverTooltip>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                            {visibleServers.length === 0 && (
+                                <p className="empty muted">{t.catalogEmpty}</p>
+                            )}
+                        </div>
+                    </Card>
                 )}
             </section>
             <Modal
@@ -455,23 +512,23 @@ export function Library({
                     <div className="stack mt-4">
                         <p>{t.projectAssignmentConflictHelp}</p>
                         {projectConflict.map((project) => (
-                            <button
+                            <Button
                                 key={project.id}
                                 type="button"
-                                className="button"
+                                variant="outline"
                                 onClick={() => openProject(project.id)}
                             >
                                 {project.name}
-                            </button>
+                            </Button>
                         ))}
                         <div className="actions">
-                            <button
+                            <Button
                                 type="button"
-                                className="button"
+                                variant="outline"
                                 onClick={() => setProjectConflict(undefined)}
                             >
                                 {t.cancel}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </Modal>
@@ -542,9 +599,9 @@ export function Library({
                         {dialog === "edit" &&
                             server &&
                             server.agent_connections?.[connectionAgent] && (
-                                <button
+                                <Button
                                     type="button"
-                                    className="button"
+                                    variant="outline"
                                     disabled={busy}
                                     onClick={async () => {
                                         if (
@@ -560,17 +617,17 @@ export function Library({
                                     }}
                                 >
                                     {t.defaultConnection}
-                                </button>
+                                </Button>
                             )}
-                        <button type="button" className="button" onClick={() => setDialog(null)}>
+                        <Button type="button" variant="outline" onClick={() => setDialog(null)}>
                             {t.cancel}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                             className={dialog === "remove" ? "button danger" : "button primary"}
                             disabled={busy}
                         >
                             {confirmation ? title : t.save}
-                        </button>
+                        </Button>
                     </div>
                 </form>
             </Modal>

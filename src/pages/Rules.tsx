@@ -1,5 +1,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Textarea } from "@/components/shadcn/textarea";
+
 import type { Snapshot } from "../app/api";
 import { readRules, type RuleDocument, saveRules } from "../app/resources";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
@@ -89,14 +92,9 @@ function RuleEditor({
     }
 
     const fallback = /rumdl is not installed/i.test(error) ? (
-        <button
-            type="button"
-            className="button primary"
-            disabled={pending}
-            onClick={() => void save(true)}
-        >
+        <Button type="button" variant="default" disabled={pending} onClick={() => void save(true)}>
             {t.saveUnformatted}
-        </button>
+        </Button>
     ) : undefined;
 
     return (
@@ -107,8 +105,8 @@ function RuleEditor({
                 ) : (
                     <code className="muted break-all">{document?.display_path}</code>
                 )}
-                <button
-                    className="button"
+                <Button
+                    variant="outline"
                     type="button"
                     disabled={pending}
                     onClick={() => {
@@ -122,7 +120,7 @@ function RuleEditor({
                     }}
                 >
                     {t.refresh}
-                </button>
+                </Button>
             </div>
             {document && (
                 <form
@@ -135,7 +133,7 @@ function RuleEditor({
                     {document.text === null && <p className="muted">{t.rulesCreate}</p>}
                     <div className="field">
                         {!project && <label htmlFor={editorId}>{t.rulesMarkdown}</label>}
-                        <textarea
+                        <Textarea
                             id={editorId}
                             className="resource-editor"
                             value={text}
@@ -145,13 +143,13 @@ function RuleEditor({
                         />
                     </div>
                     <div className="actions">
-                        <button
-                            className="button primary"
+                        <Button
+                            variant="default"
                             disabled={pending || text === document.text}
                             type="submit"
                         >
                             {t.save}
-                        </button>
+                        </Button>
                     </div>
                 </form>
             )}

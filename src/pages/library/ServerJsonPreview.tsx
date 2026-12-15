@@ -1,5 +1,12 @@
-import { Tooltip } from "radix-ui";
 import type { ReactNode } from "react";
+
+import { Button } from "@/components/shadcn/button";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@/components/shadcn/tooltip";
 
 import type { Connection } from "../../app/api";
 import { tooltipDelay } from "../../components/ui/HoverTooltip";
@@ -20,26 +27,25 @@ export function ServerJsonPreview({
     }
 
     return (
-        <Tooltip.Provider delayDuration={tooltipDelay} skipDelayDuration={0}>
-            <Tooltip.Root>
-                <Tooltip.Trigger asChild>
-                    <button type="button" className="server-json-trigger">
+        <TooltipProvider delayDuration={tooltipDelay} skipDelayDuration={0}>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <Button type="button" className="server-json-trigger">
                         {children}
-                    </button>
-                </Tooltip.Trigger>
-                <Tooltip.Portal>
-                    <Tooltip.Content className="server-json-preview" align="start" sideOffset={6}>
-                        {configs.map(({ agent, connection }) => (
-                            <div key={agent ?? serverKey}>
-                                {agent && <div className="muted">{agent}</div>}
-                                <pre>
-                                    <code>{formatServerJson(serverKey, connection)}</code>
-                                </pre>
-                            </div>
-                        ))}
-                    </Tooltip.Content>
-                </Tooltip.Portal>
-            </Tooltip.Root>
-        </Tooltip.Provider>
+                    </Button>
+                </TooltipTrigger>
+
+                <TooltipContent className="server-json-preview" align="start" sideOffset={6}>
+                    {configs.map(({ agent, connection }) => (
+                        <div key={agent ?? serverKey}>
+                            {agent && <div className="muted">{agent}</div>}
+                            <pre>
+                                <code>{formatServerJson(serverKey, connection)}</code>
+                            </pre>
+                        </div>
+                    ))}
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
     );
 }

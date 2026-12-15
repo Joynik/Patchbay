@@ -11,6 +11,15 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import type { Agent, Snapshot } from "../app/api";
 import { AgentIcon } from "../components/ui/AgentIcon";
 import type { Messages } from "../i18n";
@@ -68,35 +77,35 @@ function AppliedTable({
         <section className="stack" aria-labelledby={id}>
             <h2 id={id}>{title}</h2>
             <div className="table-frame">
-                <table className="dashboard-agents">
-                    <thead>
-                        <tr>
-                            <th scope="col">{t.agents}</th>
+                <Table className="dashboard-agents">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead scope="col">{t.agents}</TableHead>
                             {columns.map((column) => (
-                                <th key={column} scope="col">
+                                <TableHead key={column} scope="col">
                                     {column}
-                                </th>
+                                </TableHead>
                             ))}
-                        </tr>
-                    </thead>
-                    <tbody>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
                         {agents.map((agent) => (
-                            <tr key={agent.id}>
-                                <th scope="row">
+                            <TableRow key={agent.id}>
+                                <TableHead scope="row">
                                     <span className="flex items-center gap-2">
                                         <AgentIcon id={agent.id} />
                                         {agent.name}
                                     </span>
-                                </th>
+                                </TableHead>
                                 {count(agent).map((value, index) => (
-                                    <td className="mono" key={columns[index]}>
+                                    <TableCell className="mono" key={columns[index]}>
                                         {value}
-                                    </td>
+                                    </TableCell>
                                 ))}
-                            </tr>
+                            </TableRow>
                         ))}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
             </div>
         </section>
     );

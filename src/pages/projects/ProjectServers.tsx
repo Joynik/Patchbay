@@ -1,5 +1,15 @@
 import { ArrowLeft, Check, CircleAlert, Globe2, X } from "lucide-react";
 
+import { Button } from "@/components/shadcn/button";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import {
     type Action,
     type Agent,
@@ -39,10 +49,10 @@ export function ProjectServers({
     return (
         <section className="stack" aria-labelledby="project-name">
             <div>
-                <button type="button" className="button" onClick={back}>
+                <Button type="button" variant="outline" onClick={back}>
                     <ArrowLeft size={15} aria-hidden="true" />
                     {t.backToProjects}
-                </button>
+                </Button>
             </div>
             <div>
                 <h2 id="project-name" className="section-heading">
@@ -55,20 +65,20 @@ export function ProjectServers({
                 <p className="panel muted">{t.empty}</p>
             ) : (
                 <div className="table-frame">
-                    <table className="project-mcp-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">ID</th>
-                                <th scope="col">{t.name}</th>
-                                <th scope="col">{t.agents}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                    <Table className="project-mcp-table">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead scope="col">ID</TableHead>
+                                <TableHead scope="col">{t.name}</TableHead>
+                                <TableHead scope="col">{t.agents}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
                             {servers.map((server) => (
-                                <tr key={server.id}>
-                                    <td className="server-id">{server.key}</td>
-                                    <th scope="row">{server.name}</th>
-                                    <td>
+                                <TableRow key={server.id}>
+                                    <TableCell className="server-id">{server.key}</TableCell>
+                                    <TableHead scope="row">{server.name}</TableHead>
+                                    <TableCell>
                                         <div className="agent-assignments">
                                             {agents.map((agent) => (
                                                 <ProjectAssignment
@@ -78,11 +88,11 @@ export function ProjectServers({
                                                 />
                                             ))}
                                         </div>
-                                    </td>
-                                </tr>
+                                    </TableCell>
+                                </TableRow>
                             ))}
-                        </tbody>
-                    </table>
+                        </TableBody>
+                    </Table>
                 </div>
             )}
         </section>
@@ -148,7 +158,7 @@ function ProjectAssignment({
                 data-state={configurationError ? "conflict" : state}
                 title={label ? `${name} · ${label}` : name}
             >
-                <button
+                <Button
                     type="button"
                     role="switch"
                     className="agent-assignment"
@@ -173,7 +183,7 @@ function ProjectAssignment({
                     }
                 >
                     <AgentIcon id={agent.id} />
-                </button>
+                </Button>
                 {label && (
                     <span className="sr-only" id={description}>
                         {label}
@@ -182,9 +192,9 @@ function ProjectAssignment({
                 {Badge && <Badge className="project-agent-badge" size={13} aria-hidden="true" />}
             </span>
             {state === "conflict" && status.owned && (
-                <button
+                <Button
                     type="button"
-                    className="button"
+                    variant="outline"
                     aria-label={`${t.release} · ${name}`}
                     disabled={busy}
                     onClick={() => {
@@ -199,12 +209,12 @@ function ProjectAssignment({
                     }}
                 >
                     {t.release}
-                </button>
+                </Button>
             )}
             {state === "missing" && status.owned && (
-                <button
+                <Button
                     type="button"
-                    className="icon-button"
+                    variant="ghost"
                     aria-label={`${t.projectRemoveAssignment} · ${name}`}
                     title={t.projectRemoveAssignment}
                     disabled={busy || Boolean(scope.error)}
@@ -219,7 +229,7 @@ function ProjectAssignment({
                     }
                 >
                     <X size={14} aria-hidden="true" />
-                </button>
+                </Button>
             )}
         </>
     );

@@ -1,6 +1,16 @@
 import { EyeOff, Plug, Radar, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import type { Action, Agent, Connection, Server } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
@@ -119,25 +129,25 @@ export function DiscoveredServers({
                     <p className="panel muted">{t.noDiscoveries}</p>
                 ) : (
                     <div className="table-frame">
-                        <table className="discovered-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">{t.name}</th>
-                                    <th scope="col">{t.agents}</th>
-                                    <th scope="col">
+                        <Table className="discovered-table">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead scope="col">{t.name}</TableHead>
+                                    <TableHead scope="col">{t.agents}</TableHead>
+                                    <TableHead scope="col">
                                         <span className="sr-only">{t.actions}</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
+                                    </TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
                                 {Array.from(groups, ([key, entries]) => {
                                     const removableEntries = entries.filter(
                                         ({ removable, revision }) =>
                                             removable !== false && revision,
                                     );
                                     return (
-                                        <tr key={key}>
-                                            <th scope="row">
+                                        <TableRow key={key}>
+                                            <TableHead scope="row">
                                                 <ServerJsonPreview
                                                     serverKey={key}
                                                     configuration={entries.flatMap(
@@ -154,8 +164,8 @@ export function DiscoveredServers({
                                                 >
                                                     {key}
                                                 </ServerJsonPreview>
-                                            </th>
-                                            <td>
+                                            </TableHead>
+                                            <TableCell>
                                                 <ul className="discovery-agents">
                                                     {entries.map(({ agent, supported }) => (
                                                         <HoverTooltip
@@ -181,13 +191,13 @@ export function DiscoveredServers({
                                                         </HoverTooltip>
                                                     ))}
                                                 </ul>
-                                            </td>
-                                            <td aria-label={t.actions}>
+                                            </TableCell>
+                                            <TableCell aria-label={t.actions}>
                                                 <div className="flex justify-end gap-1">
                                                     <HoverTooltip content={t.manage}>
-                                                        <button
+                                                        <Button
                                                             type="button"
-                                                            className="icon-button"
+                                                            variant="ghost"
 
                                                             aria-label={`${t.manage} · ${key}`}
                                                             disabled={
@@ -199,12 +209,12 @@ export function DiscoveredServers({
                                                             onClick={() => manage(key, entries)}
                                                         >
                                                             <Plug size={15} aria-hidden="true" />
-                                                        </button>
+                                                        </Button>
                                                     </HoverTooltip>
                                                     <HoverTooltip content={t.hideDiscovery}>
-                                                        <button
+                                                        <Button
                                                             type="button"
-                                                            className="icon-button"
+                                                            variant="ghost"
                                                             aria-label={`${t.hideDiscovery} · ${key}`}
                                                             disabled={busy}
                                                             onClick={() =>
@@ -218,7 +228,7 @@ export function DiscoveredServers({
                                                             }
                                                         >
                                                             <EyeOff size={15} aria-hidden="true" />
-                                                        </button>
+                                                        </Button>
                                                     </HoverTooltip>
                                                     <HoverTooltip
                                                         content={
@@ -228,9 +238,9 @@ export function DiscoveredServers({
                                                         }
                                                     >
                                                         <span>
-                                                            <button
+                                                            <Button
                                                                 type="button"
-                                                                className="icon-button"
+                                                                variant="ghost"
                                                                 aria-label={`${t.remove} · ${key}`}
 
                                                                 disabled={
@@ -248,16 +258,16 @@ export function DiscoveredServers({
                                                                     size={15}
                                                                     aria-hidden="true"
                                                                 />
-                                                            </button>
+                                                            </Button>
                                                         </span>
                                                     </HoverTooltip>
                                                 </div>
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     );
                                 })}
-                            </tbody>
-                        </table>
+                            </TableBody>
+                        </Table>
                     </div>
                 )}
             </section>
@@ -306,15 +316,15 @@ export function DiscoveredServers({
                             ))}
                         </ul>
                         <div className="actions">
-                            <button
+                            <Button
                                 type="button"
-                                className="button"
+                                variant="outline"
                                 disabled={busy}
                                 onClick={() => setRemoval(undefined)}
                             >
                                 {t.cancel}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                                 type="button"
                                 className="button remove-discovered"
                                 disabled={busy}
@@ -334,7 +344,7 @@ export function DiscoveredServers({
                                 }}
                             >
                                 {t.remove}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </Modal>

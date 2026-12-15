@@ -1,6 +1,10 @@
 import { Braces, Plus, Trash2 } from "lucide-react";
-import { Tabs } from "radix-ui";
 import { useId, useRef, useState } from "react";
+
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { Textarea } from "@/components/shadcn/textarea";
 
 import type { Connection, Server } from "../../app/api";
 import { Modal } from "../../components/ui/Modal";
@@ -31,6 +35,8 @@ export function ServerFields({
     server?: Omit<Server, "id" | "enabled" | "agents">;
 }) {
     const transportId = useId();
+    const keyId = useId();
+    const jsonId = useId();
     const connection = server?.connection;
     const [key, setKey] = useState(server?.key ?? "");
     const [serverTitle, setServerTitle] = useState(server?.name ?? "");
@@ -114,10 +120,10 @@ export function ServerFields({
 
     // eslint-disable-next-line react-perf/jsx-no-jsx-as-prop -- Modal uses a Radix trigger slot to restore focus.
     const importTrigger = (
-        <button className="button justify-self-start" type="button" disabled={busy}>
+        <Button className="button justify-self-start" type="button" disabled={busy}>
             <Braces size={17} aria-hidden="true" />
             {t.importJson}
-        </button>
+        </Button>
     );
 
     return (
@@ -131,9 +137,10 @@ export function ServerFields({
             {!connectionOnly && (
                 <>
                     <div className="server-field-row">
-                        <label className="field">
+                        <label htmlFor={keyId} className="field">
                             ID
-                            <input
+                            <Input
+                                id={keyId}
                                 name="key"
                                 required
                                 readOnly={editing}
@@ -150,7 +157,7 @@ export function ServerFields({
                         </label>
                         <label className="field">
                             {t.serverTitle}
-                            <input
+                            <Input
                                 name="name"
                                 value={serverTitle}
                                 onChange={(event) => setServerTitle(event.target.value)}
@@ -160,11 +167,11 @@ export function ServerFields({
                     <div className="server-field-row">
                         <label className="field">
                             {t.homepage}
-                            <input name="homepage" type="url" defaultValue={server?.homepage} />
+                            <Input name="homepage" type="url" defaultValue={server?.homepage} />
                         </label>
                         <label className="field">
                             {t.documentation}
-                            <input
+                            <Input
                                 name="documentation"
                                 type="url"
                                 defaultValue={server?.documentation}
@@ -173,7 +180,7 @@ export function ServerFields({
                     </div>
                 </>
             )}
-            <Tabs.Root
+            <Tabs
                 value={mode}
                 className="stack"
                 onValueChange={(next) => {
@@ -187,16 +194,16 @@ export function ServerFields({
                     }
                 }}
             >
-                <Tabs.List className="server-editor-tabs" aria-label={t.transport}>
-                    <Tabs.Trigger value="fields" className="button" disabled={invalidJson}>
+                <TabsList className="server-editor-tabs" aria-label={t.transport}>
+                    <TabsTrigger value="fields" className="button" disabled={invalidJson}>
                         {t.editorFields}
-                    </Tabs.Trigger>
-                    <Tabs.Trigger value="json" className="button">
+                    </TabsTrigger>
+                    <TabsTrigger value="json" className="button">
                         JSON
-                    </Tabs.Trigger>
-                </Tabs.List>
+                    </TabsTrigger>
+                </TabsList>
                 <input type="hidden" name="transport" value={transport} />
-                <Tabs.Content value="fields" className="stack">
+                <TabsContent value="fields" className="stack">
                     <div className="field">
                         <label htmlFor={transportId}>{t.transport}</label>
                         <Select
@@ -211,7 +218,7 @@ export function ServerFields({
                         <>
                             <label className="field">
                                 {t.command}
-                                <input
+                                <Input
                                     name="command"
                                     required
                                     value={command}
@@ -220,7 +227,7 @@ export function ServerFields({
                             </label>
                             <label className="field">
                                 {t.args}
-                                <textarea
+                                <Textarea
                                     name="args"
                                     rows={3}
                                     value={args}
@@ -231,7 +238,7 @@ export function ServerFields({
                     ) : (
                         <label className="field">
                             {t.url}
-                            <input
+                            <Input
                                 name="url"
                                 type="url"
                                 required
@@ -247,7 +254,7 @@ export function ServerFields({
                                 <div key={id} className="flex items-end gap-2">
                                     <label className="field min-w-0 flex-1">
                                         {t.httpHeaderName}
-                                        <input
+                                        <Input
                                             className="mono"
                                             value={name}
                                             onChange={(event) => {
@@ -264,7 +271,7 @@ export function ServerFields({
                                     </label>
                                     <label className="field min-w-0 flex-1">
                                         {t.httpHeaderEnv}
-                                        <input
+                                        <Input
                                             className="mono"
                                             value={env}
                                             onChange={(event) => {
@@ -279,9 +286,9 @@ export function ServerFields({
                                             }}
                                         />
                                     </label>
-                                    <button
+                                    <Button
                                         type="button"
-                                        className="icon-button"
+                                        variant="ghost"
                                         aria-label={
                                             name
                                                 ? `${t.removeHttpHeader} · ${name}`
@@ -295,10 +302,10 @@ export function ServerFields({
                                         }
                                     >
                                         <Trash2 size={16} aria-hidden="true" />
-                                    </button>
+                                    </Button>
                                 </div>
                             ))}
-                            <button
+                            <Button
                                 type="button"
                                 className="button justify-self-start"
                                 disabled={busy}
@@ -309,14 +316,15 @@ export function ServerFields({
                             >
                                 <Plus size={16} aria-hidden="true" />
                                 {t.addHttpHeader}
-                            </button>
+                            </Button>
                         </fieldset>
                     )}
-                </Tabs.Content>
-                <Tabs.Content value="json" className="stack">
-                    <label className="field">
+                </TabsContent>
+                <TabsContent value="json" className="stack">
+                    <label htmlFor={jsonId} className="field">
                         JSON
-                        <textarea
+                        <Textarea
+                            id={jsonId}
                             data-server-json=""
                             className="mono"
                             spellCheck={false}
@@ -332,8 +340,8 @@ export function ServerFields({
                     <input type="hidden" name="command" value={command} />
                     <input type="hidden" name="args" value={args} />
                     <input type="hidden" name="url" value={url} />
-                </Tabs.Content>
-            </Tabs.Root>
+                </TabsContent>
+            </Tabs>
             <Modal
                 title={t.importJson}
                 open={importOpen}
@@ -342,7 +350,7 @@ export function ServerFields({
                 trigger={importTrigger}
             >
                 <div className="stack mt-4">
-                    <textarea
+                    <Textarea
                         className="mono"
                         aria-label={t.importJson}
                         aria-invalid={invalidImport}
@@ -354,14 +362,14 @@ export function ServerFields({
                             setInvalidImport(false);
                         }}
                     />
-                    <button
+                    <Button
                         type="button"
                         className="button primary justify-self-end"
                         disabled={busy || !source.trim()}
                         onClick={fillFromJson}
                     >
                         {t.fillFields}
-                    </button>
+                    </Button>
                 </div>
             </Modal>
         </>

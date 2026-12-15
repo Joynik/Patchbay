@@ -1,6 +1,8 @@
 import { Activity, CircleCheck, CircleX, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+
 import { type ProbeError, probeServer, type Server } from "../../app/api";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import type { Messages } from "../../i18n";
@@ -153,7 +155,7 @@ export function ServerCheckButton({
     const message = status ? statusMessage(status, t) : t.probeOne;
     return (
         <HoverTooltip content={message}>
-            <button
+            <Button
                 type="button"
                 className="icon-button server-check"
                 data-result={failed ? "failed" : status}
@@ -166,7 +168,7 @@ export function ServerCheckButton({
                 <span id={statusId} hidden>
                     {message}
                 </span>
-            </button>
+            </Button>
         </HoverTooltip>
     );
 }

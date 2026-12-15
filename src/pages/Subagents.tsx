@@ -1,6 +1,16 @@
 import { Download, Eye, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/shadcn/table";
+
 import type { SubagentDefinition, SubagentDiscovery, SubagentEntry } from "../app/subagents";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
 import { Modal } from "../components/ui/Modal";
@@ -64,14 +74,14 @@ export function Subagents({ data, t, busy, act }: TableProps) {
     return (
         <section className="stack">
             <div className="actions">
-                <button
-                    className="button primary"
+                <Button
+                    variant="default"
                     type="button"
                     disabled={busy}
                     onClick={() => setEditing(null)}
                 >
                     <Plus size={16} aria-hidden="true" /> {t.subagentAdd}
-                </button>
+                </Button>
             </div>
             <SubagentTable {...{ data, t, busy, act }} edit={setEditing} remove={setRemoving} />
             <h2 className="section-heading subagent-discovery-heading">{t.subagentDiscovered}</h2>
@@ -79,60 +89,60 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                 <p className="panel muted">{t.subagentNoDiscovered}</p>
             ) : (
                 <div className="table-frame">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th scope="col">ID</th>
-                                <th scope="col">{t.agents}</th>
-                                <th scope="col">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead scope="col">ID</TableHead>
+                                <TableHead scope="col">{t.agents}</TableHead>
+                                <TableHead scope="col">
                                     <span className="sr-only">{t.actions}</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
                             {discovered.map((item) => (
-                                <tr key={JSON.stringify([item.id, item.target])}>
-                                    <th scope="row">{item.id}</th>
-                                    <td>{origin(item)}</td>
-                                    <td aria-label={t.actions}>
+                                <TableRow key={JSON.stringify([item.id, item.target])}>
+                                    <TableHead scope="row">{item.id}</TableHead>
+                                    <TableCell>{origin(item)}</TableCell>
+                                    <TableCell aria-label={t.actions}>
                                         <div className="flex justify-end gap-1">
                                             <HoverTooltip content={t.subagentViewAction}>
-                                                <button
+                                                <Button
                                                     type="button"
-                                                    className="icon-button"
+                                                    variant="ghost"
                                                     aria-label={`${t.subagentViewAction} · ${item.id} · ${origin(item)}`}
                                                     onClick={() => setDiscovery(item)}
                                                 >
                                                     <Eye size={16} aria-hidden="true" />
-                                                </button>
+                                                </Button>
                                             </HoverTooltip>
                                             <HoverTooltip content={t.subagentImportAction}>
-                                                <button
+                                                <Button
                                                     type="button"
-                                                    className="icon-button"
+                                                    variant="ghost"
                                                     aria-label={`${t.subagentImportAction} · ${item.id} · ${origin(item)}`}
                                                     onClick={() => importCopy(item)}
                                                 >
                                                     <Download size={16} aria-hidden="true" />
-                                                </button>
+                                                </Button>
                                             </HoverTooltip>
                                             <HoverTooltip content={t.subagentDeleteAction}>
-                                                <button
+                                                <Button
                                                     type="button"
-                                                    className="icon-button"
+                                                    variant="ghost"
                                                     disabled={busy}
                                                     aria-label={`${t.subagentDeleteAction} · ${item.id} · ${origin(item)}`}
                                                     onClick={() => setDeleting(item)}
                                                 >
                                                     <Trash2 size={16} aria-hidden="true" />
-                                                </button>
+                                                </Button>
                                             </HoverTooltip>
                                         </div>
-                                    </td>
-                                </tr>
+                                    </TableCell>
+                                </TableRow>
                             ))}
-                        </tbody>
-                    </table>
+                        </TableBody>
+                    </Table>
                 </div>
             )}
             {(editing !== undefined || importing) && (
@@ -169,7 +179,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                         <p>{removing.definition.name}</p>
                         <p>{t.subagentConfirmRemove}</p>
                         <div className="actions">
-                            <button
+                            <Button
                                 type="button"
                                 className="button danger"
                                 disabled={busy}
@@ -185,7 +195,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                 }}
                             >
                                 {t.subagentRemove}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </Modal>
@@ -214,18 +224,18 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                         )}
                         {!discovery.definition && <p>{t.subagentNativeUnsupported}</p>}
                         <div className="actions">
-                            <button
-                                className="button"
+                            <Button
+                                variant="outline"
                                 type="button"
                                 disabled={busy}
                                 onClick={() => importCopy(discovery)}
                             >
                                 {t.subagentImport}
-                            </button>
+                            </Button>
                             {discovery.definition && (
-                                <button
+                                <Button
                                     type="button"
-                                    className="button primary"
+                                    variant="default"
                                     disabled={busy}
                                     onClick={async () => {
                                         if (await changeDiscovered("adopt", discovery)) {
@@ -234,7 +244,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                     }}
                                 >
                                     {t.manage}
-                                </button>
+                                </Button>
                             )}
                         </div>
                     </div>
@@ -253,7 +263,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                         </p>
                         <p>{t.subagentConfirmDeleteFile}</p>
                         <div className="actions">
-                            <button
+                            <Button
                                 type="button"
                                 className="button danger"
                                 disabled={busy}
@@ -264,7 +274,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
                                 }}
                             >
                                 {t.subagentRemove}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 </Modal>

@@ -1,5 +1,9 @@
 import { useId, useMemo, useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import { Textarea } from "@/components/shadcn/textarea";
+
 import type { HookGroup } from "../../app/resources";
 import { Modal } from "../../components/ui/Modal";
 import { Select } from "../../components/ui/Select";
@@ -278,7 +282,7 @@ export function HookEditor({
                 )}
                 <label className="field">
                     {t.hooksMatcher}
-                    <input
+                    <Input
                         placeholder={agent === "gemini" ? "run_shell_command" : "Bash"}
                         value={matcher}
                         onChange={(input) => setMatcher(input.target.value)}
@@ -329,7 +333,7 @@ export function HookEditor({
                     <label className="field">
                         {t.hooksHandlers}
                         <span className="muted">{t.hooksHandlersHint}</span>
-                        <textarea
+                        <Textarea
                             rows={9}
                             spellCheck={false}
                             required
@@ -347,7 +351,7 @@ export function HookEditor({
                 ) : (
                     <label className="field">
                         {t.hooksCommand}
-                        <input
+                        <Input
                             required
                             placeholder="./scripts/check.sh"
                             value={command}
@@ -365,12 +369,12 @@ export function HookEditor({
                     </p>
                 )}
                 <div className="actions">
-                    <button className="button" type="button" disabled={pending} onClick={close}>
+                    <Button variant="outline" type="button" disabled={pending} onClick={close}>
                         {t.cancel}
-                    </button>
-                    <button className="button primary" type="submit" disabled={pending}>
+                    </Button>
+                    <Button variant="default" type="submit" disabled={pending}>
                         {t.save}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </Modal>

@@ -1,5 +1,8 @@
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+
 import type { Connection, Server } from "../../app/api";
 import { Modal } from "../../components/ui/Modal";
 import type { Messages } from "../../i18n";
@@ -76,7 +79,7 @@ export function AdoptionReview({
                         return (
                             <label className="panel stack" key={agents[0].id}>
                                 <span className="flex items-center gap-2">
-                                    <input
+                                    <Input
                                         type="radio"
                                         name="adoption-connection"
                                         aria-label={agentNames}
@@ -94,27 +97,27 @@ export function AdoptionReview({
                     })}
                 </div>
                 <div className="actions flex-wrap">
-                    <button className="button" type="button" onClick={close}>
+                    <Button variant="outline" type="button" onClick={close}>
                         {t.cancel}
-                    </button>
+                    </Button>
                     {existing && (
-                        <button
-                            className="button"
+                        <Button
+                            variant="outline"
                             type="button"
                             disabled={busy}
                             onClick={() => editServer(existing)}
                         >
                             {t.edit}
-                        </button>
+                        </Button>
                     )}
-                    <button
-                        className="button primary"
+                    <Button
+                        variant="default"
                         type="button"
                         disabled={busy || selected < 0}
                         onClick={() => adopt(options[selected])}
                     >
                         {t.manage}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </Modal>

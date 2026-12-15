@@ -1,6 +1,8 @@
 import { Eye } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/shadcn/button";
+
 import { type Agent, type AgentMcpSection, readAgentMcpSections } from "../../app/api";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { Modal } from "../../components/ui/Modal";
@@ -41,16 +43,16 @@ export function AgentMcpPreview({
     return (
         <>
             <HoverTooltip content={t.previewAgentMcp}>
-                <button
+                <Button
                     type="button"
-                    className="icon-button"
+                    variant="ghost"
                     aria-label={title}
                     aria-haspopup="dialog"
                     disabled={busy || loading || !agent.folder}
                     onClick={() => void show()}
                 >
                     <Eye size={15} aria-hidden="true" />
-                </button>
+                </Button>
             </HoverTooltip>
             <Modal open={open} setOpen={setOpen} title={title} closeLabel={t.close} wide>
                 <div className="stack mt-4" aria-busy={loading}>

@@ -1,5 +1,6 @@
-import { Tabs } from "radix-ui";
 import { type ReactNode, useState } from "react";
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 
 import type { Agent } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
@@ -21,7 +22,7 @@ export function AgentTabs({
         return <p className="muted">{t.resourceNoAgents}</p>;
     }
     return (
-        <Tabs.Root
+        <Tabs
             defaultValue={agents[0].id}
             key={agents.map((agent) => agent.id).join(",")}
             onValueChange={(value) => {
@@ -30,24 +31,24 @@ export function AgentTabs({
                 }
             }}
         >
-            <Tabs.List className="server-editor-tabs mb-4 flex-wrap" aria-label={t.agents}>
+            <TabsList className="server-editor-tabs mb-4 flex-wrap" aria-label={t.agents}>
                 {agents.map((agent) => (
-                    <Tabs.Trigger className="button" value={agent.id} key={agent.id}>
+                    <TabsTrigger className="button" value={agent.id} key={agent.id}>
                         <AgentIcon id={agent.id} />
                         {agent.name}
-                    </Tabs.Trigger>
+                    </TabsTrigger>
                 ))}
-            </Tabs.List>
+            </TabsList>
             {agents.map((agent) => (
-                <Tabs.Content
+                <TabsContent
                     className="resource-tab"
                     forceMount={preserveDrafts && visited.includes(agent.id) ? true : undefined}
                     key={agent.id}
                     value={agent.id}
                 >
                     {children(agent)}
-                </Tabs.Content>
+                </TabsContent>
             ))}
-        </Tabs.Root>
+        </Tabs>
     );
 }

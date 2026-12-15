@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Theme tokens shared by all screens and controls. */
 :root {
@@ -57,7 +59,7 @@
 :root[data-theme="light"] {
     color-scheme: light;
     --light-icon-darken: 10%;
-    --display-accent: color-mix(in srgb, var(--accent), black var(--light-icon-darken));
+    --display-accent: #087557;
     --bg: #f7f7f8;
     --rail: #f0f0f2;
     --panel: #fff;
@@ -1206,4 +1208,97 @@ input[type="checkbox"] {
     overflow: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+@theme inline {
+    --color-background: var(--bg);
+    --color-foreground: var(--text);
+    --color-primary: var(--accent);
+    --color-primary-foreground: var(--on-accent);
+    --color-secondary: var(--selected);
+    --color-secondary-foreground: var(--text);
+    --color-accent: var(--selected);
+    --color-accent-foreground: var(--text);
+    --color-muted: var(--rail);
+    --color-muted-foreground: var(--muted);
+    --color-card: var(--panel);
+    --color-card-foreground: var(--text);
+    --color-popover: var(--panel);
+    --color-popover-foreground: var(--text);
+    --color-border: var(--line);
+    --color-ring: var(--display-accent);
+    --color-input: var(--line);
+    --color-destructive: var(--error);
+}
+[data-slot="table-row"] {
+    border: 0;
+}
+[data-slot="select-item"] {
+    padding-inline-end: 2rem;
+}
+.sidebar-header {
+    margin-bottom: 16px;
+}
+.rail-divider {
+    margin-bottom: 16px;
+}
+.navigation button[aria-current] {
+    background: color-mix(in srgb, var(--display-accent) 11%, var(--rail));
+    color: var(--display-accent);
+    font-weight: 600;
+}
+.server-card {
+    padding: 0;
+    gap: 0;
+    min-width: 0;
+    overflow: hidden;
+    border-color: var(--line);
+    border-radius: var(--radius-panel);
+}
+.server-card .table-frame {
+    border: 0;
+    border-radius: 0;
+}
+.server-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+}
+.server-filter input[type="search"] {
+    min-width: 0;
+    flex: 1;
+    background: transparent;
+    border: 0;
+    padding: 4px;
+    box-shadow: none;
+}
+.server-filter:focus-within {
+    box-shadow: inset 0 -2px var(--display-accent);
+}
+.server-filter output {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.server-filter strong {
+    color: var(--display-accent);
+}
+.managed-table [data-transport] {
+    color: var(--muted);
+    background: var(--rail);
+    font-size: 0.83rem;
+}
+.managed-table [data-transport="http"] {
+    color: var(--display-accent);
+    border-color: color-mix(in srgb, currentColor 28%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0s !important;
+        transition-duration: 0s !important;
+    }
 }
