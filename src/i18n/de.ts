@@ -277,6 +277,8 @@ export const de = {
     errorDuplicateServer: "Ein Server mit diesem Namen ist bereits in der Bibliothek.",
     errorTitle: "Fehler",
     close: "Schließen",
+    mcpCards: "Serverkarten",
+    mcpTable: "Servertabelle",
     managedServers: "Verwaltete Server",
     noDiscoveries: "Keine unverwalteten Server gefunden",
     themeHint: "Wähle eine helle oder dunkle Oberfläche.",

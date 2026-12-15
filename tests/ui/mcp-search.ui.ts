@@ -31,6 +31,16 @@ for (const theme of ["dark", "light"] as const) {
         await search.fill(" NOTES-PROD ");
         await expect(rows).toHaveCount(1);
         await expect(rows).toContainText("Basic Memory");
+        const list = page.getByRole("button", { name: "Таблица серверов" });
+        await list.press("Enter");
+        await expect(list).toHaveAttribute("aria-pressed", "true");
+        await expect(page.getByRole("columnheader", { name: "ID", exact: true })).toBeInViewport();
+        await expect(rows).toHaveCount(1);
+        await expect(search).toHaveValue(" NOTES-PROD ");
+        const cards = page.getByRole("button", { name: "Карточки серверов" });
+        await cards.click();
+        await expect(cards).toHaveAttribute("aria-pressed", "true");
+        await expect(rows).toHaveCount(1);
         await search.fill("http");
         await expect(rows).toHaveCount(1);
         await expect(rows).toContainText("Figma");

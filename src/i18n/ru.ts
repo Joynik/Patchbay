@@ -269,6 +269,8 @@ export const ru = {
     errorDuplicateServer: "Сервер с таким именем уже есть в библиотеке.",
     errorTitle: "Ошибка",
     close: "Закрыть",
+    mcpCards: "Карточки серверов",
+    mcpTable: "Таблица серверов",
     managedServers: "Серверы под управлением",
     noDiscoveries: "Серверы вне управления не найдены",
     themeHint: "Выберите светлое или тёмное оформление.",

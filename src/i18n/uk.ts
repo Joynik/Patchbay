@@ -266,6 +266,8 @@ export const uk = {
     errorDuplicateServer: "Сервер із такою назвою вже є в бібліотеці.",
     errorTitle: "Помилка",
     close: "Закрити",
+    mcpCards: "Картки серверів",
+    mcpTable: "Таблиця серверів",
     managedServers: "Сервери під керуванням",
     noDiscoveries: "Серверів поза керуванням не знайдено",
     themeHint: "Виберіть світле або темне оформлення.",

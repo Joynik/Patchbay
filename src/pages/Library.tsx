@@ -1,4 +1,16 @@
-import { Activity, Cable, Compass, Pencil, Plus, Search, Trash2, Unplug } from "lucide-react";
+import {
+    Activity,
+    Compass,
+    Globe,
+    LayoutGrid,
+    Pencil,
+    Plus,
+    Rows3,
+    Search,
+    Terminal,
+    Trash2,
+    Unplug,
+} from "lucide-react";
 import { type FormEvent, lazy, Suspense, useId, useMemo, useState } from "react";
 
 import { Badge } from "@/components/shadcn/badge";
@@ -38,6 +50,8 @@ import { parseArguments, validArgument, validCommand } from "./library/server-va
 import { ServerCheckButton, useServerChecks } from "./library/ServerChecks";
 import { ServerFields } from "./library/ServerFields";
 import { ServerJsonPreview } from "./library/ServerJsonPreview";
+
+import styles from "./library/deck.module.css";
 
 const Catalog = lazy(() => import("./Catalog").then((module) => ({ default: module.Catalog })));
 
@@ -114,6 +128,8 @@ export function Library({
         byName.compare(first.name, second.name),
     );
 
+    const searchId = useId();
+    const [cards, setCards] = useState(true);
     const [serverQuery, setServerQuery] = useState("");
     const term = serverQuery.trim().toLowerCase();
     const visibleServers = servers.filter((item) =>
@@ -216,11 +232,10 @@ export function Library({
     }
 
     return (
-        <div className="library-layout">
+        <div className={`library-layout ${styles.library}`}>
             <section className="stack" aria-labelledby="managed-servers">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 id="managed-servers" className="section-heading">
-                        <Cable size={17} />
                         {t.managedServers}
                     </h2>
                     <div className="actions flex-wrap whitespace-nowrap">
@@ -281,16 +296,20 @@ export function Library({
                 {data.servers.length === 0 ? (
                     <div className="panel empty">{t.empty}</div>
                 ) : (
-                    <Card className="server-card">
+                    <Card className={cards ? styles.deck : "server-card"}>
                         <div className="server-filter">
-                            <Search aria-hidden size={16} />
-                            <Input
-                                type="search"
-                                aria-label={t.catalogSearch}
-                                placeholder={t.catalogSearch}
-                                value={serverQuery}
-                                onChange={(event) => setServerQuery(event.target.value)}
-                            />
+                            <div className={styles.search}>
+                                <label htmlFor={searchId}>
+                                    <Search aria-hidden size={15} />
+                                    {t.catalogSearch}
+                                </label>
+                                <Input
+                                    type="search"
+                                    id={searchId}
+                                    value={serverQuery}
+                                    onChange={(event) => setServerQuery(event.target.value)}
+                                />
+                            </div>
                             <output>
                                 {t.enabled}{" "}
                                 <strong>
@@ -298,10 +317,30 @@ export function Library({
                                 </strong>{" "}
                                 / {visibleServers.length}
                             </output>
+                            <div className={styles.views}>
+                                <Button
+                                    type="button"
+                                    aria-label={t.mcpCards}
+                                    title={t.mcpCards}
+                                    aria-pressed={cards}
+                                    onClick={() => setCards(true)}
+                                >
+                                    <LayoutGrid size={15} />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    aria-label={t.mcpTable}
+                                    title={t.mcpTable}
+                                    aria-pressed={!cards}
+                                    onClick={() => setCards(false)}
+                                >
+                                    <Rows3 size={16} />
+                                </Button>
+                            </div>
                         </div>
                         <div className="table-frame">
                             <Table className="managed-table">
-                                <TableHeader>
+                                <TableHeader className={cards ? "sr-only" : undefined}>
                                     <TableRow>
                                         <TableHead scope="col">ID</TableHead>
                                         <TableHead scope="col">{t.serverTitle}</TableHead>
@@ -317,13 +356,22 @@ export function Library({
                                 </TableHeader>
                                 <TableBody>
                                     {visibleServers.map((item) => (
-                                        <TableRow key={item.id}>
+                                        <TableRow key={item.id} data-enabled={item.enabled}>
                                             <HoverTooltip content={item.key}>
                                                 <TableCell className="server-id">
                                                     {item.key}
                                                 </TableCell>
                                             </HoverTooltip>
                                             <TableHead scope="row">
+                                                {cards && (
+                                                    <span aria-hidden className={styles.node}>
+                                                        {item.connection.type === "stdio" ? (
+                                                            <Terminal size={18} />
+                                                        ) : (
+                                                            <Globe size={17} />
+                                                        )}
+                                                    </span>
+                                                )}
                                                 <ServerJsonPreview
                                                     serverKey={item.key}
                                                     configuration={item.connection}

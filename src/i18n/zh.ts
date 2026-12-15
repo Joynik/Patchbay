@@ -251,6 +251,8 @@ export const zh = {
     errorDuplicateServer: "库中已有同名服务器。",
     errorTitle: "错误",
     close: "关闭",
+    mcpCards: "服务器卡片",
+    mcpTable: "服务器表格",
     managedServers: "已管理的服务器",
     noDiscoveries: "未发现未管理的服务器",
     themeHint: "选择浅色或深色界面。",

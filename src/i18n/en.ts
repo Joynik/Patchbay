@@ -268,6 +268,8 @@ export const en = {
     errorDuplicateServer: "This server name is already in the library.",
     errorTitle: "Error",
     close: "Close",
+    mcpCards: "Server cards",
+    mcpTable: "Server table",
     managedServers: "Managed servers",
     noDiscoveries: "No unmanaged servers found",
     themeHint: "Choose a light or dark interface.",

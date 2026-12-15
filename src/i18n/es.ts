@@ -272,6 +272,8 @@ export const es = {
     errorDuplicateServer: "Ya hay un servidor con ese nombre en la biblioteca.",
     errorTitle: "Error",
     close: "Cerrar",
+    mcpCards: "Tarjetas de servidores",
+    mcpTable: "Tabla de servidores",
     managedServers: "Servidores gestionados",
     noDiscoveries: "No se encontraron servidores sin gestionar",
     themeHint: "Elige una interfaz clara u oscura.",

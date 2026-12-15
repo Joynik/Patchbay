@@ -266,6 +266,8 @@ export const ja = {
     errorDuplicateServer: "同じ名前のサーバーが既にライブラリにあります。",
     errorTitle: "エラー",
     close: "閉じる",
+    mcpCards: "サーバーカード",
+    mcpTable: "サーバー一覧表",
     managedServers: "管理中のサーバー",
     noDiscoveries: "未管理のサーバーは見つかりませんでした",
     themeHint: "ライトまたはダークの外観を選びます。",
