@@ -1,14 +1,14 @@
 schema = 1
 migrated_box_version = 1
-box_version = 17
+box_version = 18
 
 [selection]
 components = ["javascript", "typescript", "rust", "knip", "cargo-machete", "bun", "vite", "rumdl", "react", "tauri", "bun-tests", "rust-tests", "env-example", "agents"]
-excluded = ["AGENTS.md", "bunfig.toml", "task.build", "task.build-release", "task.frontend:preview", "task.test", "task.test:doc"]
+excluded = ["AGENTS.md", "Cargo.toml", "bunfig.toml", "task.build", "task.build-release", "task.frontend:preview", "task.test", "task.test:doc"]
 
 [state]
 seeded_mise_keys = [["env", "JAVASCRIPT_BUILD_SCRIPT"], ["env", "PROJECT_JAVASCRIPT_DIRECTORY"], ["env", "PROJECT_RUST_DIRECTORY"], ["env", "_", "file"], ["settings", "task", "quiet"], ["settings", "task", "run_auto_install"], ["task_config", "shell"], ["vars", "javascript_build_script"], ["vars", "javascript_directory"], ["vars", "rust_directory"]]
-excluded_paths = ["AGENTS.md", "bunfig.toml"]
+excluded_paths = ["AGENTS.md", "Cargo.toml", "bunfig.toml"]
 
 [state.artifacts.readme]
 path = "README.md"
@@ -28,7 +28,7 @@ once = true
 path = ".gitignore"
 kind = "block"
 key = ""
-sha256 = "de005763de8fa7f76714b5527357e372ccab74d82646dcc06b34e8d91445919b"
+sha256 = "7cacdf13cf89918cbb14a8d18838e8a0dcf8df7a144dcc5e72fcdd6864239b8b"
 once = false
 
 [state.artifacts.env-example]
@@ -276,5 +276,18 @@ key = ""
 sha256 = "82b747009d13fd4229b2efae15b398bec1a11f60e76951e7aeb8fb8a23cf4268"
 once = true
 
+[state.artifacts.skills]
+path = "SKILLS.md"
+kind = "file"
+key = ""
+sha256 = "7de1f767e7be82b0cbbef1a241b9f22f340d186137a96ed43f861a2886414bb1"
+once = true
+
+[state.artifacts.test]
+path = "TEST.md"
+kind = "file"
+key = ""
+sha256 = "99ef632050c95d4940c1e75228e26670e1b7cca2a780fb104d455cbfdfc09206"
+once = false
 [source]
 kind = "user-box"
