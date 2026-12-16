@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.1 — 2026-12-16
+
 ### Fixed
 
 - Keep unsaved project rules while navigating in the same window.
