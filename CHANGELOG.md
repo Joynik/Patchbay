@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-16
+
+### Added
+
+- Search managed MCP servers by name, ID or transport.
+- Switch between a compact list and cards. Patchbay opens the list by default and remembers your
+  choice.
+
+### Changed
+
+- Review enabled servers, hooks and subagents on the dashboard with evenly spaced counts.
+- Find names and IDs together in the subagent list and in project assignments.
+- Use refreshed navigation, settings, editors and dialogs in both light and dark themes.
+
 ## 0.13.0 — 2026-12-13
 
 ### Added
