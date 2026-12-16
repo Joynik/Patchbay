@@ -602,7 +602,15 @@ test("keeps navigation fixed when scrolling past the end of Library", async ({ p
         .poll(() => main.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
         .toBeLessThan(2);
     expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const wheel = await main.evaluateHandle((el) => ({
+        finished: new Promise<void>((resolve) => {
+            el.addEventListener("wheel", () => requestAnimationFrame(() => resolve()), {
+                once: true,
+            });
+        }),
+    }));
     await page.mouse.wheel(0, 10_000);
+    await wheel.evaluate((event) => event.finished);
     expect(await sidebar.boundingBox()).toEqual(before);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });

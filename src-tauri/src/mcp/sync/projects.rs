@@ -556,19 +556,19 @@ mod tests {
             let adapter = adapters::get(agent).unwrap();
             let file = root.join(relative);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let neighbor = match agent {
+                "codex" | "pi" => {
+                    serde_json::json!({"command":"neighbor-mcp","args":[],"enabled":true})
+                }
+                "claude_code" => {
+                    serde_json::json!({"type":"stdio","command":"neighbor-mcp","args":[]})
+                }
+                "opencode" => serde_json::json!({"type":"local","command":["neighbor-mcp"]}),
+                "gemini" | "antigravity" => serde_json::json!({"command":"neighbor-mcp","args":[]}),
+                _ => panic!("Missing project fixture for {agent}"),
+            };
             let original = adapter
-                .update(
-                    "",
-                    "neighbor",
-                    Some(
-                        adapter
-                            .encode(&Connection::Stdio {
-                                command: "neighbor-mcp".into(),
-                                args: vec![],
-                            })
-                            .unwrap(),
-                    ),
-                )
+                .update("", "neighbor", Some(neighbor.clone()))
                 .unwrap();
             fs::write(&file, &original).unwrap();
             let assign = |enabled| Action::ProjectAssign {
@@ -615,7 +615,7 @@ mod tests {
                 entries
                     .get("neighbor")
                     .expect("Project lost the neighboring MCP server"),
-                &adapter.read(&original).unwrap()["neighbor"]
+                &neighbor
             );
             assert!(native_enabled(&entries["tool"]));
             if ["codex", "pi"].contains(&agent) {
@@ -677,8 +677,8 @@ mod tests {
             fs::write(&file, source).unwrap();
             workspace.change(assign(false)).unwrap();
             assert_eq!(
-                adapter.read(&fs::read_to_string(&file).unwrap()).unwrap(),
-                adapter.read(&original).unwrap()
+                Value::Object(adapter.read(&fs::read_to_string(&file).unwrap()).unwrap()),
+                serde_json::json!({"neighbor":neighbor})
             );
             workspace
                 .change(Action::Assign {
@@ -691,7 +691,11 @@ mod tests {
                 workspace.refresh().unwrap().projects[0].agents[agent].servers[&server].state,
                 "global"
             );
+            let before = super::super::tests::saved_state(&workspace);
+            let local_before = fs::read(&file).unwrap();
             assert!(workspace.change(assign(true)).is_err());
+            assert_eq!(super::super::tests::saved_state(&workspace), before);
+            assert_eq!(fs::read(&file).unwrap(), local_before);
             if agent == "claude_code" {
                 let user_path = adapter.path(&global, &home);
                 let mut config: Value =

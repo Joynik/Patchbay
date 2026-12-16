@@ -207,17 +207,16 @@ fn probes_http_json_and_sse_and_reports_authorization() {
         } else {
             Connection::http(url)
         };
-        assert_eq!(tauri::async_runtime::block_on(check(&connection)), Ok(()));
+        let result = tauri::async_runtime::block_on(check(&connection));
         fixture.join().unwrap();
+        assert_eq!(result, Ok(()));
     }
 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/mcp", listener.local_addr().unwrap());
     let fixture =
         thread::spawn(move || empty(request(&listener, "POST /mcp ", None).0, "401 Unauthorized"));
-    assert_eq!(
-        tauri::async_runtime::block_on(check(&Connection::http(url))),
-        Err(ProbeError::Unauthorized)
-    );
+    let result = tauri::async_runtime::block_on(check(&Connection::http(url)));
     fixture.join().unwrap();
+    assert_eq!(result, Err(ProbeError::Unauthorized));
 }

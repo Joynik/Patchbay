@@ -1,6 +1,14 @@
 use super::*;
 use serde_json::json;
 
+// Compare persisted state byte for byte, including files that must stay absent.
+pub(super) fn saved_state(workspace: &Workspace) -> [Option<Vec<u8>>; 4] {
+    [MCP_FILE, SETTINGS_FILE, PROJECT_FILE, APPLIED_FILE].map(|name| {
+        let path = workspace.config.join(name);
+        path.try_exists().unwrap().then(|| fs::read(path).unwrap())
+    })
+}
+
 fn fixture() -> (tempfile::TempDir, PathBuf, Workspace) {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join(".codex");
@@ -409,7 +417,7 @@ fn all_adapters_round_trip_supported_connections_and_keep_other_entries() {
             );
             assert_eq!(
                 adapter.read(&removed).unwrap(),
-                adapter.read(&initial).unwrap(),
+                json!({"unmanaged":neighbor}).as_object().unwrap().clone(),
                 "{agent}"
             );
         }
@@ -428,11 +436,17 @@ fn preserves_opencode_jsonc_comments() {
     let updated = adapter.update(&updated, "managed", None).unwrap();
     assert_eq!(
         adapters::json_document(&updated).unwrap(),
-        adapters::json_document(source).unwrap()
+        json!({"model":"example","mcp":{"other":{"type":"local","command":["true"]}}})
+            .as_object()
+            .unwrap()
+            .clone()
     );
     assert_eq!(
         adapter.read(&updated).unwrap(),
-        adapter.read(source).unwrap()
+        json!({"other":{"type":"local","command":["true"]}})
+            .as_object()
+            .unwrap()
+            .clone()
     );
     assert!(updated.contains("// keep provider comment"));
     assert!(updated.contains("// keep this entry"));
@@ -648,9 +662,12 @@ fn discovers_and_adopts_opencode_entries_beside_nested_servers() {
         .unwrap();
     let updated = fs::read_to_string(&path).unwrap();
     let adapter = adapters::get("opencode").unwrap();
-    let mut expected = adapter.read(source).unwrap();
-    expected.remove("solidcraft");
-    assert_eq!(adapter.read(&updated).unwrap(), expected);
+    let nested = json!({"nested":{"type":"remote","url":"https://example.test/mcp"}});
+    assert_eq!(Value::Object(adapter.read(&updated).unwrap()), nested);
+    assert_eq!(
+        serde_json::from_str::<Value>(&updated).unwrap(),
+        json!({"mcp":{"servers":nested}})
+    );
 }
 
 #[test]
@@ -761,7 +778,7 @@ fn discovers_opencode_servers_in_both_files_and_updates_the_original_file() {
     let after_adoption = fs::read_to_string(&jsonc).unwrap();
     assert!(after_adoption.contains("// Keep this comment."));
     assert!(adapter.read(&after_adoption).unwrap().is_empty());
-    let primary_entries = adapter.read(primary).unwrap();
+    let primary_entries = json!({"first":{"type":"remote","url":"https://example.test/first"}});
     for enabled in [false, true] {
         let result = workspace
             .change(Action::Global {
@@ -772,7 +789,7 @@ fn discovers_opencode_servers_in_both_files_and_updates_the_original_file() {
         assert!(result.issues.is_empty());
         let mut entries = adapter.read(&fs::read_to_string(&json).unwrap()).unwrap();
         assert_eq!(entries.remove("second").is_some(), enabled);
-        assert_eq!(entries, primary_entries);
+        assert_eq!(Value::Object(entries), primary_entries);
         assert_eq!(fs::read_to_string(&jsonc).unwrap(), after_adoption);
     }
 }
@@ -813,12 +830,23 @@ fn restores_text_size_and_agent_order_from_local_settings() {
         .rev()
         .map(|agent| agent.id.clone())
         .collect();
+    let before = saved_state(&workspace);
     assert!(
         workspace
             .change(Action::AgentOrder {
                 ids: vec![ids[0].clone(); ids.len()]
             })
             .is_err()
+    );
+    assert_eq!(saved_state(&workspace), before);
+    assert_eq!(
+        workspace
+            .snapshot()
+            .agents
+            .iter()
+            .map(|a| &a.id)
+            .collect::<Vec<_>>(),
+        ids.iter().rev().collect::<Vec<_>>()
     );
     workspace
         .change(Action::AgentOrder { ids: ids.clone() })
@@ -930,7 +958,14 @@ fn new_adapters_change_only_the_managed_entry() {
         assert!(added.contains(marker), "{agent}: {added}");
 
         let adapter = adapters::get(agent).unwrap();
-        let before = adapter.read(original).unwrap();
+        let foreign = if agent == "deepseek_harness" {
+            // The built-in manager owns this server. The adapter exposes only its key.
+            Value::Null
+        } else {
+            json!({"command":"other"})
+        };
+        let before = json!({"foreign":foreign}).as_object().unwrap().clone();
+        assert_eq!(adapter.read(original).unwrap(), before, "{agent}");
         let entries = adapter.read(&added).unwrap();
         assert_eq!(entries.len(), before.len() + 1, "{agent}");
         assert_eq!(
@@ -1272,13 +1307,7 @@ fn edits_port_of_disabled_adopted_codex_http_server() {
         .unwrap()
         .read(&fs::read_to_string(file).unwrap())
         .unwrap();
-    assert_eq!(
-        entries,
-        adapters::get("codex")
-            .unwrap()
-            .read("[mcp_servers.other]\ncommand = 'keep'\n")
-            .unwrap()
-    );
+    assert_eq!(Value::Object(entries), json!({"other":{"command":"keep"}}));
 }
 
 #[test]
@@ -1641,7 +1670,10 @@ fn applies_sse_by_server_key_without_writing_library_metadata_to_agents() {
         agent: agent.into(),
         enabled: true,
     };
+    let before = saved_state(&workspace);
     assert!(workspace.change(assign("codex")).is_err());
+    assert_eq!(saved_state(&workspace), before);
+    assert!(workspace.snapshot().servers[0].agents.is_empty());
     assert!(!codex.exists());
 
     for (agent, path, expected) in [
@@ -1867,7 +1899,11 @@ fn applies_agent_override_and_removes_only_the_selected_assignment() {
     };
     workspace.change(assign("codex")).unwrap();
     let codex = fs::read_to_string(&file).unwrap();
+    let before = saved_state(&workspace);
     assert!(workspace.change(assign("claude_desktop")).is_err());
+    assert_eq!(saved_state(&workspace), before);
+    assert_eq!(fs::read_to_string(&file).unwrap(), codex);
+    assert!(!desktop.join("claude_desktop_config.json").exists());
     let stdio = Connection::Stdio {
         command: "/usr/bin/true".into(),
         args: vec![],
@@ -1955,6 +1991,7 @@ fn bb_uses_only_the_project_file_for_stdio() {
         .find(|item| item.key == "sample")
         .unwrap()
         .id;
+    let before = saved_state(&workspace);
     assert!(
         workspace
             .change(Action::Assign {
@@ -1964,6 +2001,9 @@ fn bb_uses_only_the_project_file_for_stdio() {
             })
             .is_err()
     );
+    assert_eq!(saved_state(&workspace), before);
+    assert_eq!(fs::read_to_string(&project_file).unwrap(), existing);
+    assert!(!bb.join(".mcp.json").exists());
     let assign = |enabled| Action::ProjectAssign {
         project: project.clone(),
         server: server.clone(),
@@ -2149,7 +2189,11 @@ esac
         agent: "bb".into(),
         connection: Some(Connection::http(url.into())),
     };
+    let gateway_before = fs::read(folder.join("entry")).unwrap();
+    let before = saved_state(&workspace);
     assert!(workspace.change(edit("http://127.0.0.1/mcp")).is_err());
+    assert_eq!(saved_state(&workspace), before);
+    assert_eq!(fs::read(folder.join("entry")).unwrap(), gateway_before);
     assert!(
         workspace
             .change(edit("https://other.test/mcp"))
