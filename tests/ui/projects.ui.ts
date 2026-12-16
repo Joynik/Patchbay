@@ -169,6 +169,8 @@ test("creates a project, assigns a server per agent and refreshes the open proje
     desktop.reply({ ...assign, enabled: false }, { projects: [project] });
     await unassign.click();
     await expect(unassign).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to Projects" }).click();
+    await expect(localServers).toHaveText("None");
 });
 
 test("edits a project and confirms removing it from the catalog", async ({ page, desktop }) => {
@@ -347,4 +349,5 @@ test("edits the instruction file for a selected project", async ({ desktop, page
     );
     await rules.getByRole("button", { name: "Save", exact: true }).click();
     await expect(rules.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await expect(rules.getByRole("textbox")).toHaveValue("# Revised");
 });

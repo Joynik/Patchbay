@@ -612,8 +612,10 @@ mod tests {
             let source = fs::read_to_string(&file).unwrap();
             let entries = adapter.read(&source).unwrap();
             assert_eq!(
-                entries["neighbor"],
-                adapter.read(&original).unwrap()["neighbor"]
+                entries
+                    .get("neighbor")
+                    .expect("Project lost the neighboring MCP server"),
+                &adapter.read(&original).unwrap()["neighbor"]
             );
             assert!(native_enabled(&entries["tool"]));
             if ["codex", "pi"].contains(&agent) {

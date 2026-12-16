@@ -60,12 +60,26 @@ for (const theme of ["dark", "light"] as const) {
             .getByRole("button", { name: "MCP", exact: true })
             .click();
         await expect(cards).toHaveAttribute("aria-pressed", "true");
-        await list.click();
-        await page.reload();
-        await page
-            .getByRole("navigation")
-            .getByRole("button", { name: "MCP", exact: true })
-            .click();
-        await expect(list).toHaveAttribute("aria-pressed", "true");
+        const verifyReload = async (mode: typeof cards) => {
+            await mode.click();
+            await expect(mode).toHaveAttribute("aria-pressed", "true");
+            await page.reload();
+            await page
+                .getByRole("navigation")
+                .getByRole("button", { name: "MCP", exact: true })
+                .click();
+            await expect(mode).toHaveAttribute("aria-pressed", "true");
+            await expect(rows).toHaveCount(2);
+            const positions = await rows.evaluateAll((items) =>
+                items.map((item) => item.getBoundingClientRect()),
+            );
+            if (mode === cards) {
+                expect(positions[1].left).toBeGreaterThanOrEqual(positions[0].right);
+            } else {
+                expect(positions[1].top).toBeGreaterThanOrEqual(positions[0].bottom);
+            }
+        };
+        await verifyReload(cards);
+        await verifyReload(list);
     });
 }

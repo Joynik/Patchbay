@@ -335,4 +335,5 @@ test("requires a separate choice to save without the missing formatter", async (
     await page.getByRole("button", { name: "Save without formatting" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(save).toBeDisabled();
+    await expect(editor).toHaveValue(args.text);
 });

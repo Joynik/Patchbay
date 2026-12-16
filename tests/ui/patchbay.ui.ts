@@ -233,7 +233,8 @@ test("adopts a discovered entry and keeps unrelated entries outside the library"
     );
     await release.getByRole("button", { name: "Stop managing" }).click();
     await expect(release).toBeHidden();
-    await expect(managed.getByRole("rowheader", { name: adopted.key })).toHaveCount(0);
+    await expect(managed.getByText("No servers in the library")).toBeVisible();
+    await expect(managed.getByRole("rowheader")).toHaveCount(0);
     await expect(entry.getByRole("listitem").filter({ hasText: /^Codex$/ })).toBeVisible();
     await expect(entry.getByRole("listitem").filter({ hasText: /^Other Agent$/ })).toBeVisible();
 });
@@ -592,7 +593,9 @@ test("keeps navigation fixed when scrolling past the end of Library", async ({ p
     await expect(page.getByText("Server 0", { exact: true })).toBeVisible();
     const main = page.getByRole("main");
     const sidebar = page.getByRole("complementary");
+    await expect(sidebar).toBeVisible();
     const before = await sidebar.boundingBox();
+    expect(before).not.toBeNull();
     await main.hover();
     await page.mouse.wheel(0, 10_000);
     await expect
@@ -1051,13 +1054,49 @@ test("MCP toolbar stays compact in Russian", async ({ page, desktop }) => {
     await page.getByRole("button", { name: "MCP", exact: true }).click();
     const toolbar = page.locator("#managed-servers").locator("..");
     const buttons = toolbar.getByRole("button");
-    await expect(buttons).toHaveCount(3);
-    expect(await toolbar.evaluate((item) => item.getBoundingClientRect().height)).toBeLessThan(40);
-    await page.setViewportSize({ width: 760, height: 800 });
-    const heights = await buttons.evaluateAll((items) =>
-        items.map((item) => item.getBoundingClientRect().height),
-    );
-    expect(Math.max(...heights)).toBeLessThan(40);
+    const verifyToolbar = async (width: number) => {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(buttons).toHaveCount(3);
+        const heading = toolbar.getByRole("heading");
+        const items = [heading, ...(await buttons.all())];
+        await Promise.all(
+            items.map(async (item) => {
+                await expect(item).toBeVisible();
+                await expect(item).toBeInViewport({ ratio: 1 });
+                expect(
+                    await item.evaluate(
+                        (el) =>
+                            el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+                    ),
+                ).toBe(true);
+            }),
+        );
+        const bounds = await toolbar.evaluate((el) => {
+            const rects = Array.from(el.querySelectorAll("h2, button"), (item) =>
+                item.getBoundingClientRect(),
+            );
+            return {
+                height: el.getBoundingClientRect().height,
+                tallestButton: Math.max(...rects.slice(1).map((rect) => rect.height)),
+                overlap: rects.some((a, i) =>
+                    rects
+                        .slice(i + 1)
+                        .some(
+                            (b) =>
+                                a.left < b.right &&
+                                b.left < a.right &&
+                                a.top < b.bottom &&
+                                b.top < a.bottom,
+                        ),
+                ),
+            };
+        });
+        expect(bounds.tallestButton).toBeLessThan(40);
+        expect(bounds.overlap).toBe(false);
+        expect(bounds.height).toBeLessThan(width === 1180 ? 40 : 80);
+    };
+    await verifyToolbar(1180);
+    await verifyToolbar(760);
 });
 
 test("bb shows its gateway and only accepts remote HTTP globally", async ({ page, desktop }) => {

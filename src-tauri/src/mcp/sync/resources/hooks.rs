@@ -1136,7 +1136,13 @@ mod tests {
             json_document(&result).unwrap()["permissions"],
             json!({"allow":["Read"]})
         );
-        assert_eq!(released.found["PreToolUse"], first.found["PreToolUse"][1..]);
+        assert_eq!(
+            released
+                .found
+                .get("PreToolUse")
+                .expect("Release lost the PreToolUse hook"),
+            &vec![json!({"matcher":"Write","hooks":[{"type":"command","command":"check-write"}]})]
+        );
     }
 
     #[test]
@@ -1171,7 +1177,13 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(removed.found["Stop"], [json!({"matcher":"two"})]);
+        assert_eq!(
+            removed
+                .found
+                .get("Stop")
+                .expect("Removal lost the sibling Stop hook"),
+            &vec![json!({"matcher":"two"})]
+        );
         assert_eq!(
             json_document(&fs::read_to_string(path).unwrap()).unwrap()["other"],
             42

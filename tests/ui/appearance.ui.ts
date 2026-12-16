@@ -25,6 +25,7 @@ for (const width of [760, 1160]) {
                     Array.from(group.children, (column) => column.getBoundingClientRect().width),
                 ),
             );
+        expect(widths).toHaveLength(3);
         for (const columns of widths) {
             expect(columns).toHaveLength(3);
             expect(Math.max(...columns) - Math.min(...columns)).toBeLessThan(1);
@@ -32,7 +33,9 @@ for (const width of [760, 1160]) {
         const labels = page.locator(
             ".dashboard-server-metrics dt, .dashboard-agents thead th, .dashboard-agents tbody th span.flex",
         );
-        await expect(labels.first()).toBeVisible();
+        await expect(page.locator(".dashboard-server-metrics dt")).toHaveCount(9);
+        await expect(page.locator(".dashboard-agents tbody th span.flex")).toHaveCount(3);
+        await expect(page.locator(".dashboard-agents thead th").first()).toBeVisible();
         const wrapped = await labels.evaluateAll((elements) =>
             elements
                 .filter((element) => {

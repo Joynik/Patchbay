@@ -293,34 +293,125 @@ fn converts_environment_headers_without_resolving_secrets() {
     assert!(invalid.validate().is_err());
 }
 
+fn native_servers(agent: &str, source: &str) -> serde_json::Value {
+    use serde_json::Value;
+    match agent {
+        "codex" => toml_edit::de::from_str::<Value>(source).unwrap()["mcp_servers"].clone(),
+        "hermes" | "deepseek_harness" => {
+            let file = source.parse::<yaml_edit::YamlFile>().unwrap();
+            let doc = file.documents().next().unwrap();
+            if agent == "hermes" {
+                let root = doc.as_mapping().unwrap();
+                return json!(adapters::yaml::entries(&root).unwrap())["mcp_servers"].clone();
+            }
+            let mut servers = serde_json::Map::new();
+            for row in doc.as_sequence().unwrap().values() {
+                let row = adapters::yaml::entries(row.as_mapping().unwrap()).unwrap();
+                assert_eq!(row["name"], "@deepseek-ai/dsh-mcp-client");
+                let mut config = row["config"].clone();
+                let key = config
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("serverName")
+                    .unwrap();
+                let key = key.as_str().unwrap();
+                assert_eq!(row["id"], format!("patchbay-mcp-{key}"));
+                assert!(servers.insert(key.into(), config).is_none());
+            }
+            Value::Object(servers)
+        }
+        "opencode" => serde_json::from_str::<Value>(source).unwrap()["mcp"]["servers"].clone(),
+        _ => serde_json::from_str::<Value>(source).unwrap()["mcpServers"].clone(),
+    }
+}
+
 #[test]
 fn all_adapters_round_trip_supported_connections_and_keep_other_entries() {
-    for definition in agents::definitions().unwrap() {
-        let adapter = adapters::get(&definition.adapter).unwrap();
-        let stdio = Connection::Stdio {
-            command: "/usr/bin/true".into(),
-            args: vec!["two words".into()],
+    let url = "https://example.test/mcp";
+    let command = "/usr/bin/true";
+    let args = ["two words"];
+    let agents = agents::definitions().unwrap();
+    assert!(!agents.is_empty());
+    for definition in agents {
+        let agent = definition.adapter.as_str();
+        let adapter = adapters::get(agent).unwrap();
+        let (neighbor, stdio, http) = match agent {
+            "codex" | "pi" => (
+                json!({"command":"other","args":[],"enabled":true}),
+                json!({"command":command,"args":args,"enabled":true}),
+                json!({"url":url,"enabled":true}),
+            ),
+            "claude_code" | "bb" | "oh_my_pi" => (
+                json!({"type":"stdio","command":"other","args":[]}),
+                json!({"type":"stdio","command":command,"args":args}),
+                json!({"type":"http","url":url}),
+            ),
+            "opencode" => (
+                json!({"type":"local","command":["other"]}),
+                json!({"type":"local","command":[command,"two words"]}),
+                json!({"type":"remote","url":url}),
+            ),
+            "deepseek_harness" => (
+                json!({"transport":"stdio","command":"other","args":[]}),
+                json!({"transport":"stdio","command":command,"args":args}),
+                json!({"transport":"streamable-http","url":url}),
+            ),
+            _ => (
+                json!({"command":"other","args":[]}),
+                json!({"command":command,"args":args}),
+                match agent {
+                    "antigravity" => json!({"serverUrl":url}),
+                    "gemini" => json!({"httpUrl":url}),
+                    "hermes" => json!({"url":url}),
+                    "claude_desktop" => json!(null),
+                    _ => panic!("Missing native fixture for {agent}"),
+                },
+            ),
         };
-        let encoded = adapter.encode(&stdio).unwrap();
         let initial = adapter
-            .update("", "unmanaged", Some(encoded.clone()))
+            .update("", "unmanaged", Some(neighbor.clone()))
             .unwrap();
-        let changed = adapter.update(&initial, "managed", Some(encoded)).unwrap();
-        let entries = adapter.read(&changed).unwrap();
-        assert_eq!(adapter.decode(&entries["managed"]), Some(stdio));
-        let updated = adapter.update(&changed, "managed", None).unwrap();
-        assert_eq!(
-            adapter.read(&updated).unwrap(),
-            adapter.read(&initial).unwrap()
-        );
-
-        if adapter.supports_http() {
-            let http = Connection::http("https://example.test/mcp".into());
-            let source = adapter
-                .update(&updated, "http", Some(adapter.encode(&http).unwrap()))
+        let local = Connection::Stdio {
+            command: command.into(),
+            args: vec![args[0].into()],
+        };
+        let remote = Connection::http(url.into());
+        assert_eq!(adapter.supports_http(), !http.is_null(), "{agent}");
+        let mut source = initial.clone();
+        for (connection, expected) in [(local, stdio), (remote, http)] {
+            if expected.is_null() {
+                assert!(adapter.encode(&connection).is_err());
+                continue;
+            }
+            source = adapter
+                .update(
+                    &source,
+                    "managed",
+                    Some(adapter.encode(&connection).unwrap()),
+                )
                 .unwrap();
+            assert_eq!(
+                native_servers(agent, &source),
+                json!({"unmanaged":neighbor,"managed":expected}),
+                "{agent}"
+            );
             let entries = adapter.read(&source).unwrap();
-            assert_eq!(adapter.decode(&entries["http"]), Some(http));
+            assert_eq!(
+                adapter.decode(&entries["managed"]),
+                Some(connection),
+                "{agent}"
+            );
+            let removed = adapter.update(&source, "managed", None).unwrap();
+            assert_eq!(
+                native_servers(agent, &removed),
+                json!({"unmanaged":neighbor}),
+                "{agent}"
+            );
+            assert_eq!(
+                adapter.read(&removed).unwrap(),
+                adapter.read(&initial).unwrap(),
+                "{agent}"
+            );
         }
     }
 }
@@ -335,7 +426,14 @@ fn preserves_opencode_jsonc_comments() {
         .unwrap();
     assert_eq!(adapter.read(&updated).unwrap()["managed"], value);
     let updated = adapter.update(&updated, "managed", None).unwrap();
-    assert_eq!(adapter.read(&updated), adapter.read(source));
+    assert_eq!(
+        adapters::json_document(&updated).unwrap(),
+        adapters::json_document(source).unwrap()
+    );
+    assert_eq!(
+        adapter.read(&updated).unwrap(),
+        adapter.read(source).unwrap()
+    );
     assert!(updated.contains("// keep provider comment"));
     assert!(updated.contains("// keep this entry"));
 }
@@ -487,6 +585,10 @@ fn opencode_current_and_legacy_formats_round_trip() {
 
     let legacy = r#"{"mcp":{"example":{"type":"remote","url":"https://example.test/mcp"}}}"#;
     let removed = adapter.update(legacy, "example", None).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&removed).unwrap(),
+        json!({"mcp":{}})
+    );
     let restored = adapter
         .update(&removed, "example", Some(server.clone()))
         .unwrap();
@@ -826,13 +928,17 @@ fn new_adapters_change_only_the_managed_entry() {
         );
         let added = fs::read_to_string(&path).unwrap();
         assert!(added.contains(marker), "{agent}: {added}");
-        assert!(added.contains("patchbay-test"), "{agent}: {added}");
+
         let adapter = adapters::get(agent).unwrap();
         let before = adapter.read(original).unwrap();
+        let entries = adapter.read(&added).unwrap();
+        assert_eq!(entries.len(), before.len() + 1, "{agent}");
         assert_eq!(
-            adapter.read(&added).unwrap().get("foreign"),
-            before.get("foreign")
+            adapter.decode(&entries["patchbay-test"]),
+            Some(Connection::http("https://example.test/mcp".into())),
+            "{agent}"
         );
+        assert_eq!(entries.get("foreign"), before.get("foreign"));
 
         let snapshot = workspace.change(Action::Remove { server: id }).unwrap();
         assert!(snapshot.issues.is_empty(), "{agent}");
@@ -1109,7 +1215,12 @@ fn edits_adopted_pi_connection_to_use_environment_headers() {
         "${CONTEXT7_API_KEY}"
     );
     assert_eq!(entries["context7"]["exposure"], "direct");
-    assert_eq!(entries["neighbor"], json!({"command": "keep"}));
+    assert_eq!(
+        entries
+            .get("neighbor")
+            .expect("Edit lost the neighboring Pi server"),
+        &json!({"command": "keep"})
+    );
     assert_eq!(adapter.decode(&entries["context7"]), Some(connection));
 }
 
@@ -1279,12 +1390,15 @@ fn removes_confirmed_discoveries_without_changing_managed_or_neighbor_entries() 
     assert_eq!(fs::read_to_string(&pi_file).unwrap(), pi_source);
     let codex_result = fs::read_to_string(codex_file).unwrap();
     let gemini_result = fs::read_to_string(gemini_file).unwrap();
-    assert!(!codex_result.contains("example"));
-    assert!(codex_result.contains("# keep"));
-    assert!(codex_result.contains("[mcp_servers.other]"));
-    assert!(!gemini_result.contains("example"));
-    assert!(gemini_result.contains("\"theme\":\"keep\""));
-    assert!(gemini_result.contains("\"other\""));
+    assert_eq!(
+        toml_edit::de::from_str::<serde_json::Value>(&codex_result).unwrap(),
+        json!({"model":"keep","mcp_servers":{"other":{"command":"keep"}}})
+    );
+    assert!(codex_result.lines().any(|line| line == "# keep"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&gemini_result).unwrap(),
+        json!({"theme":"keep","mcpServers":{"other":{"command":"keep"}}})
+    );
 }
 
 #[test]
@@ -1890,7 +2004,8 @@ fn retry_and_settings_preserve_unchanged_files() {
         .iter()
         .map(|key| format!("[mcp_servers.{key}]\ncommand = '/usr/bin/true'\nargs = []\n"))
         .collect();
-    fs::write(&file, source).unwrap();
+    fs::write(&file, &source).unwrap();
+    let original_id = fs::metadata(&file).unwrap().ino();
     for key in keys {
         workspace.adopt(&["codex".into()], &key, None).unwrap();
     }
@@ -1917,6 +2032,11 @@ fn retry_and_settings_preserve_unchanged_files() {
     assert_eq!(ids()[0], before[0]);
     assert_eq!(ids()[2], before[2]);
     assert_ne!(ids()[1], before[1]);
+    assert_eq!(fs::metadata(&file).unwrap().ino(), original_id);
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    let settings: Value = serde_json::from_slice(&fs::read(&paths[1]).unwrap()).unwrap();
+    assert_eq!(settings["theme"], "light");
+    assert_eq!(settings["locale"], "uk");
 }
 
 #[test]

@@ -82,6 +82,7 @@ test("manages a subagent and saves a project supplement with its own tool permis
     await expect(dialog.getByRole("tab", { name: "Antigravity" })).toHaveCount(0);
     const tabPanel = dialog.getByRole("tabpanel");
     const height = (await tabPanel.boundingBox())?.height;
+    expect(height).toBeGreaterThan(0);
     await choose(page, "Reasoning effort", "high");
     await dialog.getByLabel("Maximum turns", { exact: true }).fill("8");
     const windowLimit = tabPanel.getByLabel("Auto Compact Window", { exact: true });
@@ -246,6 +247,13 @@ test("manages a subagent and saves a project supplement with its own tool permis
     );
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: /Assignment settings.*Test reviewer/ }).click();
+    await expect(dialog.getByLabel("Project instructions supplement")).toHaveValue(
+        options.supplement,
+    );
+    await expect(dialog.getByRole("checkbox", { name: "Inherit permissions" })).not.toBeChecked();
+    await expect(dialog.getByRole("button", { name: "read ×" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Back to Projects" }).click();
     await expect(page.getByRole("row", { name: /Work/ }).getByText(definition.name)).toBeVisible();
 });
