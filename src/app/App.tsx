@@ -166,7 +166,10 @@ export function App() {
                 <SidebarHeader>
                     {!sidebarCollapsed && (
                         <div className="wordmark">
-                            <Waypoints size={23} aria-hidden="true" /> Patchbay
+                            <span className="app-mark">
+                                <Waypoints size={21} aria-hidden="true" />
+                            </span>{" "}
+                            Patchbay
                         </div>
                     )}
                     <HoverTooltip content={sidebarLabel}>
@@ -189,7 +192,6 @@ export function App() {
                         const button = (
                             <SidebarMenuButton
                                 key={key}
-
                                 className={key === "settings" ? "navigation-settings" : undefined}
                                 aria-label={label}
                                 isActive={page === key}
@@ -215,7 +217,7 @@ export function App() {
                     })}
                 </SidebarMenu>
             </Sidebar>
-            <main>
+            <main data-page={page}>
                 <header className="page-header">
                     <div>
                         <h1>{t[page]}</h1>
@@ -244,7 +246,11 @@ export function App() {
                                     void perform();
                                 }}
                             >
-                                <RefreshCw size={16} aria-hidden="true" />
+                                <RefreshCw
+                                    className={busy ? "motion-safe:animate-spin" : undefined}
+                                    size={16}
+                                    aria-hidden="true"
+                                />
                             </Button>
                         </HoverTooltip>
                     )}

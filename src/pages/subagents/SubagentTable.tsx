@@ -1,4 +1,4 @@
-import { Eye, Globe2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bot, Eye, Globe2, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/shadcn/button";
@@ -99,7 +99,12 @@ export function SubagentTable({
                             return (
                                 <TableRow key={id}>
                                     <TableCell className="path">{id}</TableCell>
-                                    <TableHead scope="row">{name}</TableHead>
+                                    <TableHead scope="row">
+                                        <span className="resource-name">
+                                            <Bot aria-hidden size={16} />
+                                            {name}
+                                        </span>
+                                    </TableHead>
                                     <TableCell>
                                         <div className="agent-assignments">
                                             {agents.map((agent) => {

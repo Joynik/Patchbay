@@ -1,4 +1,16 @@
-import { Archive, Eye, Pencil, Plug, Plus, Trash2, Undo2, Unplug } from "lucide-react";
+import {
+    Archive,
+    Eye,
+    FileCog,
+    Pencil,
+    Plug,
+    Plus,
+    ScanSearch,
+    Trash2,
+    Undo2,
+    Unplug,
+    Workflow,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/shadcn/button";
@@ -229,7 +241,10 @@ function HookPanel({
     return (
         <section className="stack">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <code className="path muted break-all">{view?.path}</code>
+                <code className="source-path">
+                    <FileCog size={16} aria-hidden />
+                    {view?.path}
+                </code>
                 <div className="actions">
                     {project && (
                         <Button
@@ -254,7 +269,10 @@ function HookPanel({
             {view && (
                 <>
                     <section className="stack" aria-label={t.hooksManaged}>
-                        <h2 className="section-heading">{t.hooksManaged}</h2>
+                        <h2 className="section-heading">
+                            <Workflow size={17} aria-hidden />
+                            {t.hooksManaged}
+                        </h2>
                         {managed.length ? (
                             <div className="table-frame">
                                 <Table>
@@ -351,7 +369,10 @@ function HookPanel({
                         )}
                     </section>
                     <section className="stack mt-4" aria-label={t.hooksFound}>
-                        <h2 className="section-heading">{t.hooksFound}</h2>
+                        <h2 className="section-heading">
+                            <ScanSearch size={17} aria-hidden />
+                            {t.hooksFound}
+                        </h2>
                         {foundTable(visible)}
                     </section>
                     <HiddenItems label={t.hooksHidden} count={hidden.length}>

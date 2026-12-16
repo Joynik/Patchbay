@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/shadcn/button";
@@ -31,8 +32,9 @@ export function ErrorDialog({
             }}
         >
             <div className="stack mt-4">
-                <div role="alert" className="error">
-                    {children}
+                <div role="alert" className="error error-notice">
+                    <CircleAlert size={18} aria-hidden />
+                    <div>{children}</div>
                 </div>
                 <div className="actions">
                     {action}

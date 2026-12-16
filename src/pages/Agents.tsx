@@ -88,6 +88,7 @@ export function Agents({
                     >
                         <section
                             className="panel agent-card-content"
+                            data-enabled={agent.enabled}
                             aria-label={agent.name}
                             data-dragging={drag?.id === agent.id || undefined}
                             style={drag?.id === agent.id ? drag.style : undefined}

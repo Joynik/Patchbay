@@ -241,6 +241,7 @@ export function Projects({
                                                 className="project-link"
                                                 onClick={() => setSelected(item.id)}
                                             >
+                                                <FolderOpen size={17} aria-hidden />
                                                 {item.name}
                                             </Button>
                                         </HoverTooltip>

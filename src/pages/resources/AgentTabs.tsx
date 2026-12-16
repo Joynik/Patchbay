@@ -31,7 +31,7 @@ export function AgentTabs({
                 }
             }}
         >
-            <TabsList className="server-editor-tabs mb-4 flex-wrap" aria-label={t.agents}>
+            <TabsList className="server-editor-tabs agent-tabs flex-wrap" aria-label={t.agents}>
                 {agents.map((agent) => (
                     <TabsTrigger className="button" value={agent.id} key={agent.id}>
                         <AgentIcon id={agent.id} />

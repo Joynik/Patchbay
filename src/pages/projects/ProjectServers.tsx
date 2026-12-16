@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CircleAlert, Globe2, X } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, FolderOpen, Globe2, X } from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
 import {
@@ -54,7 +54,8 @@ export function ProjectServers({
                     {t.backToProjects}
                 </Button>
             </div>
-            <div>
+            <div className="project-identity">
+                <FolderOpen size={21} aria-hidden />
                 <h2 id="project-name" className="section-heading">
                     {project.name}
                 </h2>

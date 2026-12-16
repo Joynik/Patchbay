@@ -38,8 +38,8 @@ export function Modal({
                 className={`modal${wide ? " modal-wide" : ""} ${className}`}
                 aria-describedby={undefined}
             >
-                <div className="flex items-center justify-between gap-4">
-                    <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
+                <div className="dialog-heading">
+                    <DialogTitle className="dialog-title">{title}</DialogTitle>
                     {showCloseIcon && (
                         <DialogClose className="icon-button" aria-label={closeLabel}>
                             <X size={18} />

@@ -1,4 +1,16 @@
-import { Moon, Sun, Type } from "lucide-react";
+import {
+    Compass,
+    FileText,
+    FolderKanban,
+    Info,
+    Languages,
+    Moon,
+    Palette,
+    Sun,
+    Type,
+    UsersRound,
+    Workflow,
+} from "lucide-react";
 
 import { Input } from "@/components/shadcn/input";
 
@@ -12,6 +24,12 @@ import { Agents } from "./Agents";
 const languageOptions = Object.entries(languages);
 const textSizes: TextSize[] = ["small", "default", "large"];
 type Section = keyof Snapshot["sections"];
+const sectionIcons = {
+    hooks: Workflow,
+    subagents: UsersRound,
+    projects: FolderKanban,
+    catalog: Compass,
+} as const;
 const themes = [
     ["light", Sun],
     ["dark", Moon],
@@ -29,6 +47,7 @@ export function Settings({
     busy: boolean;
 }) {
     function sectionRow(section: Section, label: string, hint?: string) {
+        const Icon = section === "official" || section === "github" ? null : sectionIcons[section];
         const title = (
             <label id={`label-${section}`} htmlFor={`section-${section}`}>
                 {label}
@@ -36,6 +55,7 @@ export function Settings({
         );
         return (
             <div className="preference-row" key={section}>
+                {Icon && <Icon className="setting-icon" size={17} aria-hidden />}
                 {hint ? (
                     <div>
                         <h2>{title}</h2>
@@ -66,6 +86,7 @@ export function Settings({
         <div className="stack settings-layout">
             <section className="panel preferences">
                 <div className="preference-row">
+                    <Palette className="setting-icon" size={17} aria-hidden />
                     <div>
                         <h2 id="appearance">{t.theme}</h2>
                         <p className="muted text-sm">{t.themeHint}</p>
@@ -92,6 +113,7 @@ export function Settings({
                     </div>
                 </div>
                 <div className="preference-row">
+                    <Type className="setting-icon" size={17} aria-hidden />
                     <div>
                         <h2 id="text-size">{t.textSize}</h2>
                         <p className="muted text-sm">{t.textSizeHint}</p>
@@ -116,6 +138,7 @@ export function Settings({
                     </div>
                 </div>
                 <div className="preference-row">
+                    <Languages className="setting-icon" size={17} aria-hidden />
                     <div>
                         <h2 id="language-label">{t.language}</h2>
                         <p className="muted text-sm">{t.languageHint}</p>
@@ -131,6 +154,8 @@ export function Settings({
                         }
                     />
                 </div>
+            </section>
+            <section className="panel preferences">
                 {sectionRow("hooks", t.hooks, t.hooksHint)}
                 {sectionRow("subagents", t.subagents, t.subagentsHint)}
                 {sectionRow("projects", t.projects, t.projectsHint)}
@@ -141,7 +166,10 @@ export function Settings({
                         {sectionRow("github", "GitHub MCP Registry")}
                     </div>
                 </fieldset>
+            </section>
+            <section className="panel preferences">
                 <div className="preference-row">
+                    <FileText className="setting-icon" size={17} aria-hidden />
                     <div>
                         <h2>
                             <label htmlFor="format-markdown">{t.formatMarkdown}</label>
@@ -162,6 +190,7 @@ export function Settings({
                     />
                 </div>
                 <div className="preference-row">
+                    <Info className="setting-icon" size={17} aria-hidden />
                     <h2>{t.version}</h2>
                     <span className="muted tabular-nums">{version}</span>
                 </div>

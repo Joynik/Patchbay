@@ -1,3 +1,4 @@
+import { FileText, RefreshCw, Save } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 
 import { Button } from "@/components/shadcn/button";
@@ -98,12 +99,15 @@ function RuleEditor({
     ) : undefined;
 
     return (
-        <section className="stack">
+        <section className="stack rule-workspace">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {project ? (
                     <label htmlFor={editorId}>{t.rulesMarkdown}</label>
                 ) : (
-                    <code className="muted break-all">{document?.display_path}</code>
+                    <code className="source-path">
+                        <FileText size={16} aria-hidden />
+                        {document?.display_path}
+                    </code>
                 )}
                 <Button
                     variant="outline"
@@ -119,7 +123,7 @@ function RuleEditor({
                         }
                     }}
                 >
-                    {t.refresh}
+                    <RefreshCw size={15} aria-hidden /> {t.refresh}
                 </Button>
             </div>
             {document && (
@@ -148,7 +152,7 @@ function RuleEditor({
                             disabled={pending || text === document.text}
                             type="submit"
                         >
-                            {t.save}
+                            <Save size={15} aria-hidden /> {t.save}
                         </Button>
                     </div>
                 </form>
