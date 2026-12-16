@@ -1,4 +1,13 @@
-import { ArrowLeft, Check, CircleAlert, FolderOpen, Globe2, X } from "lucide-react";
+import {
+    ArrowLeft,
+    Check,
+    CircleAlert,
+    FolderOpen,
+    Globe,
+    Globe2,
+    Terminal,
+    X,
+} from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
 import {
@@ -65,11 +74,13 @@ export function ProjectServers({
             {servers.length === 0 ? (
                 <p className="panel muted">{t.empty}</p>
             ) : (
-                <div className="table-frame">
+                <div className="table-frame resource-list">
                     <Table className="project-mcp-table">
                         <TableHeader>
                             <TableRow>
-                                <TableHead scope="col">ID</TableHead>
+                                <TableHead scope="col" className="sr-only">
+                                    ID
+                                </TableHead>
                                 <TableHead scope="col">{t.name}</TableHead>
                                 <TableHead scope="col">{t.agents}</TableHead>
                             </TableRow>
@@ -78,7 +89,16 @@ export function ProjectServers({
                             {servers.map((server) => (
                                 <TableRow key={server.id}>
                                     <TableCell className="server-id">{server.key}</TableCell>
-                                    <TableHead scope="row">{server.name}</TableHead>
+                                    <TableHead scope="row">
+                                        <span className="resource-node" aria-hidden>
+                                            {server.connection.type === "stdio" ? (
+                                                <Terminal size={18} />
+                                            ) : (
+                                                <Globe size={17} />
+                                            )}
+                                        </span>
+                                        {server.name}
+                                    </TableHead>
                                     <TableCell>
                                         <div className="agent-assignments">
                                             {agents.map((agent) => (

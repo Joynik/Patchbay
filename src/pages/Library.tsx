@@ -129,7 +129,11 @@ export function Library({
     );
 
     const searchId = useId();
-    const [cards, setCards] = useState(true);
+    const [cards, setCards] = useState(() => localStorage.getItem("patchbay.mcpView") === "cards");
+    function selectView(next: boolean) {
+        setCards(next);
+        localStorage.setItem("patchbay.mcpView", next ? "cards" : "list");
+    }
     const [serverQuery, setServerQuery] = useState("");
     const term = serverQuery.trim().toLowerCase();
     const visibleServers = servers.filter((item) =>
@@ -320,21 +324,21 @@ export function Library({
                             <div className={styles.views}>
                                 <Button
                                     type="button"
-                                    aria-label={t.mcpCards}
-                                    title={t.mcpCards}
-                                    aria-pressed={cards}
-                                    onClick={() => setCards(true)}
-                                >
-                                    <LayoutGrid size={15} />
-                                </Button>
-                                <Button
-                                    type="button"
                                     aria-label={t.mcpTable}
                                     title={t.mcpTable}
                                     aria-pressed={!cards}
-                                    onClick={() => setCards(false)}
+                                    onClick={() => selectView(false)}
                                 >
                                     <Rows3 size={16} />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    aria-label={t.mcpCards}
+                                    title={t.mcpCards}
+                                    aria-pressed={cards}
+                                    onClick={() => selectView(true)}
+                                >
+                                    <LayoutGrid size={15} />
                                 </Button>
                             </div>
                         </div>

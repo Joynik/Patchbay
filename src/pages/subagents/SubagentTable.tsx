@@ -69,11 +69,13 @@ export function SubagentTable({
 
     return (
         <>
-            <div className="table-frame">
+            <div className="table-frame resource-list">
                 <Table className="subagent-table">
                     <TableHeader>
                         <TableRow>
-                            <TableHead scope="col">ID</TableHead>
+                            <TableHead scope="col" className="sr-only">
+                                ID
+                            </TableHead>
                             <TableHead scope="col">{t.name}</TableHead>
                             <TableHead scope="col">{t.agents}</TableHead>
                             {project === null && (
@@ -100,10 +102,10 @@ export function SubagentTable({
                                 <TableRow key={id}>
                                     <TableCell className="path">{id}</TableCell>
                                     <TableHead scope="row">
-                                        <span className="resource-name">
+                                        <span className="resource-node">
                                             <Bot aria-hidden size={16} />
-                                            {name}
                                         </span>
+                                        {name}
                                     </TableHead>
                                     <TableCell>
                                         <div className="agent-assignments">

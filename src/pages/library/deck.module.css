@@ -241,9 +241,6 @@
     content: none;
 }
 
-.list :global(.table-frame) {
-    overflow-x: auto;
-}
 .list :global(.managed-table) {
     min-width: 555px;
 }
@@ -344,9 +341,6 @@
             background-color 160ms ease,
             border-color 160ms ease;
     }
-    .list tbody {
-        animation: arrive 200ms ease-out;
-    }
 }
 @container (max-width: 53rem) {
     .list tr {
@@ -364,5 +358,10 @@
     }
     .list :global(.managed-table) td:last-child button {
         padding: 6px;
+    }
+}
+@container (max-width: 555px) {
+    .list :global(.table-frame) {
+        overflow-x: auto;
     }
 }

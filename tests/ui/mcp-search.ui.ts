@@ -32,6 +32,7 @@ for (const theme of ["dark", "light"] as const) {
         await expect(rows).toHaveCount(1);
         await expect(rows).toContainText("Basic Memory");
         const list = page.getByRole("button", { name: "Таблица серверов" });
+        await expect(list).toHaveAttribute("aria-pressed", "true");
         await list.press("Enter");
         await expect(list).toHaveAttribute("aria-pressed", "true");
         await expect(
@@ -53,5 +54,18 @@ for (const theme of ["dark", "light"] as const) {
         await expect(rows.locator(".agent-assignment")).toHaveAttribute("aria-checked", "true");
         await search.fill("");
         await expect(rows).toHaveCount(2);
+        await page.getByRole("navigation").getByRole("button", { name: "Дашборд" }).click();
+        await page
+            .getByRole("navigation")
+            .getByRole("button", { name: "MCP", exact: true })
+            .click();
+        await expect(cards).toHaveAttribute("aria-pressed", "true");
+        await list.click();
+        await page.reload();
+        await page
+            .getByRole("navigation")
+            .getByRole("button", { name: "MCP", exact: true })
+            .click();
+        await expect(list).toHaveAttribute("aria-pressed", "true");
     });
 }

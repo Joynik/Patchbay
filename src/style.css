@@ -266,12 +266,11 @@ h2,
     gap: 12px;
 }
 .metrics > .panel {
-    padding: 14px;
+    padding: 14px 11px;
     min-width: 0;
 }
 .metrics h2,
 .metrics dt,
-.resource-name,
 .project-link,
 .source-path {
     display: flex;
@@ -280,7 +279,6 @@ h2,
 }
 .metrics h2 svg,
 .dashboard-agent-metric svg,
-.resource-name svg,
 .project-link svg,
 .source-path svg,
 .setting-icon {
@@ -305,8 +303,8 @@ h2,
 }
 .dashboard-server-metrics dl {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
     flex: 1;
 }
 .dashboard-server-metrics dl > div {
@@ -317,15 +315,14 @@ h2,
 }
 .dashboard-server-metrics dt {
     display: block;
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     overflow-wrap: anywhere;
-    hyphens: auto;
 }
 .dashboard-agents thead th {
     overflow-wrap: anywhere;
 }
 .dashboard-agents :is(td, th):not(:first-child) {
-    width: 29%;
+    padding-inline: 4px;
 }
 @container (max-width: 59.99rem) {
     .metrics:has(#dashboard-hooks) .dashboard-server-metrics:nth-child(3) {
@@ -387,10 +384,10 @@ h2,
     font-variant-numeric: tabular-nums;
 }
 .dashboard-agents tbody th {
-    min-width: 0;
+    white-space: nowrap;
 }
 .dashboard-agents :is(th, td) {
-    padding: 8px;
+    padding: 8px 5px;
 }
 @container (min-width: 60rem) {
     .metrics {
@@ -1703,7 +1700,6 @@ input {
     align-items: center;
     flex-wrap: wrap;
 }
-.resource-name,
 .project-link {
     text-align: left;
     overflow-wrap: anywhere;
@@ -1887,4 +1883,75 @@ main[data-page="hooks"] .section-heading {
     .shell[data-sidebar-collapsed="false"] {
         grid-template-columns: minmax(145px, 11.5rem) minmax(0, 1fr);
     }
+}
+
+.table-frame.resource-list {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow-x: auto;
+}
+.resource-list :is(thead, tbody) {
+    display: grid;
+    gap: 4px;
+}
+.resource-list tr {
+    display: grid;
+    position: relative;
+    grid-template-columns: minmax(155px, 1fr) minmax(160px, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    padding: 4px 12px;
+}
+.resource-list tr:has(.subagent-global) {
+    grid-template-columns: minmax(155px, 1fr) minmax(160px, 1fr) 8rem 100px;
+}
+.resource-list tbody tr {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    min-height: 48px;
+}
+.resource-list tbody tr:is(:hover, :focus-within) {
+    border-color: color-mix(in srgb, var(--display-accent) 60%, var(--line));
+}
+main[data-page] .table-frame.resource-list tr > :is(th, td) {
+    grid-row: 1/3;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+main[data-page] .table-frame.resource-list tr > th:nth-child(2) {
+    padding-inline: 44px 8px;
+}
+main[data-page] .table-frame.resource-list tbody th:nth-child(2) {
+    grid-area: 1/1;
+    align-self: end;
+    font-weight: 640;
+    font-size: 1.04rem;
+    overflow-wrap: anywhere;
+}
+main[data-page] .table-frame.resource-list tbody td:first-child {
+    grid-area: 2/1;
+    align-self: start;
+    padding-inline: 44px 8px;
+    font:
+        0.86rem/1.55 Menlo,
+        Consolas,
+        monospace;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+.resource-node {
+    position: absolute;
+    top: 50%;
+    left: 11px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 33px;
+    height: 33px;
+    border-radius: 10px;
+    color: var(--display-accent);
+    background: color-mix(in srgb, var(--display-accent) 12%, var(--panel));
 }
