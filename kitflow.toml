@@ -28,7 +28,7 @@ once = true
 path = ".gitignore"
 kind = "block"
 key = ""
-sha256 = "7cacdf13cf89918cbb14a8d18838e8a0dcf8df7a144dcc5e72fcdd6864239b8b"
+sha256 = "3262ebb1edf9bca5202d0fb27c48fb41f6f173444d15187caf8fe1bddc454629"
 once = false
 
 [state.artifacts.env-example]

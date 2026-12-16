@@ -41,6 +41,7 @@ TOOLS.md
 STANDARDS.md
 SKILLS.md
 TEST.md
+ARCHITECTURE.md
 
 # JavaScript and TypeScript
 node_modules/
@@ -65,6 +66,5 @@ src-tauri/gen/
 # <user>
 # Rules here are preserved during KitFlow updates.
 # Rules in the kitflow block are replaced automatically during updates.
-/ARCHITECTURE.md
 /test-results/
 # </user>
