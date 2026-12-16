@@ -4,11 +4,11 @@ box_version = 18
 
 [selection]
 components = ["javascript", "typescript", "rust", "knip", "cargo-machete", "bun", "vite", "rumdl", "react", "tauri", "bun-tests", "rust-tests", "env-example", "agents"]
-excluded = ["AGENTS.md", "Cargo.toml", "bunfig.toml", "task.build", "task.build-release", "task.frontend:preview", "task.test", "task.test:doc"]
+excluded = ["Cargo.toml", "bunfig.toml", "task.build", "task.build-release", "task.frontend:preview", "task.test", "task.test:doc"]
 
 [state]
 seeded_mise_keys = [["env", "JAVASCRIPT_BUILD_SCRIPT"], ["env", "PROJECT_JAVASCRIPT_DIRECTORY"], ["env", "PROJECT_RUST_DIRECTORY"], ["env", "_", "file"], ["settings", "task", "quiet"], ["settings", "task", "run_auto_install"], ["task_config", "shell"], ["vars", "javascript_build_script"], ["vars", "javascript_directory"], ["vars", "rust_directory"]]
-excluded_paths = ["AGENTS.md", "Cargo.toml", "bunfig.toml"]
+excluded_paths = ["Cargo.toml", "bunfig.toml"]
 
 [state.artifacts.readme]
 path = "README.md"
@@ -77,7 +77,7 @@ once = false
 path = "STANDARDS.md"
 kind = "file"
 key = ""
-sha256 = "2b8117b82c00b362fac40585d5bd2bf58c6212030b07cd3765b6519b0071fc7f"
+sha256 = "73e8a68001be22b1df55e1994e0f010135661b4738de1902cade10b6615a62f8"
 once = false
 
 [state.artifacts.tools]
@@ -289,5 +289,13 @@ kind = "file"
 key = ""
 sha256 = "99ef632050c95d4940c1e75228e26670e1b7cca2a780fb104d455cbfdfc09206"
 once = false
+
+[state.artifacts.agents]
+path = "AGENTS.md"
+kind = "file"
+key = ""
+sha256 = "e60c3dc5315a7871c3256cd6dbf38b3277a0b1978d4c6376dcb2de22045783e2"
+once = false
+
 [source]
 kind = "user-box"
