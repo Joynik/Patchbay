@@ -19,6 +19,7 @@ import {
     type ProjectHook,
     type Snapshot,
 } from "../app/api";
+import type { RuleDrafts } from "../app/resources";
 import { AgentIcon } from "../components/ui/AgentIcon";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
@@ -54,6 +55,7 @@ export function Projects({
     t,
     busy,
     act,
+    drafts,
     initialProject,
     onHooksChange,
 }: {
@@ -61,6 +63,7 @@ export function Projects({
     t: Messages;
     busy: boolean;
     act: (action: Action) => Promise<boolean>;
+    drafts: RuleDrafts;
     initialProject?: string;
     onHooksChange: () => Promise<boolean>;
 }) {
@@ -180,7 +183,7 @@ export function Projects({
                 )}
                 <section className="stack mt-6" aria-label={t.projectRules}>
                     <h3 className="section-heading">{t.projectRules}</h3>
-                    <Rules key={project.id} data={data} t={t} project={project.id} />
+                    <Rules drafts={drafts} data={data} t={t} project={project} />
                 </section>
                 {data.sections.subagents && (
                     <section className="stack mt-6" aria-label={t.projectLocalSubagents}>

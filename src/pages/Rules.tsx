@@ -4,45 +4,87 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import { Textarea } from "@/components/shadcn/textarea";
 
-import type { Snapshot } from "../app/api";
-import { readRules, type RuleDocument, saveRules } from "../app/resources";
+import type { Project, Snapshot } from "../app/api";
+import { readRules, type RuleDocument, type RuleDrafts, saveRules } from "../app/resources";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
 import type { Messages } from "../i18n";
 import { backendError } from "../i18n/errors";
 import { AgentTabs } from "./resources/AgentTabs";
 
-export function Rules({ data, t, project }: { data: Snapshot; t: Messages; project?: string }) {
+export function Rules({
+    data,
+    t,
+    project,
+    drafts,
+}: {
+    data: Snapshot;
+    t: Messages;
+    project?: Project;
+    drafts: RuleDrafts;
+}) {
     const agents = useMemo(
         () => data.agents.filter((agent) => agent.enabled && agent.folder && agent.rules_file),
         [data.agents],
     );
     if (project) {
-        return <RuleEditor agent={null} locale={data.locale} t={t} project={project} />;
+        const scope = JSON.stringify(["project", project.id, project.folder]);
+        return (
+            <RuleEditor
+                key={scope}
+                scope={scope}
+                drafts={drafts}
+                agent={null}
+                locale={data.locale}
+                t={t}
+                project={project.id}
+            />
+        );
     }
     return (
         <AgentTabs agents={agents} preserveDrafts t={t}>
-            {(agent) => <RuleEditor agent={agent.id} locale={data.locale} t={t} />}
+            {(agent) => {
+                const scope = JSON.stringify(["agent", agent.id, agent.folder, agent.rules_file]);
+                return (
+                    <RuleEditor
+                        key={scope}
+                        scope={scope}
+                        drafts={drafts}
+                        agent={agent.id}
+                        locale={data.locale}
+                        t={t}
+                    />
+                );
+            }}
         </AgentTabs>
     );
 }
 
 function RuleEditor({
+    scope,
+    drafts,
     agent,
     locale,
     t,
     project,
 }: {
+    scope: string;
+    drafts: RuleDrafts;
     agent: string | null;
     locale: string;
     t: Messages;
     project?: string;
 }) {
     const editorId = useId();
-    const [document, setDocument] = useState<RuleDocument>();
-    const [text, setText] = useState("");
+    // Keep the original revision with the draft so external edits still cause a conflict.
+    const [draft] = useState(() => drafts.get(scope));
+    const [document, setDocument] = useState<RuleDocument | undefined>(draft?.document);
+    const [text, setText] = useState(draft?.text ?? "");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     useEffect(() => {
+        if (draft) {
+            return undefined;
+        }
         let current = true;
         void readRules(agent, project)
             .then((result) => {
@@ -60,12 +102,28 @@ function RuleEditor({
         return () => {
             current = false;
         };
-    }, [agent, project]);
+    }, [agent, project, draft]);
+
+    function edit(next: string) {
+        if (!document) {
+            return;
+        }
+        setText(next);
+        if (next === (document.text ?? "")) {
+            drafts.delete(scope);
+        } else {
+            drafts.set(scope, { document, text: next });
+        }
+    }
 
     async function refresh() {
+        const original = drafts.get(scope);
         setPending(true);
         try {
             const result = await readRules(agent, project);
+            if (drafts.get(scope) === original) {
+                drafts.delete(scope);
+            }
             setDocument(result);
             setText(result.text ?? "");
         } catch (cause) {
@@ -79,10 +137,14 @@ function RuleEditor({
         if (!document || pending) {
             return;
         }
+        const original = drafts.get(scope);
         setPending(true);
         try {
             setError("");
             const result = await saveRules(agent, document.revision, text, project, skipFormat);
+            if (drafts.get(scope) === original) {
+                drafts.delete(scope);
+            }
             setDocument(result);
             setText(result.text ?? "");
         } catch (cause) {
@@ -141,7 +203,7 @@ function RuleEditor({
                             id={editorId}
                             className="resource-editor"
                             value={text}
-                            onChange={(event) => setText(event.target.value)}
+                            onChange={(event) => edit(event.target.value)}
                             spellCheck={false}
                             disabled={pending}
                         />

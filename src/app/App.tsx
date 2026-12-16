@@ -29,6 +29,7 @@ import { labels } from "../i18n";
 import { backendError } from "../i18n/errors";
 import { Dashboard } from "../pages/Dashboard";
 import { type Action, change, load, showMainWindow, type Snapshot } from "./api";
+import type { RuleDrafts } from "./resources";
 
 const Settings = lazy(() =>
     import("../pages/Settings").then((module) => ({ default: module.Settings })),
@@ -62,6 +63,7 @@ type Page = keyof typeof pages;
 export function App() {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [page, setPage] = useState<Page>("dashboard");
+    const [drafts] = useState<RuleDrafts>(() => new Map());
     const [rulesVisited, setRulesVisited] = useState(false);
     const [projectId, setProjectId] = useState<string>();
     const [data, setData] = useState<Snapshot>();
@@ -283,7 +285,7 @@ export function App() {
                 {data && rulesVisited && (
                     <section hidden={page !== "rules"}>
                         <Suspense fallback={t.loading}>
-                            <Rules data={data} t={t} />
+                            <Rules drafts={drafts} data={data} t={t} />
                         </Suspense>
                     </section>
                 )}
@@ -299,6 +301,7 @@ export function App() {
                             t={t}
                             act={perform}
                             busy={busy}
+                            drafts={drafts}
                             initialProject={projectId}
                             onHooksChange={perform}
                         />

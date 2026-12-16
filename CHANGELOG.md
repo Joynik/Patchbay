@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Keep unsaved project rules while navigating in the same window.
+- Show rules for the current agent folder and keep drafts separate when switching folders.
+
 ## 0.14.0 — 2026-12-16
 
 ### Added

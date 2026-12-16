@@ -351,3 +351,57 @@ test("edits the instruction file for a selected project", async ({ desktop, page
     await expect(rules.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await expect(rules.getByRole("textbox")).toHaveValue("# Revised");
 });
+
+test("keeps a project rules draft when returning to the project list", async ({
+    desktop,
+    page,
+}) => {
+    const project: Project = { id: "work", name: "Work", folder: "/fixture/work", agents: {} };
+    const scope = { agent: null, project: project.id };
+    const display_path = "~/work/AGENTS.md";
+    await desktop.open({
+        projects: [project],
+        sections: {
+            projects: true,
+            hooks: false,
+            subagents: false,
+            catalog: true,
+            official: true,
+            github: true,
+        },
+    });
+    desktop.resourceReply("read_rules", scope, {
+        display_path,
+        text: "# Initial",
+        revision: "before",
+    });
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    const open = page.getByRole("button", { name: "Work", exact: true });
+    const back = page.getByRole("button", { name: "Back to Projects" });
+    const rules = page.getByRole("region", { name: "Project rules" });
+    const editor = rules.getByRole("textbox");
+    const save = rules.getByRole("button", { name: "Save", exact: true });
+    await open.click();
+    await expect(editor).toHaveValue("# Initial");
+    await editor.fill("# Draft");
+    await back.click();
+    await open.click();
+    await expect(editor).toHaveValue("# Draft");
+    await expect(save).toBeEnabled();
+    desktop.resourceReply(
+        "save_rules",
+        { ...scope, revision: "before", text: "# Draft" },
+        { display_path, text: "# Draft", revision: "saved" },
+    );
+    await save.click();
+    await expect(editor).toBeEnabled();
+    await expect(save).toBeDisabled();
+    await back.click();
+    desktop.resourceReply("read_rules", scope, {
+        display_path,
+        text: "# External",
+        revision: "later",
+    });
+    await open.click();
+    await expect(editor).toHaveValue("# External");
+});

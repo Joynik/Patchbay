@@ -337,3 +337,37 @@ test("requires a separate choice to save without the missing formatter", async (
     await expect(save).toBeDisabled();
     await expect(editor).toHaveValue(args.text);
 });
+
+test("reloads agent rules after changing the settings folder", async ({ desktop, page }) => {
+    const agent = { ...codex, rules_file: "AGENTS.md" };
+    const scope = { agent: agent.id };
+    await desktop.open({ agents: [agent] });
+    desktop.resourceReply("read_rules", scope, {
+        display_path: "~/.codex/AGENTS.md",
+        text: "Old rules",
+        revision: "old",
+    });
+    const rules = page.getByRole("button", { name: "Rules", exact: true });
+    await rules.click();
+    const editor = page.getByRole("textbox", { name: "Instructions (Markdown)" });
+    await expect(editor).toHaveValue("Old rules");
+    await editor.fill("Old folder draft");
+    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+    desktop.resourceReply("read_rules", scope, {
+        display_path: "~/new/AGENTS.md",
+        text: "New rules",
+        revision: "new",
+    });
+    desktop.nextSnapshot({
+        agents: [{ ...agent, folder: "/fixture/new", override_folder: "/fixture/new" }],
+    });
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await rules.click();
+    await expect(editor).toHaveValue("New rules");
+    await expect(page.getByText("~/new/AGENTS.md", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+    desktop.nextSnapshot({ agents: [agent] });
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await rules.click();
+    await expect(editor).toHaveValue("Old folder draft");
+});
