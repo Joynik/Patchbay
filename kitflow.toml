@@ -84,7 +84,7 @@ once = false
 path = "TOOLS.md"
 kind = "file"
 key = ""
-sha256 = "d421eca3dc75c45363a5076c2e131c9679046d8ea164931854449beda66c96e3"
+sha256 = "6a0d2aabe7afa8e3e0eaa158d327ac911c76ddb53dc1b91e3f7b784e8f3bc100"
 once = false
 
 [state.artifacts."defaults.base"]
