@@ -42,6 +42,7 @@ STANDARDS.md
 SKILLS.md
 TEST.md
 ARCHITECTURE.md
+.deps-check
 
 # JavaScript and TypeScript
 node_modules/
