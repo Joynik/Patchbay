@@ -1,25 +1,26 @@
 # Patchbay
 
-Patchbay is a macOS app for managing MCP server configurations across AI agents. It discovers
-servers in local agent settings and lets you manage them from one library. Enable a server globally
-or for individual agents. You can also stop managing a server and leave its agent settings intact.
+**Choose which tools your AI assistants can use on your Mac.**
 
-Patchbay supports Codex, Claude Code, Claude Desktop, Pi, OpenCode, Antigravity, Gemini CLI, Oh My
-Pi, Hermes Agent, and DeepSeek Harness. Transport support varies by agent. For bb, enable MCP
-Gateway (`bb settings experiment mcpGateway true`) and use the default `~/.bb` folder. Global
-assignments use `bb mcp-gateway` for remote HTTP servers without environment headers. bb owns the
-connection store. The preview shows connections without header values. For bb ACP sessions, Patchbay
-manages the project MCP file `.mcp.json`, which Claude Code also reads. Enable bb in the agent
-settings, then assign a server in Projects. HTTP and SSE depend on the selected ACP provider.
+Connect GitHub to Codex and Claude Code, give just one project access to Figma, or switch off a
+server while you troubleshoot. Patchbay shows your connections side by side and updates the settings
+for each assistant.
 
-**Rules** edits a supported agent’s global Markdown instructions. The project editor uses only
-`AGENTS.md` in the project root. Install rumdl with `brew install rumdl` to format the document
-before saving.
+[Download for Apple Silicon][releases] · [Install with Homebrew](#install)
 
-**Hooks** manages native hook groups in Codex `hooks.json`, Claude Code `settings.json`, and Gemini
-CLI `settings.json`. Pi uses `hooks.json` when `pi-command-hooks` is installed and configured.
-Select Global or a project from the project catalog. Patchbay records ownership and disabled groups
-in `~/.config/patchbay/hooks.json`. The agent runs the hooks and controls any trust prompts.
+![Patchbay showing nine MCP servers and the assistants assigned to each one](docs/mcp.png)
+
+## Start with the tools you already use
+
+1. **Find your servers.** Open MCP to see the tools Patchbay found in your assistants’ settings.
+   Import a connection or add a new one from the catalog.
+2. **Choose who gets access.** Click an assistant’s icon next to a server. Open Projects to make a
+   connection available in just one folder.
+3. **Check the connection.** Test a server before you start work. Patchbay checks whether it
+   responds without running its tools.
+
+You can also write instructions for a project, set up specialist subagents, and use hooks to
+automate tasks such as formatting a file after an edit. Support varies by assistant.
 
 ## Install
 
@@ -33,6 +34,29 @@ To install manually, download the Apple Silicon DMG from [GitHub Releases][relea
 drag `Patchbay.app` to Applications. The release builds are not notarized.
 
 To upgrade a Homebrew installation, run `brew update` and `brew upgrade --cask joynik/tap/patchbay`.
+
+## Supported assistants
+
+Patchbay supports Codex, Claude Code, Claude Desktop, Pi, OpenCode, Antigravity, Gemini CLI, Oh My
+Pi, Hermes Agent, DeepSeek Harness, and bb.
+
+### Connection options, bb setup, rules and hooks
+
+Transport support varies by agent. For bb, enable MCP Gateway
+(`bb settings experiment mcpGateway true`) and use the default `~/.bb` folder. Global assignments
+use `bb mcp-gateway` for remote HTTP servers without environment headers. bb owns the connection
+store. The preview shows connections without header values. For bb ACP sessions, Patchbay manages
+the project MCP file `.mcp.json`, which Claude Code also reads. Enable bb in the agent settings,
+then assign a server in Projects. HTTP and SSE depend on the selected ACP provider.
+
+**Rules** edits a supported agent’s global Markdown instructions. The project editor uses only
+`AGENTS.md` in the project root. Install rumdl with `brew install rumdl` to format the document
+before saving.
+
+**Hooks** manages native hook groups in Codex `hooks.json`, Claude Code `settings.json`, and Gemini
+CLI `settings.json`. Pi uses `hooks.json` when `pi-command-hooks` is installed and configured.
+Select Global or a project from the project catalog. Patchbay records ownership and disabled groups
+in `~/.config/patchbay/hooks.json`. The agent runs the hooks and controls any trust prompts.
 
 ## Build from source
 
