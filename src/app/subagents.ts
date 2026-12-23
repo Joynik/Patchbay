@@ -57,6 +57,7 @@ export type SubagentAction =
     | { type: "save"; previous: string | null; definition: SubagentDefinition }
     | { type: "remove"; id: string }
     | { type: "enable"; id: string; enabled: boolean }
+    | { type: "release"; id: string; target: SubagentTarget }
     | { type: "assign"; id: string; target: SubagentTarget; options: SubagentOptions | null }
     | { type: "adopt" | "delete_discovered"; id: string; target: SubagentTarget; revision: string };
 

@@ -220,6 +220,8 @@ export const ja = {
     discoveredRemovalBlocked:
         "削除できる項目がありません。サーバーの割り当てを確認し、ライブラリを更新してください。",
     confirmRemoveDiscovered: "見つかった項目を次のエージェントの設定から削除しますか？",
+    confirmResourceRelease:
+        "この割り当ての管理を停止しますか？エージェントのファイルは変更されません。",
     release: "管理をやめる",
     confirmRelease:
         "このサーバーをライブラリから外しますか？エージェントの設定はそのまま残ります。",

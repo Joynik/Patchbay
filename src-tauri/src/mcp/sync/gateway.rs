@@ -37,6 +37,8 @@ fn run(folder: &Path, args: &[&str]) -> Result<Value, String> {
     serde_json::from_slice(&output.stdout).map_err(|_| INVALID.into())
 }
 
+pub(super) type Listing = std::cell::OnceCell<Result<Vec<Value>, String>>;
+
 fn list(folder: &Path) -> Result<Vec<Value>, String> {
     let response = run(folder, &["list"])?;
     let items = response["connections"].as_array().ok_or(INVALID)?;
@@ -98,11 +100,22 @@ impl Workspace {
         folder: &Path,
         wanted: bool,
         write: bool,
+        listing: &Listing,
     ) -> Result<(), String> {
         self.gateway_folder(folder)?;
         let key = slug(&server.key);
         let previous = self.applied.get(&server.id).and_then(|a| a.get("bb"));
-        let items = list(folder)?;
+        // Only a read-only pass may reuse the list. Writes need the current remote state.
+        let fresh;
+        let items = if write {
+            fresh = list(folder)?;
+            &fresh
+        } else {
+            listing
+                .get_or_init(|| list(folder))
+                .as_ref()
+                .map_err(Clone::clone)?
+        };
         let current = items.iter().find(|v| v["slug"] == key);
         if previous.is_some_and(|p| p.path != folder)
             || previous.and_then(|p| p.expected.clone()) != current.map(storage::fingerprint)

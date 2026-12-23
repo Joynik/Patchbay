@@ -79,14 +79,16 @@ function RuleEditor({
     const [draft] = useState(() => drafts.get(scope));
     const [document, setDocument] = useState<RuleDocument | undefined>(draft?.document);
     const [text, setText] = useState(draft?.text ?? "");
-    const [pending, setPending] = useState(false);
+    const [pending, setPending] = useState(Boolean(draft?.saving));
     const [error, setError] = useState("");
     useEffect(() => {
-        if (draft) {
+        if (draft && !draft.saving) {
             return undefined;
         }
         let current = true;
-        void readRules(agent, project)
+        // A remounted editor must observe the same save, including formatting and revision.
+        const request = draft?.saving ?? readRules(agent, project);
+        void request
             .then((result) => {
                 if (current) {
                     setDocument(result);
@@ -97,6 +99,11 @@ function RuleEditor({
             .catch((cause: unknown) => {
                 if (current) {
                     setError(String(cause));
+                }
+            })
+            .finally(() => {
+                if (current) {
+                    setPending(false);
                 }
             });
         return () => {
@@ -137,17 +144,21 @@ function RuleEditor({
         if (!document || pending) {
             return;
         }
-        const original = drafts.get(scope);
+        const saving = saveRules(agent, document.revision, text, project, skipFormat);
+        drafts.set(scope, { document, text, saving });
         setPending(true);
         try {
             setError("");
-            const result = await saveRules(agent, document.revision, text, project, skipFormat);
-            if (drafts.get(scope) === original) {
+            const result = await saving;
+            if (drafts.get(scope)?.saving === saving) {
                 drafts.delete(scope);
             }
             setDocument(result);
             setText(result.text ?? "");
         } catch (cause) {
+            if (drafts.get(scope)?.saving === saving) {
+                drafts.set(scope, { document, text });
+            }
             setError(String(cause));
         } finally {
             setPending(false);

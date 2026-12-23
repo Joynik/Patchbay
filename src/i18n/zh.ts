@@ -209,6 +209,7 @@ export const zh = {
     remove: "移除服务器",
     discoveredRemovalBlocked: "没有可删除的条目。请检查服务器的代理分配并刷新库。",
     confirmRemoveDiscovered: "要从以下智能体的配置中删除找到的条目吗？",
+    confirmResourceRelease: "停止管理此分配？代理文件将保持不变。",
     release: "停止管理",
     confirmRelease: "要从库中移除此服务器吗？现有的智能体配置将保留。",
     confirmRemove: "移除此服务器及其受管理的配置？",

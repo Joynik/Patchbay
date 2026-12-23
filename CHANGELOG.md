@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 0.15.0 — 2026-12-23
+
+### Added
+
+- Configure Claude Code `mcp_tool` hooks in the advanced JSON editor.
+
+### Changed
+
+- Check bb Gateway once per refresh and skip unrelated project subagent folders during discovery.
+- Stop managing unavailable project hooks and conflicting subagent assignments without changing
+  agent files.
+
+### Fixed
+
+- Reject malformed Pi hook conditions and NUL characters in commands and arguments before saving.
+- Prevent project assignments from changing the global OpenCode JSONC configuration.
+- Keep unsaved MCP edits when switching connections and reject duplicate keys in imported JSON.
+- Keep the latest project rules revision when returning during a save.
+- Keep Russian MCP column headings separate at the minimum window width with large text.
+
 ## 0.14.1 — 2026-12-16
 
 ### Fixed

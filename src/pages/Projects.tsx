@@ -95,6 +95,7 @@ export function Projects({
             setPicking(false);
         }
     }
+    const [release, setRelease] = useState<{ label: string; action: Action }>();
     const [removing, setRemoving] = useState<Project>();
     const [dismissedProjectErrors, setDismissedProjectErrors] = useState("");
     const project = data.projects.find(({ id }) => id === selected);
@@ -142,11 +143,31 @@ export function Projects({
                                                 </span>
                                             </TableCell>
                                             <TableCell>
-                                                {hook.applied
-                                                    ? t.enabled
-                                                    : hook.enabled
-                                                      ? t.errorConfigPending
-                                                      : t.disabled}
+                                                {hook.unavailable ? (
+                                                    <Button
+                                                        variant="outline"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            setRelease({
+                                                                label: `${hook.agent} · ${hookLabel(hook)}`,
+                                                                action: {
+                                                                    type: "release_project_hook",
+                                                                    project: project.id,
+                                                                    agent: hook.agent,
+                                                                    id: hook.id,
+                                                                },
+                                                            })
+                                                        }
+                                                    >
+                                                        {t.release}
+                                                    </Button>
+                                                ) : hook.applied ? (
+                                                    t.enabled
+                                                ) : hook.enabled ? (
+                                                    t.errorConfigPending
+                                                ) : (
+                                                    t.disabled
+                                                )}
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -188,8 +209,78 @@ export function Projects({
                 {data.sections.subagents && (
                     <section className="stack mt-6" aria-label={t.projectLocalSubagents}>
                         <h3 className="section-heading">{t.projectLocalSubagents}</h3>
+                        {data.subagents?.entries.flatMap(({ definition, assignments }) =>
+                            assignments
+                                .filter(
+                                    ({ target, conflict }) =>
+                                        target.project === project.id && conflict,
+                                )
+                                .map(({ target }) => {
+                                    const label = `${target.agent} · ${definition.id}`;
+                                    return (
+                                        <Button
+                                            key={label}
+                                            variant="outline"
+                                            disabled={busy}
+                                            onClick={() =>
+                                                setRelease({
+                                                    label,
+                                                    action: {
+                                                        type: "subagents",
+                                                        action: {
+                                                            type: "release",
+                                                            id: definition.id,
+                                                            target,
+                                                        },
+                                                    },
+                                                })
+                                            }
+                                        >
+                                            {t.release} · {label}
+                                        </Button>
+                                    );
+                                }),
+                        )}
                         <SubagentTable project={project.id} {...{ data, t, busy, act }} />
                     </section>
+                )}
+                {release && (
+                    <Modal
+                        open
+                        title={t.release}
+                        closeLabel={t.close}
+                        setOpen={(open) => {
+                            if (!open) {
+                                setRelease(undefined);
+                            }
+                        }}
+                    >
+                        <div className="stack mt-4">
+                            <p>
+                                {project.name} · {release.label}
+                            </p>
+                            <p>{t.confirmResourceRelease}</p>
+                            <div className="actions">
+                                <Button
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => setRelease(undefined)}
+                                >
+                                    {t.cancel}
+                                </Button>
+                                <Button
+                                    disabled={busy}
+                                    onClick={async () => {
+                                        if (await act(release.action)) {
+                                            setRelease(undefined);
+                                        }
+                                    }}
+                                >
+                                    {t.release}
+                                </Button>
+                            </div>
+                        </div>
+                    </Modal>
                 )}
                 {errors.length > 0 && key !== dismissedProjectErrors && (
                     <ErrorDialog t={t} close={() => setDismissedProjectErrors(key)}>

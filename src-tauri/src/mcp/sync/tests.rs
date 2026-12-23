@@ -2216,3 +2216,131 @@ esac
     assert!(!entry.exists());
     assert!(!folder.join(".mcp.json").exists());
 }
+
+#[test]
+fn review_opencode_project_cannot_target_global_jsonc() {
+    let (root, _, mut w) = fixture();
+    let folder = root.path().join("global");
+    fs::create_dir(&folder).unwrap();
+    let file = folder.join("opencode.jsonc");
+    fs::write(&file, "{/* keep */}").unwrap();
+    w.change(Action::Folder {
+        agent: "opencode".into(),
+        folder: Some(folder.clone()),
+    })
+    .unwrap();
+    w.change(Action::Manage {
+        agent: "opencode".into(),
+        enabled: true,
+    })
+    .unwrap();
+    w.save_project(None, "Work".into(), folder).unwrap();
+    let id = w.projects[0].id.clone();
+    let server = w
+        .change(Action::Add {
+            key: None,
+            name: "sample".into(),
+            homepage: None,
+            documentation: None,
+            disabled: false,
+            connection: Connection::http("https://example.test".into()),
+        })
+        .unwrap()
+        .servers[0]
+        .id
+        .clone();
+    let before = saved_state(&w);
+    let result = w.assign_project(&id, &server, "opencode", true);
+    assert_eq!(fs::read_to_string(file).unwrap(), "{/* keep */}");
+    assert!(result.unwrap_err().contains("overlaps"));
+    assert_eq!(before, saved_state(&w));
+}
+
+#[cfg(unix)]
+#[test]
+fn review_bb_startup_lists_once_and_refresh_retries_after_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, _, mut w) = fixture();
+    let folder = root.path().join(".bb");
+    fs::create_dir_all(folder.join("bin")).unwrap();
+    let cli = folder.join("bin/bb");
+    fs::write(
+        &cli,
+        r#"#!/bin/sh
+test "$2" = list || exit 2
+echo call >> "$BB_DATA_DIR/calls"
+test -f "$BB_DATA_DIR/ready" || exit 1
+echo '{"connections":[]}'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(cli, fs::Permissions::from_mode(0o700)).unwrap();
+    w.change(Action::Manage {
+        agent: "bb".into(),
+        enabled: true,
+    })
+    .unwrap();
+    for key in ["first", "second"] {
+        w.change(Action::Add {
+            key: None,
+            name: key.into(),
+            homepage: None,
+            documentation: None,
+            disabled: false,
+            connection: Connection::http(format!("https://{key}.test")),
+        })
+        .unwrap();
+    }
+    for server in &mut w.library.servers {
+        server.agents.insert("bb".into());
+    }
+    storage::save(&w.config.join(MCP_FILE), &w.library).unwrap();
+    let mut reopened = Workspace::open(root.path().into(), root.path().join("data")).unwrap();
+    let first = reopened.refresh().unwrap();
+    assert_eq!(first.issues.len(), 2);
+    let calls = || {
+        fs::read_to_string(folder.join("calls"))
+            .unwrap()
+            .lines()
+            .count()
+    };
+    assert_eq!(calls(), 1);
+    fs::write(folder.join("ready"), "").unwrap();
+    let next = reopened.refresh().unwrap();
+    assert_eq!(next.issues.len(), 2);
+    assert!(next.issues.iter().all(|i| i.message.contains("pending")));
+    assert_eq!(calls(), 2);
+}
+
+#[test]
+fn review_release_pi_hook_without_extension_preserves_agent_files() {
+    let (root, _, mut w) = fixture();
+    let project = root.path().canonicalize().unwrap().join("work");
+    fs::create_dir_all(project.join(".pi")).unwrap();
+    w.save_project(None, "Work".into(), project.clone())
+        .unwrap();
+    let id = w.projects[0].id.clone();
+    let path = project.join(".pi/hooks.json");
+    fs::write(&path, "{ \"keep\": true }").unwrap();
+    let store = w.config.join("hooks.json");
+    let other = json!({"event":"Stop","group":{},"enabled":false});
+    storage::save(
+        &store,
+        &json!({(path.to_str().unwrap()):{"one":other,"two":other}}),
+    )
+    .unwrap();
+    assert!(w.remove_project(&id).unwrap_err().contains("hooks"));
+    for hook in ["one", "two"] {
+        let view = serde_json::to_value(w.refresh().unwrap()).unwrap();
+        assert_eq!(view["hook_counts"]["projects"][&id][0]["id"], hook);
+        w.change(
+            serde_json::from_value(
+                json!({"type":"release_project_hook","project":id,"agent":"pi","id":hook}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    }
+    w.remove_project(&id).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), "{ \"keep\": true }");
+}

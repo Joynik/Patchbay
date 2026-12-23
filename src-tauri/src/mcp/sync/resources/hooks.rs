@@ -74,6 +74,8 @@ struct ProjectHook {
     matcher: Option<String>,
     enabled: bool,
     applied: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unavailable: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -83,23 +85,54 @@ struct AppliedHookCounts {
 }
 
 impl Workspace {
+    fn project_hook_record(&self, folder: &Path, agent: &Definition) -> Option<PathBuf> {
+        let paths = agent.hooks.as_ref()?;
+        let path = folder.join(&paths.project);
+        if self
+            .folder(agent)
+            .is_some_and(|global| global.join(&paths.global) == path)
+        {
+            return None;
+        }
+        Some(path)
+    }
+
+    pub(in crate::mcp::sync) fn release_project_hook(
+        &self,
+        project: &str,
+        agent: &str,
+        id: &str,
+    ) -> Result<(), String> {
+        let project = self
+            .projects
+            .iter()
+            .find(|p| p.id == project)
+            .ok_or("Unknown project")?;
+        let path = self
+            .project_hook_record(&project.folder, self.definition(agent)?)
+            .ok_or("Unknown project hooks")?;
+        let file = self.config.join("hooks.json");
+        let mut store: ManagedHooks = storage::load(&file)?;
+        let key = path.to_string_lossy();
+        let groups = store.get_mut(key.as_ref()).ok_or("Unknown project hooks")?;
+        groups.remove(id).ok_or("Unknown hook")?;
+        if groups.is_empty() {
+            store.remove(key.as_ref());
+        }
+        storage::save(&file, &store)
+    }
+
     pub(in crate::mcp::sync) fn check_project_hooks(&self, folder: &Path) -> Result<(), String> {
         let store: ManagedHooks = storage::load(&self.config.join("hooks.json"))?;
-        let has_hooks = self.definitions.iter().any(|agent| {
-            let Some(paths) = &agent.hooks else {
-                return false;
-            };
-            let path = folder.join(&paths.project);
-            if self
-                .folder(agent)
-                .is_some_and(|global| global.join(&paths.global) == path)
-            {
-                return false;
-            }
-            store
-                .get(path.to_string_lossy().as_ref())
-                .is_some_and(|hooks| !hooks.is_empty())
-        });
+        let has_hooks = self
+            .definitions
+            .iter()
+            .filter_map(|agent| self.project_hook_record(folder, agent))
+            .any(|path| {
+                store
+                    .get(path.to_string_lossy().as_ref())
+                    .is_some_and(|hooks| !hooks.is_empty())
+            });
         if has_hooks {
             return Err("Remove or release the project's managed hooks first".into());
         }
@@ -122,20 +155,36 @@ impl Workspace {
             applied: BTreeMap::new(),
             projects: BTreeMap::new(),
         };
+        if store.is_empty() {
+            return Some(counts);
+        }
         let mut counted_paths = std::collections::BTreeSet::new();
         for definition in self
             .definitions
             .iter()
-            .filter(|definition| self.supports_hooks(definition))
+            .filter(|definition| definition.hooks.is_some())
         {
-            let scopes = std::iter::once(None).chain(
-                self.projects
-                    .iter()
-                    .map(|project| Some(project.id.as_str())),
-            );
-            for scope in scopes {
-                let Ok(path) = self.hooks_path(&definition.id, scope) else {
-                    continue;
+            for project in std::iter::once(None).chain(self.projects.iter().map(Some)) {
+                if let Some(project) = project {
+                    let Some(path) = self.project_hook_record(&project.folder, definition) else {
+                        continue;
+                    };
+                    if !store.contains_key(path.to_string_lossy().as_ref()) {
+                        continue;
+                    }
+                }
+                let scope = project.map(|p| p.id.as_str());
+                let (path, unavailable) = match self.hooks_path(&definition.id, scope) {
+                    Ok(path) => (path, false),
+                    Err(_) => {
+                        // A missing extension or folder must not strand ownership records.
+                        let Some(path) =
+                            project.and_then(|p| self.project_hook_record(&p.folder, definition))
+                        else {
+                            continue;
+                        };
+                        (path, true)
+                    }
                 };
                 let Some(hooks) = store.get(path.to_string_lossy().as_ref()) else {
                     continue;
@@ -144,15 +193,18 @@ impl Workspace {
                     counts.total += hooks.len();
                     counts.enabled += hooks.values().filter(|hook| hook.enabled).count();
                 }
-                let current = file(&path).ok().flatten().and_then(|source| {
-                    if definition.id == "pi" {
-                        let config = serde_json::from_str::<Value>(&source).ok()?;
-                        if config["disableAllHooks"] == true {
-                            return None;
+                let current = (!unavailable)
+                    .then(|| file(&path).ok().flatten())
+                    .flatten()
+                    .and_then(|source| {
+                        if definition.id == "pi" {
+                            let config = serde_json::from_str::<Value>(&source).ok()?;
+                            if config["disableAllHooks"] == true {
+                                return None;
+                            }
                         }
-                    }
-                    groups(&source).ok()
-                });
+                        groups(&source).ok()
+                    });
                 for (id, hook) in hooks {
                     let applied = hook.enabled
                         && current.as_ref().is_some_and(|current| {
@@ -174,6 +226,7 @@ impl Workspace {
                                     .map(str::to_owned),
                                 enabled: hook.enabled,
                                 applied,
+                                unavailable,
                             });
                     }
                     if applied {
@@ -284,6 +337,28 @@ const PI_EVENTS: &[&str] = &[
     "PostCompact",
 ];
 
+// Match pi-command-hooks' toolCondition without trimming or interpreting the glob.
+fn valid_pi_condition(rule: &str) -> bool {
+    let name = match rule.split_once('(') {
+        None => rule,
+        Some((name, rest)) => {
+            let Some(pattern) = rest.strip_suffix(')') else {
+                return false;
+            };
+            if pattern.is_empty()
+                || pattern.contains(['(', ')', '\r', '\n', '\u{2028}', '\u{2029}'])
+            {
+                return false;
+            }
+            name
+        }
+    };
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
 fn validate_pi_group(event: &str, group: &Value) -> Result<(), String> {
     validate(event, group)?;
     let invalid = || format!("Invalid hook group for Pi: {event}");
@@ -305,12 +380,13 @@ fn validate_pi_group(event: &str, group: &Value) -> Result<(), String> {
         if handler["type"] != "command"
             || !handler["command"]
                 .as_str()
-                .is_some_and(|text| !text.trim().is_empty())
+                .is_some_and(|text| !text.trim().is_empty() && !text.contains('\0'))
             || fields.iter().any(|(key, value)| match key.as_str() {
                 "type" | "command" => false,
-                "args" => !value
-                    .as_array()
-                    .is_some_and(|args| args.iter().all(Value::is_string)),
+                "args" => !value.as_array().is_some_and(|args| {
+                    args.iter()
+                        .all(|arg| arg.as_str().is_some_and(|s| !s.contains('\0')))
+                }),
                 "timeout" => !value
                     .as_f64()
                     .is_some_and(|seconds| (0.001..=600.0).contains(&seconds)),
@@ -322,7 +398,7 @@ fn validate_pi_group(event: &str, group: &Value) -> Result<(), String> {
                 "if" => {
                     codex
                         || !matches!(event, "PreToolUse" | "PostToolUse" | "PostToolUseFailure")
-                        || !value.as_str().is_some_and(|rule| !rule.trim().is_empty())
+                        || !value.as_str().is_some_and(valid_pi_condition)
                 }
                 "shell" => value != "bash",
                 "statusMessage" | "commandWindows" => !value.is_string(),
@@ -487,11 +563,18 @@ fn validate_handlers(agent: &str, event: &str, group: &Value) -> Result<(), Stri
         let kind = handler["type"].as_str().ok_or("Invalid hook handler")?;
         if (agent == "gemini" && kind != "command")
             || (agent == "codex" && !matches!(kind, "command" | "mcp_tool"))
-            || (agent == "claude_code" && kind == "mcp_tool")
         {
             return Err(format!(
                 "Invalid hook group: {agent} does not support {kind}"
             ));
+        }
+        if agent == "claude_code"
+            && kind == "mcp_tool"
+            && handler
+                .get("onFailure")
+                .is_some_and(|policy| !matches!(policy.as_str(), Some("continue" | "block")))
+        {
+            return Err("Invalid hook group: mcp_tool onFailure must be continue or block".into());
         }
     }
     Ok(())
@@ -807,6 +890,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn claude_mcp_tool_preserves_input_templates_and_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let store = dir.path().join("managed.json");
+        fs::write(&path, r#"{"permissions":{"allow":["Read"]}}"#).unwrap();
+        let group = json!({"matcher":"Write|Edit","hooks":[{
+            "type":"mcp_tool","server":"plugin:review:tools","tool":"scan",
+            "input":{"path":"${tool_input.file_path}"},"onFailure":"block"
+        }]});
+        let event = "PostToolUse";
+        validate_handlers("claude_code", event, &group).unwrap();
+        let revision = view(path.clone(), &store).unwrap().revision;
+        edit(
+            path.clone(),
+            &store,
+            &revision,
+            Edit::Save {
+                id: None,
+                disabled: false,
+                event: event.into(),
+                group: group.clone(),
+            },
+        )
+        .unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["hooks"]["PostToolUse"], json!([group]));
+        assert_eq!(saved["permissions"], json!({"allow":["Read"]}));
+    }
+
+    #[test]
+    fn claude_mcp_tool_accepts_optional_input_and_checks_failure_policy() {
+        let mut group = json!({"hooks":[{"type":"mcp_tool","server":"docs","tool":"lookup"}]});
+        let check = |group: &Value| validate_handlers("claude_code", "PreToolUse", group);
+        check(&group).unwrap();
+        group["hooks"][0]["onFailure"] = json!("continue");
+        check(&group).unwrap();
+        group["hooks"][0]["onFailure"] = json!("ignore");
+        assert!(check(&group).is_err());
+    }
+
+    #[test]
     fn checks_agent_specific_handlers() {
         let group =
             json!({"hooks":[{"type":"mcp_tool","server":"docs","tool":"check","input":{}}]});
@@ -819,6 +943,87 @@ mod tests {
                 &json!({"hooks":[{"type":"prompt","prompt":"check"}]})
             )
             .is_err()
+        );
+    }
+
+    fn check_pi_save(handler: Value, accepted: bool, project: bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hooks.json");
+        let store = dir.path().join("managed.json");
+        let original = r#"{"version":1,"hooks":{}}"#;
+        fs::write(&path, original).unwrap();
+        fs::write(&store, "{}\n").unwrap();
+        let group = json!({"hooks":[handler]});
+        let revision = view(path.clone(), &store).unwrap().revision;
+        let action = Edit::Save {
+            id: None,
+            disabled: false,
+            event: "PreToolUse".into(),
+            group: group.clone(),
+        };
+        let result = edit_config(path.clone(), &store, &revision, action, Some(project));
+        if accepted {
+            let saved = result.unwrap();
+            assert_eq!(saved.managed.len(), 1);
+            let config: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(config["hooks"]["PreToolUse"], json!([group]));
+        } else {
+            assert!(
+                matches!(&result, Err(message) if message.contains("Invalid hook group for Pi")),
+                "Expected Pi to reject {group}"
+            );
+            assert_eq!(fs::read_to_string(path).unwrap(), original);
+            assert_eq!(fs::read_to_string(store).unwrap(), "{}\n");
+        }
+    }
+
+    #[test]
+    fn pi_save_checks_tool_conditions_without_normalizing_file_patterns() {
+        for rule in [
+            "Read()",
+            "Read(x",
+            "Read(x)y",
+            "Read((a))",
+            "Read(a\nb)",
+            "Read(a\rb)",
+            "Read(a\u{2028}b)",
+            "Read(a\u{2029}b)",
+            "Read file",
+            "Чтение",
+            "(x)",
+        ] {
+            check_pi_save(
+                json!({"type":"command","command":"echo","if":rule}),
+                false,
+                true,
+            );
+        }
+        for rule in [
+            "Read",
+            "Bash(git *)",
+            "tool_2-x(@src/**)",
+            "Edit(a\u{2003}b)",
+        ] {
+            check_pi_save(
+                json!({"type":"command","command":"echo","if":rule}),
+                true,
+                true,
+            );
+        }
+    }
+
+    #[test]
+    fn pi_save_rejects_nul_in_commands_and_arguments() {
+        for handler in [
+            json!({"type":"command","command":"echo","args":["ok","a\0b"]}),
+            json!({"type":"command","command":"ec\0ho"}),
+        ] {
+            check_pi_save(handler, false, false);
+        }
+        check_pi_save(
+            json!({"type":"command","command":"printf","args":["",r"\0","текст"]}),
+            true,
+            false,
         );
     }
 

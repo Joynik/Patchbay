@@ -344,7 +344,7 @@
 }
 @container (max-width: 53rem) {
     .list tr {
-        grid-template-columns: minmax(148px, 1fr) 65px 154px 49px 116px;
+        grid-template-columns: minmax(148px, 1fr) max(65px, 5.75rem) 154px 49px 116px;
         padding-inline: 7px;
     }
     .list .node {

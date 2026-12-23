@@ -224,6 +224,8 @@ export const es = {
         "No hay entradas disponibles para eliminar. Comprueba las asignaciones del servidor y actualiza la biblioteca.",
     confirmRemoveDiscovered:
         "¿Eliminar la entrada encontrada de la configuración de estos agentes?",
+    confirmResourceRelease:
+        "¿Dejar de gestionar esta asignación? El archivo del agente no cambiará.",
     release: "Dejar de gestionar",
     confirmRelease:
         "¿Quitar este servidor de la biblioteca? Se conservarán las configuraciones de los agentes.",

@@ -128,6 +128,7 @@ export interface Sections {
 }
 
 export interface ProjectHook {
+    unavailable?: boolean;
     id: string;
     agent: string;
     event: string;
@@ -177,6 +178,7 @@ export type Action =
     | { type: "agent_order"; ids: string[] }
     | { type: "save_project"; id: string | null; name: string; folder: string }
     | { type: "remove_project"; id: string }
+    | { type: "release_project_hook"; project: string; agent: string; id: string }
     | { type: "project_release"; project: string; server: string; agent: string }
     | { type: "project_assign"; project: string; server: string; agent: string; enabled: boolean }
     | { type: "retry" }

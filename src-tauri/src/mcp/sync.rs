@@ -197,6 +197,11 @@ pub enum Action {
         name: String,
         folder: PathBuf,
     },
+    ReleaseProjectHook {
+        project: String,
+        agent: String,
+        id: String,
+    },
     RemoveProject {
         id: String,
     },
@@ -266,7 +271,10 @@ impl Workspace {
             library,
             issues: Vec::new(),
         };
-        workspace.reconcile(false);
+        // The initial refresh checks bb. Do not launch external processes during setup.
+        for server in workspace.library.servers.clone() {
+            workspace.reconcile_server(&server, None, false, None);
+        }
         Ok(workspace)
     }
 
@@ -567,6 +575,10 @@ impl Workspace {
             _ => None,
         };
         match action {
+            Action::ReleaseProjectHook { project, agent, id } => {
+                self.release_project_hook(&project, &agent, &id)?;
+                return Ok(self.snapshot());
+            }
             Action::Subagents { action } => {
                 self.change_subagents(action)?;
                 return Ok(self.snapshot());
@@ -1256,14 +1268,21 @@ impl Workspace {
         self.issues.retain(|issue| {
             !server.is_none_or(|id| issue.server == id) || !agent.is_none_or(|id| issue.agent == id)
         });
+        let gateway = gateway::Listing::new();
         for item in self.library.servers.clone() {
             if server.is_none_or(|id| item.id == id) {
-                self.reconcile_server(&item, agent, write);
+                self.reconcile_server(&item, agent, write, Some(&gateway));
             }
         }
     }
 
-    fn reconcile_server(&mut self, server: &Server, agent: Option<&str>, write: bool) {
+    fn reconcile_server(
+        &mut self,
+        server: &Server,
+        agent: Option<&str>,
+        write: bool,
+        gateway: Option<&gateway::Listing>,
+    ) {
         let mut targets = server.agents.clone();
         if let Some(records) = self.applied.get(&server.id) {
             targets.extend(records.keys().cloned());
@@ -1272,7 +1291,7 @@ impl Workspace {
             if agent.is_some_and(|id| target != id) || self.definition(&target).is_err() {
                 continue;
             }
-            if let Err(message) = self.apply(server, &target, write) {
+            if let Err(message) = self.apply(server, &target, write, gateway) {
                 if write {
                     error_log::record(&self.config, "MCP assignment could not be applied");
                 }
@@ -1291,7 +1310,13 @@ impl Workspace {
         }
     }
 
-    fn apply(&mut self, server: &Server, agent: &str, write: bool) -> Result<(), String> {
+    fn apply(
+        &mut self,
+        server: &Server,
+        agent: &str,
+        write: bool,
+        gateway: Option<&gateway::Listing>,
+    ) -> Result<(), String> {
         let definition = self.definition(agent)?;
         let adapter = adapters::get(&definition.adapter)?;
         let wanted = server.enabled
@@ -1314,7 +1339,10 @@ impl Workspace {
             .folder(definition)
             .ok_or("Agent settings folder not found")?;
         if agent == "bb" {
-            return self.apply_gateway(server, &folder, wanted, write);
+            let Some(listing) = gateway else {
+                return Ok(());
+            };
+            return self.apply_gateway(server, &folder, wanted, write, listing);
         }
         let mut path = config_path(adapter, &folder, &self.home)?;
         let additional = additional_config_paths(adapter, &folder, &path)?;

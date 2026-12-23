@@ -1173,3 +1173,62 @@ test("normalizes native MCP entries and rejects mixed transports or lost argumen
         expect(() => parseServerJson(JSON.stringify(config))).toThrow();
     }
 });
+
+test("review: rejects duplicate server names and nested JSON keys", () => {
+    for (const input of [
+        '{"mcpServers":{"foo":{"command":"a"},"foo":{"command":"b"}}}',
+        '{"url":"https://first.test","url":"https://last.test"}',
+        String.raw`{"url":"https://first.test","\u0075rl":"https://last.test"}`,
+    ]) {
+        expect.soft(() => parseServerJson(input)).toThrow();
+    }
+    expect(parseServerJson('{"command":"demo","args":["a,b","a,b"]}').args).toBe("a,b\na,b");
+});
+
+test("review: switching agents preserves unsaved MCP fields and raw JSON", async ({
+    page,
+    desktop,
+}) => {
+    await desktop.open({
+        servers: [{ ...fixtureServer, connection: { type: "http", url: "https://old.test" } }],
+    });
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    await page.getByRole("button", { name: "Edit server", exact: true }).click();
+    const editor = page.getByRole("dialog");
+    async function select(name: string) {
+        await editor.getByRole("combobox", { name: "Connection for" }).click();
+        await page.getByRole("option", { name, exact: true }).click();
+    }
+    const url = editor.getByRole("textbox", { name: "Endpoint URL" });
+    await url.fill("https://changed.test");
+    await select("Codex");
+    await expect(url).toHaveValue("https://old.test");
+    await editor.getByRole("tab", { name: "JSON" }).click();
+    const json = editor.locator("[data-server-json]");
+    await json.fill('{"url":');
+    await select("Default connection");
+    expect.soft(await url.inputValue()).toBe("https://changed.test");
+    await select("Codex");
+    await expect(json).toHaveValue('{"url":');
+});
+
+test("review: Russian MCP headers fit at minimum width with large text", async ({
+    page,
+    desktop,
+}) => {
+    await page.setViewportSize({ width: 760, height: 540 });
+    await desktop.open({ locale: "ru", text_size: "large", servers: [fixtureServer] });
+    await page.getByRole("button", { name: "MCP", exact: true }).click();
+    const transport = page.getByRole("columnheader", { name: "Транспорт" });
+    await expect(transport).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const gap = await transport.evaluate((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return (
+            cell.nextElementSibling!.getBoundingClientRect().left -
+            range.getBoundingClientRect().right
+        );
+    });
+    expect(gap).toBeGreaterThanOrEqual(4);
+});

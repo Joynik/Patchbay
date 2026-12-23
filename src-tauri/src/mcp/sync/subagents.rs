@@ -138,6 +138,10 @@ pub enum Action {
         target: Target,
         options: Option<Options>,
     },
+    Release {
+        id: String,
+        target: Target,
+    },
     DeleteDiscovered {
         target: Target,
         id: String,
@@ -277,76 +281,80 @@ impl Workspace {
     }
 
     fn subagent_discoveries(&self) -> Vec<Discovery> {
+        self.discover_in_scope(None)
+    }
+
+    // Snapshots list global discoveries. Explicit operations recheck just their target.
+    fn discover_in_scope(&self, scope: Option<&Target>) -> Vec<Discovery> {
         let mut result = Vec::new();
         for definition in &self.definitions {
+            if scope.is_some_and(|target| target.agent != definition.id) {
+                continue;
+            }
             let Some(adapter) = adapters::get(&definition.adapter) else {
                 continue;
             };
-            for project in std::iter::once(None)
-                .chain(self.projects.iter().map(|project| Some(project.id.clone())))
-            {
-                let target = Target {
-                    agent: definition.id.clone(),
-                    project,
-                };
-                let Ok(sample) = self.subagent_path(&target, "patchbay-discovery") else {
+            let target = Target {
+                agent: definition.id.clone(),
+                project: scope.and_then(|target| target.project.clone()),
+            };
+            let Ok(sample) = self.subagent_path(&target, "patchbay-discovery") else {
+                continue;
+            };
+            let Some(folder) = sample.parent() else {
+                continue;
+            };
+            let Ok(entries) = fs::read_dir(folder) else {
+                continue;
+            };
+            for file in entries.flatten() {
+                let path = file.path();
+                if (definition.adapter == "pi"
+                    && file.file_name().to_string_lossy().ends_with(".chain.md"))
+                    || path.extension().and_then(|value| value.to_str()) != Some(adapter.format)
+                    || !file.file_type().is_ok_and(|kind| kind.is_file())
+                {
                     continue;
-                };
-                let Some(folder) = sample.parent() else {
-                    continue;
-                };
-                let Ok(entries) = fs::read_dir(folder) else {
-                    continue;
-                };
-                for file in entries.flatten() {
-                    let path = file.path();
-                    if (definition.adapter == "pi"
-                        && file.file_name().to_string_lossy().ends_with(".chain.md"))
-                        || path.extension().and_then(|value| value.to_str()) != Some(adapter.format)
-                        || !file.file_type().is_ok_and(|kind| kind.is_file())
-                    {
-                        continue;
-                    }
-                    let Some(id) = path.file_stem().and_then(|value| value.to_str()) else {
-                        continue;
-                    };
-                    if self
-                        .subagents
-                        .entries
-                        .values()
-                        .flat_map(|entry| &entry.assignments)
-                        .any(|assignment| {
-                            assignment
-                                .applied
-                                .as_ref()
-                                .is_some_and(|record| record.path == path)
-                        })
-                    {
-                        continue;
-                    }
-                    let Ok(Some(raw)) = read_file(&path) else {
-                        continue;
-                    };
-                    let parsed = adapters::parse(adapter, &target.agent, id, &raw);
-                    let Some((import_description, import_instructions, import_settings)) =
-                        adapters::import_fields(adapter, &raw)
-                    else {
-                        continue;
-                    };
-                    result.push(Discovery {
-                        target: target.clone(),
-                        id: id.into(),
-                        definition: parsed.as_ref().map(|(definition, _)| definition.clone()),
-                        permissions: parsed
-                            .and_then(|(_, permissions)| permissions)
-                            .or_else(|| adapters::import_permissions(adapter, &raw)),
-                        revision: revision(&raw),
-                        raw,
-                        import_description,
-                        import_instructions,
-                        import_settings,
-                    });
                 }
+                let Some(id) = path.file_stem().and_then(|value| value.to_str()) else {
+                    continue;
+                };
+                if self
+                    .subagents
+                    .entries
+                    .values()
+                    .flat_map(|entry| &entry.assignments)
+                    .any(|assignment| {
+                        assignment
+                            .applied
+                            .as_ref()
+                            .is_some_and(|record| record.path == path)
+                    })
+                {
+                    continue;
+                }
+                let Ok(Some(raw)) = read_file(&path) else {
+                    continue;
+                };
+                let parsed = adapters::parse(adapter, &target.agent, id, &raw);
+                let Some((import_description, import_instructions, import_settings)) =
+                    adapters::import_fields(adapter, &raw)
+                else {
+                    continue;
+                };
+                result.push(Discovery {
+                    target: target.clone(),
+                    id: id.into(),
+                    definition: parsed.as_ref().map(|(definition, _)| definition.clone()),
+                    permissions: parsed
+                        .and_then(|(_, permissions)| permissions)
+                        .or_else(|| adapters::import_permissions(adapter, &raw)),
+                    revision: revision(&raw),
+                    raw,
+                    import_description,
+                    import_instructions,
+                    import_settings,
+                });
             }
         }
         result.sort_by(|a, b| (&a.id, &a.target).cmp(&(&b.id, &b.target)));
@@ -404,6 +412,25 @@ impl Workspace {
         let mut next = self.subagents.clone();
         let mut renamed_from = None;
         let id = match action {
+            Action::Release { id, target } => {
+                let project = target
+                    .project
+                    .as_ref()
+                    .ok_or("Expected a project assignment")?;
+                if !self.projects.iter().any(|p| &p.id == project) {
+                    return Err("Unknown project".into());
+                }
+                let entry = next.entries.get_mut(&id).ok_or("Unknown subagent")?;
+                let index = entry
+                    .assignments
+                    .iter()
+                    .position(|a| a.target == target)
+                    .ok_or("Unknown assignment")?;
+                entry.assignments.remove(index);
+                storage::save(&self.config.join(FILE), &next)?;
+                self.subagents = next;
+                return Ok(());
+            }
             Action::Save {
                 previous,
                 definition,
@@ -598,7 +625,7 @@ impl Workspace {
         id: &str,
         expected: &str,
     ) -> Result<Discovery, String> {
-        self.subagent_discoveries()
+        self.discover_in_scope(Some(target))
             .into_iter()
             .find(|item| &item.target == target && item.id == id && item.revision == expected)
             .ok_or_else(|| "Subagent file changed outside Patchbay".into())

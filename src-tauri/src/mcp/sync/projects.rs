@@ -168,15 +168,17 @@ impl Workspace {
             || self.definitions.iter().any(|definition| {
                 self.folder(definition)
                     .and_then(|folder| {
-                        config_path(
-                            adapters::get(&definition.adapter).ok()?,
-                            &folder,
-                            &self.home,
-                        )
-                        .ok()
+                        let adapter = adapters::get(&definition.adapter).ok()?;
+                        Some((folder, adapter))
                     })
-                    .as_ref()
-                    == Some(&path)
+                    .is_some_and(|(folder, adapter)| {
+                        let Ok(primary) = config_path(adapter, &folder, &self.home) else {
+                            return false;
+                        };
+                        primary == path
+                            || additional_config_paths(adapter, &folder, &primary)
+                                .is_ok_and(|paths| paths.contains(&path))
+                    })
             })
             || self
                 .applied

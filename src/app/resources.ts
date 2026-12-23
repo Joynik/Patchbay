@@ -6,7 +6,10 @@ export interface RuleDocument {
     revision: string;
 }
 
-export type RuleDrafts = Map<string, { document: RuleDocument; text: string }>;
+export type RuleDrafts = Map<
+    string,
+    { document: RuleDocument; text: string; saving?: Promise<RuleDocument> }
+>;
 
 export type HookGroup = Record<string, unknown>;
 

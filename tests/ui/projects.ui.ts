@@ -405,3 +405,148 @@ test("keeps a project rules draft when returning to the project list", async ({
     await open.click();
     await expect(editor).toHaveValue("# External");
 });
+
+test("review: returning during a save uses the new rules revision", async ({ page, desktop }) => {
+    const project: Project = { id: "work", name: "Work", folder: "/fixture/work", agents: {} };
+    const scope = { agent: null, project: project.id };
+    const display_path = "~/work/AGENTS.md";
+    await desktop.open({
+        projects: [project],
+        sections: {
+            projects: true,
+            hooks: false,
+            subagents: false,
+            catalog: true,
+            official: true,
+            github: true,
+        },
+    });
+    desktop.resourceReply("read_rules", scope, { display_path, text: "old", revision: "r1" });
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    const open = page.getByRole("button", { name: "Work", exact: true });
+    await open.click();
+    const rules = page.getByRole("region", { name: "Project rules" });
+    const editor = rules.getByRole("textbox");
+    const save = rules.getByRole("button", { name: "Save", exact: true });
+    await editor.fill("one");
+    let notify!: () => void;
+    const started = new Promise<void>((resolve) => {
+        notify = resolve;
+    });
+    let release!: () => void;
+    const finish = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await page.exposeFunction("holdSave", () => {
+        notify();
+        return finish;
+    });
+    await page.evaluate(() => {
+        const api = Reflect.get(window, "__TAURI_INTERNALS__");
+        const invoke = api.invoke;
+        api.invoke = async (name: string, args: unknown) => {
+            if (name === "save_rules") {
+                await Reflect.get(window, "holdSave")();
+            }
+            return invoke(name, args);
+        };
+    });
+    desktop.resourceReply(
+        "save_rules",
+        { ...scope, text: "one", revision: "r1" },
+        { display_path, text: "one formatted", revision: "r2" },
+    );
+    await save.click();
+    await started;
+    await page.getByRole("button", { name: "Back to Projects" }).click();
+    await open.click();
+    await expect(editor).toBeVisible();
+    release();
+    await expect(editor).toHaveValue("one formatted");
+    await editor.fill("two");
+    desktop.resourceReply(
+        "save_rules",
+        { ...scope, text: "two", revision: "r2" },
+        { display_path, text: "two", revision: "r3" },
+    );
+    await save.click();
+    await expect(save).toBeDisabled();
+});
+
+test("confirms releasing only the selected unavailable project resource", async ({
+    desktop,
+    page,
+}) => {
+    const target = { agent: "codex", project: "work" };
+    const hook = {
+        agent: "pi",
+        id: "stale",
+        event: "Stop",
+        matcher: null,
+        applied: false,
+        enabled: true,
+        unavailable: true,
+    };
+    const emptyHooks = { total: 0, enabled: 0, applied: {}, projects: {} };
+    const emptySubagents = { adapters: { codex: {} }, entries: [], discovered: [] };
+    await desktop.open({
+        sections: {
+            projects: true,
+            catalog: true,
+            hooks: true,
+            subagents: true,
+            official: true,
+            github: true,
+        },
+        projects: [{ id: "work", name: "Work", folder: "/fixture/work", agents: {} }],
+        hook_counts: { ...emptyHooks, total: 1, enabled: 1, projects: { work: [hook] } },
+        subagents: {
+            ...emptySubagents,
+            entries: [
+                {
+                    definition: {
+                        id: "reviewer",
+                        name: "Review",
+                        description: "Check",
+                        instructions: "Inspect",
+                        color: null,
+                    },
+                    enabled: true,
+                    assignments: [
+                        {
+                            target,
+                            options: { supplement: "", permissions: null },
+                            active: false,
+                            conflict: true,
+                        },
+                    ],
+                },
+            ],
+        },
+    });
+    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    await page.getByRole("button", { name: "Work", exact: true }).click();
+    const releaseHook = page
+        .getByRole("region", { name: "Local hooks" })
+        .getByRole("button", { name: "Stop managing" });
+    const releaseAgent = page.getByRole("button", { name: "Stop managing · codex · reviewer" });
+    const dialog = page.getByRole("dialog");
+    const confirm = dialog.getByRole("button", { name: "Stop managing" });
+    await releaseHook.click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(releaseHook).toBeVisible();
+    await releaseHook.click();
+    desktop.reply(
+        { type: "release_project_hook", agent: "pi", project: "work", id: "stale" },
+        { hook_counts: emptyHooks },
+    );
+    await confirm.click();
+    await expect(releaseHook).toHaveCount(0);
+    await releaseAgent.click();
+    desktop.reply(
+        { type: "subagents", action: { type: "release", id: "reviewer", target } },
+        { subagents: emptySubagents },
+    );
+    await confirm.click();
+    await expect(releaseAgent).toHaveCount(0);
+});

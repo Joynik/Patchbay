@@ -222,6 +222,7 @@ export const en = {
     discoveredRemovalBlocked:
         "No entries available for removal. Check the server’s agent assignments and refresh the library.",
     confirmRemoveDiscovered: "Remove the discovered entry from these agents?",
+    confirmResourceRelease: "Stop managing this assignment? The agent’s file will stay unchanged.",
     release: "Stop managing",
     confirmRelease:
         "Remove this server from the library? Existing agent configurations will stay as they are.",

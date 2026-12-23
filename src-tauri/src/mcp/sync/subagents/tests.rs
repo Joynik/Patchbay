@@ -828,3 +828,56 @@ fn pi_permissions_do_not_erase_the_tool_allowlist() {
     let (_, tools) = adapters::parse(adapter, "pi", "test-reviewer", &raw).unwrap();
     assert_eq!(tools.unwrap(), ["read"]);
 }
+
+#[test]
+fn review_snapshot_only_exposes_global_discoveries() {
+    let (_temp, w, global, local, _, _) = fixture();
+    for path in [&global, &local] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            "---\nname: test-reviewer\ndescription: Review tests\n---\nInspect the tests.\n",
+        )
+        .unwrap();
+    }
+    let found = w.subagent_view().discovered;
+    assert_eq!(found.len(), 1);
+    assert!(found[0].target.project.is_none());
+    assert_eq!(found[0].raw, fs::read_to_string(global).unwrap());
+}
+
+#[test]
+fn review_release_changed_project_subagent_keeps_global_assignment() {
+    let (_temp, mut w, global_file, local_file, global, local) = fixture();
+    w.change_subagents(Action::Save {
+        previous: None,
+        definition: definition(),
+    })
+    .unwrap();
+    assign(&mut w, global, Some(Options::default()));
+    assign(&mut w, local.clone(), Some(Options::default()));
+    let before = fs::read(&global_file).unwrap();
+    fs::write(&local_file, "edited externally").unwrap();
+    let project = local.project.clone().unwrap();
+    assert!(
+        w.change_subagents(Action::Assign {
+            id: definition().id,
+            target: local.clone(),
+            options: None
+        })
+        .is_err()
+    );
+    assert!(w.remove_project(&project).is_err());
+    w.change_subagents(
+        serde_json::from_value(
+            serde_json::json!({"type":"release","target":local,"id":definition().id}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    w.reload().unwrap();
+    w.remove_project(&project).unwrap();
+    assert_eq!(fs::read_to_string(local_file).unwrap(), "edited externally");
+    assert_eq!(fs::read(global_file).unwrap(), before);
+    assert_eq!(w.subagents.entries[&definition().id].assignments.len(), 1);
+}

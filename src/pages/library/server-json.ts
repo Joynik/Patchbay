@@ -39,9 +39,31 @@ const nativeHeaderFields = new Map(
     }),
 );
 
+// JSON.parse validates syntax but discards all except the last value for a repeated key.
+// Scan validated tokens so braces inside strings and escaped key spellings stay unambiguous.
+function parseUniqueObject(text: string) {
+    const root = object(JSON.parse(text));
+    const scopes: Set<string>[] = [];
+    for (const [token, colon] of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}]/gu)) {
+        if (token === "{") {
+            scopes.push(new Set());
+        } else if (token === "}") {
+            scopes.pop();
+        } else if (colon) {
+            const key: string = JSON.parse(token.slice(0, -colon.length));
+            const keys = scopes[scopes.length - 1];
+            if (keys.has(key)) {
+                throw new Error("Duplicate JSON key");
+            }
+            keys.add(key);
+        }
+    }
+    return root;
+}
+
 export function parseServerJson(source: string): Fields {
     const text = source.trim();
-    const root = object(JSON.parse(text.startsWith('"') ? `{${text}}` : text));
+    const root = parseUniqueObject(text.startsWith('"') ? `{${text}}` : text);
     const direct =
         typeof root.command === "string" ||
         Array.isArray(root.command) ||

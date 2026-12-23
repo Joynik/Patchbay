@@ -86,10 +86,21 @@ export function Library({
     const [server, setServer] = useState<Server | null>(null);
     const connectionScopeId = useId();
     const [connectionAgent, setConnectionAgent] = useState("");
-    const editedConnection = useMemo(
+    const [visitedScopes, setVisitedScopes] = useState([""]);
+    function selectConnection(agent: string) {
+        setConnectionAgent(agent);
+        setFormError("");
+        setVisitedScopes((current) => (current.includes(agent) ? current : [...current, agent]));
+    }
+    const scopedServers = useMemo(
         () =>
-            server ? { ...server, connection: connectionFor(server, connectionAgent) } : undefined,
-        [server, connectionAgent],
+            server
+                ? visitedScopes.map((scope) => ({
+                      scope,
+                      item: { ...server, connection: connectionFor(server, scope) },
+                  }))
+                : [],
+        [server, visitedScopes],
     );
     const connectionScopes = useMemo<[string, string][]>(
         () => [
@@ -155,11 +166,11 @@ export function Library({
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = event.currentTarget;
-        if (form.querySelector('[data-server-json][aria-invalid="true"]')) {
+        if (form.querySelector('[data-server-json][aria-invalid="true"]:enabled')) {
             setFormError(t.invalidJson);
             return;
         }
-        if (form.querySelector('[name="http-headers"][aria-invalid="true"]')) {
+        if (form.querySelector('[name="http-headers"][aria-invalid="true"]:enabled')) {
             setFormError(t.invalidHttpHeaders);
             return;
         }
@@ -483,6 +494,7 @@ export function Library({
                                                             onClick={() => {
                                                                 setServer(item);
                                                                 setConnectionAgent("");
+                                                                setVisitedScopes([""]);
                                                                 setDialog("edit");
                                                             }}
                                                         >
@@ -592,6 +604,7 @@ export function Library({
                 editServer={(item) => {
                     setServer(item);
                     setConnectionAgent("");
+                    setVisitedScopes([""]);
                     setDialog("edit");
                 }}
             />
@@ -628,21 +641,36 @@ export function Library({
                                 value={connectionAgent}
                                 disabled={busy}
                                 options={connectionScopes}
-                                onChange={setConnectionAgent}
+                                onChange={selectConnection}
                             />
                         </div>
                     )}
                     {confirmation ? (
                         <p>{dialog === "release" ? t.confirmRelease : t.confirmRemove}</p>
+                    ) : dialog === "edit" && server ? (
+                        scopedServers.map(({ scope, item }) => (
+                            <fieldset
+                                key={scope}
+                                className={scope === connectionAgent ? "contents" : "hidden"}
+                                disabled={scope !== connectionAgent}
+                            >
+                                <ServerFields
+                                    connectionOnly={!!scope}
+                                    t={t}
+                                    busy={busy}
+                                    editing
+                                    onError={setFormError}
+                                    server={item}
+                                />
+                            </fieldset>
+                        ))
                     ) : (
                         <ServerFields
-                            key={connectionAgent}
-                            connectionOnly={dialog === "edit" && !!connectionAgent}
                             t={t}
                             busy={busy}
-                            editing={dialog === "edit"}
+                            editing={false}
                             onError={setFormError}
-                            server={dialog === "edit" ? editedConnection : catalogDraft}
+                            server={catalogDraft}
                         />
                     )}
                     <div className="actions">

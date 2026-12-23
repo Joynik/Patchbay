@@ -226,6 +226,8 @@ export const de = {
         "Keine Einträge zum Entfernen verfügbar. Prüfen Sie die Agentenzuweisungen und aktualisieren Sie die Bibliothek.",
     confirmRemoveDiscovered:
         "Den gefundenen Eintrag aus den Konfigurationen dieser Agenten entfernen?",
+    confirmResourceRelease:
+        "Diese Zuweisung nicht mehr verwalten? Die Datei des Agenten bleibt unverändert.",
     release: "Verwaltung beenden",
     confirmRelease:
         "Server aus der Bibliothek entfernen? Die Agentenkonfigurationen bleiben erhalten.",
