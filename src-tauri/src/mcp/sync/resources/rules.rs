@@ -54,16 +54,17 @@ fn document(path: &Path, home: &Path) -> Result<RuleDocument, String> {
 }
 
 #[tauri::command]
-pub fn read_rules(
-    workspace: State<'_, Mutex<Workspace>>,
+pub async fn read_rules(
+    app: tauri::AppHandle,
     agent: Option<String>,
     project: Option<String>,
 ) -> Result<RuleDocument, String> {
-    let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let result = workspace
-        .rules_path(agent.as_deref(), project.as_deref())
-        .and_then(|path| document(&path, &workspace.home));
-    workspace.report_error("Rules could not be read", result)
+    crate::commands::background(app, "Rules could not be read", move |workspace| {
+        workspace
+            .rules_path(agent.as_deref(), project.as_deref())
+            .and_then(|path| document(&path, &workspace.home))
+    })
+    .await
 }
 
 #[tauri::command]

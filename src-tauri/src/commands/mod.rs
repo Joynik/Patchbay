@@ -1,42 +1,109 @@
 use crate::mcp::sync::{Action, AgentMcpSection, Snapshot, Workspace};
 use std::{path::PathBuf, sync::Mutex};
-use tauri::{State, WebviewWindow, window::Color};
+use tauri::{State, Theme, WebviewWindow, window::Color};
 use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
-pub fn show_main_window(window: WebviewWindow, background: String) -> Result<(), String> {
+pub fn set_window_appearance(window: WebviewWindow, theme: Theme, background: &str) {
+    apply_appearance(&window, theme, background);
+}
+
+fn apply_appearance(window: &WebviewWindow, theme: Theme, background: &str) {
+    if let Err(error) = window.set_theme(Some(theme)) {
+        eprintln!("Could not set the window theme: {error}");
+    }
     if let Ok(color) = background.parse::<Color>()
         && let Err(error) = window.set_background_color(Some(color))
     {
-        eprintln!("Could not set the startup background: {error}");
+        eprintln!("Could not set the window background: {error}");
     }
+}
+
+#[tauri::command]
+pub fn show_main_window(
+    window: WebviewWindow,
+    theme: Theme,
+    background: &str,
+) -> Result<(), String> {
+    apply_appearance(&window, theme, background);
     window.show().map_err(|error| error.to_string())
 }
 
-#[tauri::command]
-pub fn snapshot(workspace: State<'_, Mutex<Workspace>>) -> Result<Snapshot, String> {
-    let mut workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let result = workspace.refresh();
-    workspace.report_error("MCP state could not be loaded", result)
+pub(crate) async fn background<T: Send + 'static>(
+    app: tauri::AppHandle,
+    operation: &'static str,
+    task: impl FnOnce(&mut Workspace) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Mutex<Workspace>>();
+        let mut workspace = state.lock().map_err(|e| e.to_string())?;
+        let result = task(&mut workspace);
+        workspace.report_error(operation, result)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn agent_mcp_sections(
-    workspace: State<'_, Mutex<Workspace>>,
+pub async fn snapshot(app: tauri::AppHandle, initial: Option<bool>) -> Result<Snapshot, String> {
+    background(app, "MCP state could not be loaded", move |w| {
+        if initial == Some(true) {
+            Ok(w.initial())
+        } else {
+            w.refresh()
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn agent_mcp_sections(
+    app: tauri::AppHandle,
     agent: String,
 ) -> Result<Vec<AgentMcpSection>, String> {
-    let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    workspace.report_error(
-        "Agent MCP configuration could not be read",
-        workspace.agent_mcp_sections(&agent),
-    )
+    background(app, "Agent MCP configuration could not be read", move |w| {
+        w.agent_mcp_sections(&agent)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn change(workspace: State<'_, Mutex<Workspace>>, action: Action) -> Result<Snapshot, String> {
-    let mut workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let result = workspace.change(action);
-    workspace.report_error("Configuration change failed", result)
+pub async fn preview_change(
+    app: tauri::AppHandle,
+    action: Action,
+) -> Result<crate::mcp::sync::workflows::Preview, String> {
+    background(app, "Configuration preview failed", move |w| {
+        w.preview(action)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn confirm_change(
+    app: tauri::AppHandle,
+    id: String,
+    cancel: bool,
+) -> Result<Option<Snapshot>, String> {
+    background(app, "Configuration change failed", move |w| {
+        if cancel {
+            w.cancel(&id);
+            Ok(None)
+        } else {
+            w.confirm(&id).map(Some)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn change(
+    app: tauri::AppHandle,
+    action: Action,
+) -> Result<crate::mcp::sync::Update, String> {
+    background(app, "Configuration change failed", move |w| {
+        w.update(action)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -51,7 +118,7 @@ pub async fn pick_project_folder(window: WebviewWindow) -> Result<Option<PathBuf
 }
 
 #[tauri::command]
-pub fn open_catalog_repository(url: String) -> Result<(), String> {
+pub async fn open_catalog_repository(url: String) -> Result<(), String> {
     let repository = url::Url::parse(&url).map_err(|error| error.to_string())?;
     if repository.scheme() != "https"
         || repository.host_str() != Some("github.com")
@@ -60,17 +127,23 @@ pub fn open_catalog_repository(url: String) -> Result<(), String> {
     {
         return Err("Expected a GitHub repository URL".into());
     }
-    std::process::Command::new("/usr/bin/open")
+    let status = tokio::process::Command::new("/usr/bin/open")
         .arg(repository.as_str())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .status()
+        .await
+        .map_err(|error| error.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(status.to_string())
+    }
 }
 
 #[tauri::command]
 pub async fn probe_server(
     workspace: State<'_, Mutex<Workspace>>,
     server: String,
+    agent: Option<String>,
     expected: crate::mcp::Connection,
 ) -> Result<(), crate::mcp::probe::ProbeError> {
     use crate::mcp::probe::{ProbeError, check};
@@ -78,7 +151,7 @@ pub async fn probe_server(
     let connection = workspace
         .lock()
         .map_err(|_| ProbeError::Unavailable)?
-        .probe_connection(&server)
+        .probe_connection(&server, agent.as_deref())
         .map_err(|_| ProbeError::Unavailable)?;
     if connection != expected {
         return Err(ProbeError::Unavailable);

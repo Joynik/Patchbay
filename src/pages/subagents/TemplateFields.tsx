@@ -174,7 +174,9 @@ export function TemplateFields({
                             ? current.length === 0
                                 ? "[]"
                                 : current.join("\n")
-                            : String(current);
+                            : typeof current === "string"
+                              ? current
+                              : JSON.stringify(current);
                 const options = fieldOptions(kind, choices, t);
                 if (kind === "variant" && text && !choices?.includes(text)) {
                     options.push([text, text]);
@@ -270,14 +272,21 @@ export function TemplateFields({
                         }
                         key={key}
                     >
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-[5px]">
                             <label id={`${id}-${key}-label`} htmlFor={`${id}-${key}`}>
                                 {fieldLabel}
                             </label>
-                            <code className="muted text-xs">({configurationKey})</code>
+                            {configurationKey.length <= 14 && (
+                                <code className="muted text-xs hidden lg:inline">
+                                    ({configurationKey})
+                                </code>
+                            )}
                             <HoverTooltip
                                 content={
                                     <>
+                                        <code className="block mb-1 break-words">
+                                            {configurationKey}
+                                        </code>
                                         {hint}
                                         {(structured || lineList) && (
                                             <div className="mt-2">{format}</div>

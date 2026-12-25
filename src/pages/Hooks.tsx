@@ -22,6 +22,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import type { Snapshot } from "../app/api";
 import { editHooks, type HookAction, type HooksDocument, readHooks } from "../app/resources";
@@ -234,7 +235,7 @@ function HookPanel({
                 </Table>
             </div>
         ) : (
-            <p className="panel muted">{t.hooksEmpty}</p>
+            <EmptyState message={t.hooksEmpty} />
         );
     }
 
@@ -365,7 +366,7 @@ function HookPanel({
                                 </Table>
                             </div>
                         ) : (
-                            <p className="panel muted">{t.hooksEmpty}</p>
+                            <EmptyState message={t.hooksEmpty} />
                         )}
                     </section>
                     <section className="stack mt-4" aria-label={t.hooksFound}>
@@ -392,9 +393,7 @@ function HookPanel({
                     }}
                 >
                     <div className="stack mt-4">
-                        {Object.keys(library).length === 0 && (
-                            <p className="muted">{t.hooksEmpty}</p>
-                        )}
+                        {Object.keys(library).length === 0 && <EmptyState message={t.hooksEmpty} />}
                         {Object.entries(library).map(([id, hook]) => (
                             <Button
                                 type="button"

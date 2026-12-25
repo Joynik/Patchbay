@@ -203,6 +203,7 @@ h1 {
     letter-spacing: -0.04em;
 }
 h2,
+.section-heading,
 .agent-card-header h3 {
     font-size: 1.06rem;
     font-weight: 650;
@@ -420,11 +421,6 @@ code {
 .path {
     font-size: 0.86rem;
 }
-.empty {
-    padding-block: 42px;
-    text-align: center;
-    color: var(--muted);
-}
 .button,
 .icon-button {
     display: inline-flex;
@@ -551,6 +547,88 @@ thead th:not(:first-child) {
     padding: 0 var(--gutter) var(--gutter);
     box-shadow: var(--dialog-shadow);
 }
+.modal.review-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: min(640px, calc(100vw - 32px));
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.review-dialog > :not(.review-content) {
+    flex: none;
+}
+.preview-summary {
+    font-size: 1rem;
+    padding-bottom: 6px;
+}
+.review-content {
+    margin-top: 12px;
+    /* Keep macOS overlay scrollbars clear of the retry controls and file counts. */
+    margin-inline-end: -12px;
+    padding-inline-end: 12px;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.preview-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    font-size: 0.91rem;
+}
+.preview-details code {
+    min-width: 0;
+    white-space: normal;
+}
+.preview-details span {
+    flex: none;
+}
+.review-dialog > .actions {
+    border-top: 1px solid var(--line);
+    margin-top: 12px;
+    padding-top: 12px;
+}
+.workflow .field {
+    font-size: 0.92rem;
+}
+.workflow .select-trigger {
+    width: 100%;
+    min-width: 0;
+    font-size: 1rem;
+}
+.workflow input[type="checkbox"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+.batch-servers {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    /* Four single-line rows and their gaps, or eight in taller windows. */
+    max-height: calc(8rem + 6px);
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+@media (min-height: 660px) {
+    .batch-servers {
+        max-height: calc(16rem + 14px);
+    }
+}
+.batch-servers label:has(:checked) {
+    background: var(--tint);
+}
+.batch-servers .muted {
+    max-width: 62%;
+    font-size: 0.88rem;
+    text-align: end;
+}
+.profile-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-4);
+}
 .dialog-heading {
     position: sticky;
     top: 0;
@@ -578,6 +656,22 @@ thead th:not(:first-child) {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 10px;
     align-items: start;
+}
+.sync-issues li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    padding: 4px;
+    color: var(--text);
+}
+.sync-issues li + li {
+    border-top: 1px solid var(--line);
+    margin-top: 8px;
+    padding-top: 12px;
+}
+.sync-issues code {
+    font-size: 0.88rem;
 }
 .error-notice > svg {
     margin-top: 1px;
@@ -725,9 +819,7 @@ input[type="checkbox"] {
 }
 .agent-card-header h3 {
     margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 .agent-card .drag-handle:not(:disabled) {
     cursor: grab;
@@ -740,6 +832,11 @@ input[type="checkbox"] {
     gap: 2px;
     align-items: center;
     margin-top: 7px;
+}
+.agent-folder .missing-folder {
+    color: var(--muted);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
 }
 .agent-folder .path {
     overflow: hidden;
@@ -1252,8 +1349,15 @@ input[type="checkbox"] {
     width: min(780px, calc(100vw - 32px));
 }
 
+.subagent-editor .stack {
+    grid-template-columns: minmax(0, 1fr);
+}
+.subagent-editor :is(form, section, [data-slot="tabs"], [role="tabpanel"], .field, .field label) {
+    min-width: 0;
+    max-width: 100%;
+}
 .subagent-tabs {
-    overflow-x: auto;
+    flex-wrap: wrap;
     padding: var(--space-2);
 }
 
@@ -1272,7 +1376,7 @@ input[type="checkbox"] {
 }
 
 .subagent-tab-panel {
-    height: min(16rem, 34vh);
+    height: 42vh;
     overflow: auto;
     padding: var(--space-4);
     border: 1px solid var(--line);
@@ -1644,6 +1748,12 @@ input {
     background: var(--bg);
     padding: 12px;
 }
+.subagent-tab-panel .field {
+    align-content: start;
+}
+.subagent-tab-panel .field .select-trigger {
+    height: calc(1.5rem + 20px);
+}
 .subagent-tab-panel .field :is(input, textarea, .select-trigger) {
     background: var(--panel);
 }
@@ -1740,7 +1850,8 @@ main[data-page="projects"] .project-mcp-table .agent-assignments,
 .subagent-table .agent-assignments {
     gap: 7px;
 }
-main:is([data-page="projects"], [data-page="subagents"], [data-page="hooks"]) .panel.muted {
+.panel.empty-state {
+    text-align: start;
     border-style: dashed;
     padding: 22px;
     background: var(--rail);
@@ -1885,6 +1996,10 @@ main[data-page="hooks"] .section-heading {
     }
 }
 
+.shell:lang(ja)[data-sidebar-collapsed="false"] {
+    grid-template-columns: minmax(max-content, 18%) minmax(0, 1fr);
+}
+
 .table-frame.resource-list {
     background: transparent;
     border: 0;
@@ -1905,6 +2020,22 @@ main[data-page="hooks"] .section-heading {
 }
 .resource-list tr:has(.subagent-global) {
     grid-template-columns: minmax(155px, 1fr) minmax(160px, 1fr) 8rem 100px;
+}
+@media (max-width: 850px) {
+    .resource-list tr:has(.subagent-global) {
+        grid-template-columns: minmax(0, 1fr) 136px 95px 89px;
+        padding-inline: 7px;
+    }
+    .subagent-table .resource-node {
+        left: 6px;
+    }
+    .subagent-table .agent-assignments {
+        gap: 4px;
+    }
+    .subagent-table tbody th {
+        word-break: normal;
+        hyphens: auto;
+    }
 }
 .resource-list tbody tr {
     background: var(--panel);

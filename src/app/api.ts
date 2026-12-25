@@ -85,7 +85,10 @@ export function supportsGlobalTransport(agent: Agent, connection: Connection) {
 
 export function supportsTransport(agent: Agent, connection: Connection) {
     if (connection.type === "http") {
-        return agent.supports_http && (!connection.headers || !!agent.supports_env_headers);
+        return (
+            agent.supports_http &&
+            (!Object.keys(connection.headers ?? {}).length || !!agent.supports_env_headers)
+        );
     }
     return connection.type === "stdio" || !!agent.supports_sse;
 }
@@ -111,6 +114,7 @@ export interface Project {
                         | "duplicate"
                         | "disabled";
                     owned: boolean;
+                    shared_with?: string | null;
                     message: string | null;
                 }
             >;
@@ -137,7 +141,20 @@ export interface ProjectHook {
     applied: boolean;
 }
 
+export interface Preview {
+    id: string;
+    files: { path: string; removed: number; added: number }[];
+    targets?: { agent: string | null; key: string; enabled: boolean }[];
+    gateway: boolean;
+    undoable: boolean;
+}
 export interface Snapshot {
+    gateway_pending?: boolean;
+    workflow?: {
+        profiles: string[];
+        profile_error: boolean;
+        history: { id: string; time: number; files: string[] }[];
+    };
     subagents?: SubagentSnapshot;
     hook_counts: {
         total: number;
@@ -158,6 +175,10 @@ export interface Snapshot {
 }
 
 export type Action =
+    | { type: "batch"; servers: string[]; agent: string; enabled: boolean; from?: string }
+    | { type: "profile"; name: string; mode: "apply" | "save" | "delete" }
+    | { type: "resolve"; server: string; agent: string; mode: "release" | "external" | "restore" }
+    | { type: "undo"; id: string }
     | { type: "subagents"; action: SubagentAction }
     | ({ type: "add"; key: string; disabled?: boolean } & ServerDetails)
     | ({ type: "edit"; server: string } & ServerDetails)
@@ -193,9 +214,16 @@ export const readAgentMcpSections = (agent: string) =>
     invoke<AgentMcpSection[]>("agent_mcp_sections", { agent });
 
 export const pickProjectFolder = () => invoke<string | null>("pick_project_folder");
-export const showMainWindow = (background: string) => invoke("show_main_window", { background });
-export const load = () => invoke<Snapshot>("snapshot");
-export const change = (action: Action) => invoke<Snapshot>("change", { action });
+export const syncWindowAppearance = (theme: string, background: string, initial: boolean) =>
+    invoke<void>(initial ? "show_main_window" : "set_window_appearance", { theme, background });
+export const load = (initial = false) => invoke<Snapshot>("snapshot", { initial });
+export const previewChange = (action: Action) => invoke<Preview>("preview_change", { action });
+export const confirmChange = (id: string, cancel: boolean) =>
+    invoke<Snapshot | null>("confirm_change", { id, cancel });
+export const change = (action: Action) =>
+    invoke<
+        Snapshot | Pick<Snapshot, "theme" | "locale" | "text_size" | "sections" | "format_markdown">
+    >("change", { action });
 
 export const openCatalogRepository = (url: string) => invoke("open_catalog_repository", { url });
 
@@ -213,5 +241,9 @@ export type ProbeError =
               | "timeout";
       };
 
-export const probeServer = (server: Server) =>
-    invoke<void>("probe_server", { server: server.id, expected: server.connection });
+export const probeServer = (server: Server, agent?: string) =>
+    invoke<void>("probe_server", {
+        server: server.id,
+        agent,
+        expected: agent ? connectionFor(server, agent) : server.connection,
+    });

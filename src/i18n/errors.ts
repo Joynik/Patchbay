@@ -1,6 +1,10 @@
 import type { Messages } from "./index";
 
 const backendErrors: [RegExp, keyof Messages][] = [
+    [/preview expired|undo unavailable/i, "errorConfigChanged"],
+    [/this entry is not managed|profile already exists/i, "errorConfigConflict"],
+    [/enable .+ first/i, "projectAgentDisabled"],
+    [/unsupported (connection|external)|change bb MCP Gateway separately/i, "unsupported"],
     [/rumdl is not installed/i, "formatterMissing"],
     [/rumdl could not format|Markdown formatting timed out/i, "formatterFailed"],
     [/invalid hook group/i, "hooksInvalid"],

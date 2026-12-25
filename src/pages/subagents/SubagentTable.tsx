@@ -10,6 +10,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import type { Action, Snapshot } from "../../app/api";
 import {
@@ -58,7 +59,7 @@ export function SubagentTable({
         [data.agents, view?.adapters],
     );
     if (!view || entries.length === 0) {
-        return <p className="panel muted">{t.subagentEmpty}</p>;
+        return <EmptyState message={t.subagentEmpty} />;
     }
     function assign(entry: SubagentEntry, target: SubagentTarget, options: SubagentOptions | null) {
         return act({

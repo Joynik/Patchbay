@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Textarea } from "@/components/shadcn/textarea";
+import { isRecord } from "@/lib/utils";
 
 import type { HookGroup } from "../../app/resources";
 import { Modal } from "../../components/ui/Modal";
@@ -128,8 +129,10 @@ function singleCommand(group: HookGroup) {
     if (!Array.isArray(handlers) || handlers.length !== 1) {
         return undefined;
     }
-    const handler: HookGroup | null = handlers[0];
-    return handler?.type === "command" && typeof handler.command === "string" ? handler : undefined;
+    const handler: unknown = handlers[0];
+    return isRecord(handler) && handler.type === "command" && typeof handler.command === "string"
+        ? { ...handler, command: handler.command }
+        : undefined;
 }
 
 export function HookEditor({
@@ -157,7 +160,7 @@ export function HookEditor({
     );
     const existingCommand = singleCommand(draft.group);
     const [commandFields, setCommandFields] = useState(existingCommand);
-    const [command, setCommand] = useState(String(existingCommand?.command ?? ""));
+    const [command, setCommand] = useState(existingCommand?.command ?? "");
     const [handlers, setHandlers] = useState(
         draft.group.hooks ? JSON.stringify(draft.group.hooks, null, 2) : "",
     );
@@ -316,7 +319,7 @@ export function HookEditor({
                                             return;
                                         }
                                         setCommandFields(restored);
-                                        setCommand(String(restored.command));
+                                        setCommand(restored.command);
                                     } catch {
                                         return;
                                     }

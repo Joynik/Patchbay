@@ -1,3 +1,5 @@
+import { isRecord } from "@/lib/utils";
+
 import templates from "../../../src-tauri/resources/mcp-templates.json" with { type: "json" };
 import type { Connection, EnvHeaders } from "../../app/api";
 import { validArgument, validCommand, validServerName } from "./server-validation";
@@ -13,10 +15,10 @@ type Fields = {
 };
 
 function object(value: unknown): Record<string, unknown> {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    if (!isRecord(value)) {
         throw new Error();
     }
-    return value as Record<string, unknown>;
+    return value;
 }
 
 type Format = {
@@ -26,7 +28,12 @@ type Format = {
 
 const jsonTemplates = templates.json;
 const formats = new Map<string, Format>(
-    Object.entries(jsonTemplates.formats) as [string, Format][],
+    Object.entries(jsonTemplates.formats).map(([name, { transport, fields }]): [string, Format] => {
+        if (transport !== "http" && transport !== "stdio" && transport !== "sse") {
+            throw new Error("Unknown transport");
+        }
+        return [name, { transport, fields }];
+    }),
 );
 const headerSyntaxes = new Map(Object.entries(templates.agents));
 const nativeHeaderFields = new Map(
@@ -50,7 +57,10 @@ function parseUniqueObject(text: string) {
         } else if (token === "}") {
             scopes.pop();
         } else if (colon) {
-            const key: string = JSON.parse(token.slice(0, -colon.length));
+            const key: unknown = JSON.parse(token.slice(0, -colon.length));
+            if (typeof key !== "string") {
+                throw new Error("Invalid property name");
+            }
             const keys = scopes[scopes.length - 1];
             if (keys.has(key)) {
                 throw new Error("Duplicate JSON key");
@@ -172,7 +182,8 @@ export function parseServerJson(source: string): Fields {
         if (!Array.isArray(command)) {
             throw new Error();
         }
-        [command, ...args] = command;
+        const parts: unknown[] = command;
+        [command, ...args] = parts;
     }
     if (
         transport === "stdio" &&
@@ -205,7 +216,7 @@ function readHeaderReference(reference: string) {
     return undefined;
 }
 
-function parseEnvHeaders(
+export function parseEnvHeaders(
     value: unknown,
     template?: { prefix: string; suffix: string },
 ): EnvHeaders | undefined {

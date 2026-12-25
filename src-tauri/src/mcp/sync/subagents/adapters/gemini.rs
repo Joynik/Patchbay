@@ -8,18 +8,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
     tool_agent: Some("gemini"),
     // Subagent field reference: https://geminicli.com/docs/core/subagents/
     template: include_str!("../../../../../resources/subagent-templates/gemini.json"),
-    render,
+    render: |definition, prompt, permissions| {
+        render_tools(&ADAPTER, definition, prompt, permissions)
+    },
     markdown,
 };
-
-fn render(
-    definition: &Definition,
-    prompt: &str,
-    permissions: Option<&[String]>,
-) -> Result<String, String> {
-    let mut fields = fields(definition);
-    if let Some(permissions) = permissions {
-        fields.insert("tools".into(), json!(native_tools(&ADAPTER, permissions)?));
-    }
-    markdown(fields, prompt)
-}

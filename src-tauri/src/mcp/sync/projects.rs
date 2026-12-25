@@ -3,7 +3,7 @@ use super::*;
 #[derive(Deserialize, Serialize)]
 pub(super) struct Project {
     pub(super) id: String,
-    name: String,
+    pub(super) name: String,
     pub(super) folder: PathBuf,
     #[serde(default)]
     assignments: BTreeMap<String, BTreeMap<String, ProjectEntry>>,
@@ -34,6 +34,7 @@ struct ProjectAgent {
 struct ProjectStatus {
     state: &'static str,
     owned: bool,
+    shared_with: Option<String>,
     message: Option<String>,
 }
 
@@ -234,6 +235,15 @@ impl Workspace {
             .find(|item| item.id == server)
             .ok_or("Unknown server")?;
         let path = self.project_configuration(&project.folder, adapter)?;
+        if project.assignments.get(server).is_some_and(|entries| {
+            entries
+                .iter()
+                .any(|(other, entry)| other != agent && entry.path == path)
+        }) {
+            return Err(
+                "Configuration conflict: shared project assignment belongs to another agent".into(),
+            );
+        }
         let recorded = project
             .assignments
             .get(server)
@@ -302,10 +312,15 @@ impl Workspace {
         }
         let source = storage::read(&path)?;
         let content = source.as_deref().unwrap_or_default();
-        let mut entries = adapter.read(content)?;
+        let entries = adapter.read(content)?;
         let existing = entries.get(&item.key);
         let current = existing.map(storage::fingerprint);
         let managed = recorded.is_some();
+        if !enabled && !managed {
+            return Err(
+                "Configuration conflict: manage the project entry before removing it".into(),
+            );
+        }
         if let Some(value) = existing
             && !matches_project_entry(recorded, &path, adapter, item.connection_for(agent), value)
         {
@@ -323,14 +338,7 @@ impl Workspace {
         let hash = value.as_ref().map(storage::fingerprint);
         let updated = if hash != current {
             let updated = adapter.update(content, &item.key, value.clone())?;
-            if let Some(value) = value {
-                entries.insert(item.key.clone(), value);
-            } else {
-                entries.remove(&item.key);
-            }
-            if adapter.read(&updated)? != entries {
-                return Err("Project edit did not preserve other MCP entries".into());
-            }
+            verify_update(adapter, &entries, &item.key, value, &updated)?;
             Some(updated)
         } else {
             None
@@ -352,7 +360,7 @@ impl Workspace {
         }
         if let Some(updated) = updated {
             let parent = path.parent().ok_or("Invalid project configuration path")?;
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            storage::ensure_folder(parent)?;
             if self.project_configuration(&self.projects[index].folder, adapter)? != path {
                 return Err(
                     "Project configuration changed during the update. Refresh and try again".into(),
@@ -422,6 +430,7 @@ impl Workspace {
                                             ProjectStatus {
                                                 state: "conflict",
                                                 owned: true,
+                                                shared_with: None,
                                                 message: Some(error.clone()),
                                             },
                                         );
@@ -506,6 +515,16 @@ impl Workspace {
                                 ProjectStatus {
                                     state,
                                     owned: owned.is_some(),
+                                    shared_with: project.assignments.get(&server.id).and_then(
+                                        |records| {
+                                            records
+                                                .iter()
+                                                .find(|(other, record)| {
+                                                    **other != agent.id && record.path == path
+                                                })
+                                                .map(|(id, _)| id.clone())
+                                        },
+                                    ),
                                     message,
                                 },
                             );
@@ -631,6 +650,17 @@ mod tests {
         assert!(workspace.change(disable()).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), changed);
         fs::write(&file, source).unwrap();
+        assert!(workspace.change(disable()).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), source);
+        workspace
+            .change(Action::ProjectAssign {
+                project: project.clone(),
+                server: server.clone(),
+                agent: "codex".into(),
+                enabled: true,
+            })
+            .unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), source);
         workspace.change(disable()).unwrap();
         let result = fs::read_to_string(file).unwrap();
         assert!(result.contains("# keep"));
@@ -898,5 +928,37 @@ mod tests {
                 .contains("symbolic link")
         );
         assert_eq!(fs::read_to_string(file).unwrap(), "model = 'keep'\n");
+    }
+
+    #[test]
+    fn audit_shared_owner() {
+        let (_temp, mut w, root, project, server) = project_fixture();
+        for agent in ["claude_code", "bb"] {
+            let dir = w.home.join(agent);
+            fs::create_dir(&dir).unwrap();
+            w.change(Action::Folder {
+                agent: agent.into(),
+                folder: Some(dir),
+            })
+            .unwrap();
+            w.change(Action::Manage {
+                agent: agent.into(),
+                enabled: true,
+            })
+            .unwrap();
+        }
+        let set = |agent: &str, enabled| Action::ProjectAssign {
+            project: project.clone(),
+            server: server.clone(),
+            agent: agent.into(),
+            enabled,
+        };
+        let first = w.change(set("claude_code", true)).unwrap();
+        let file = root.join(".mcp.json");
+        let before = fs::read_to_string(&file).unwrap();
+        assert!(first.projects[0].agents["claude_code"].servers[&server].owned);
+        assert!(!first.projects[0].agents["bb"].servers[&server].owned);
+        let _ = w.change(set("bb", false));
+        assert_eq!(fs::read_to_string(file).unwrap(), before);
     }
 }

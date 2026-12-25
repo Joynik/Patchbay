@@ -17,8 +17,10 @@ import type { Messages } from "../../i18n";
 const exactTool = "tool:";
 const validTool = /^[A-Za-z0-9_.:/-]{1,128}$/;
 const canonicalNames = new Set(Object.values(toolMappings.groups).flatMap(Object.keys));
+const exclusions: Record<string, string[]> = toolMappings.legacyGroupExclusions;
+const groups: Record<string, Record<string, Record<string, string>>> = toolMappings.groups;
 const aliases = new Map(
-    Object.values(toolMappings.groups).flatMap((group) =>
+    Object.values(groups).flatMap((group) =>
         Object.entries(group).flatMap(([name, native]) =>
             Object.values(native).map((alias) => [alias, name] as const),
         ),
@@ -26,12 +28,14 @@ const aliases = new Map(
 );
 
 export function PermissionPicker({
+    agent,
     permissions,
     setPermissions,
     tools,
     t,
     busy,
 }: {
+    agent?: string;
     permissions: string[] | null;
     setPermissions: (permissions: string[] | null) => void;
     tools: Record<string, string[]>;
@@ -44,7 +48,9 @@ export function PermissionPicker({
             (permissions ?? []).flatMap((permission) =>
                 permission.startsWith(exactTool)
                     ? [permission.slice(exactTool.length)]
-                    : (tools[permission] ?? []),
+                    : (tools[permission] ?? []).filter(
+                          (tool) => !agent || !exclusions[agent]?.includes(tool),
+                      ),
             ),
         ),
     ];
@@ -63,7 +69,24 @@ export function PermissionPicker({
         const next = checked
             ? [...new Set([...selected, ...names])]
             : selected.filter((tool) => !names.includes(tool));
-        setPermissions(next.map((tool) => exactTool + tool));
+        // Preserve unchanged legacy groups in shared definitions. Each adapter
+        // expands them differently, including its own legacy exclusions.
+        const kept = (permissions ?? []).filter(
+            (group) =>
+                !group.startsWith(exactTool) &&
+                tools[group]?.every(
+                    (tool) => next.includes(tool) || (agent && exclusions[agent]?.includes(tool)),
+                ),
+        );
+        const inherited = new Set(
+            kept.flatMap((group) =>
+                tools[group].filter((tool) => !agent || !exclusions[agent]?.includes(tool)),
+            ),
+        );
+        setPermissions([
+            ...kept,
+            ...next.filter((tool) => !inherited.has(tool)).map((tool) => exactTool + tool),
+        ]);
     }
 
     function addTool() {

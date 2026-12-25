@@ -17,21 +17,12 @@ fn run(folder: &Path, args: &[&str]) -> Result<Value, String> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let output = std::thread::spawn(move || {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
+    let output = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(Duration::from_secs(30), command.output())
+            .await
             .ok()?
-            .block_on(async {
-                tokio::time::timeout(Duration::from_secs(30), command.output())
-                    .await
-                    .ok()?
-                    .ok()
-            })
+            .ok()
     })
-    .join()
-    .ok()
-    .flatten()
     .filter(|o| o.status.success())
     .ok_or(FAILED)?;
     serde_json::from_slice(&output.stdout).map_err(|_| INVALID.into())

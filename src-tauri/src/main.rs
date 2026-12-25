@@ -35,7 +35,10 @@ fn main() {
             hooks::edit_hooks,
             commands::agent_mcp_sections,
             commands::change,
+            commands::preview_change,
+            commands::confirm_change,
             commands::show_main_window,
+            commands::set_window_appearance,
             commands::pick_project_folder,
             commands::probe_server,
             commands::open_catalog_repository

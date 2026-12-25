@@ -12,6 +12,7 @@ import {
     TableRow,
 } from "@/components/shadcn/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import type { Sections } from "../app/api";
 import { ErrorDialog } from "../components/ui/ErrorDialog";
@@ -299,7 +300,7 @@ function CatalogSearch({
                     </TableBody>
                 </Table>
                 {!loading && !failed && entries.length === 0 && (
-                    <p className="muted">{t.catalogEmpty}</p>
+                    <EmptyState message={t.catalogEmpty} />
                 )}
                 {loading && <output className="muted">{t.catalogLoading}</output>}
             </section>

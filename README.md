@@ -22,6 +22,20 @@ for each assistant.
 You can also write instructions for a project, set up specialist subagents, and use hooks to
 automate tasks such as formatting a file after an edit. Support varies by assistant.
 
+## Review changes
+
+Open **MCP → Changes** to test selected servers, assign them to an assistant or move them between
+assistants. **Profiles** saves global MCP assignments and the on/off states of servers and
+subagents. Applying a profile leaves newer items and project assignments alone.
+
+Before applying changes, check the file paths, assignment changes and line counts. Patchbay hides
+configuration values. For conflicting managed entries, choose the external version, restore the
+Patchbay version or stop managing that assignment.
+
+**History** can undo up to 20 file changes per session, within a 16 MiB limit. Patchbay refuses to
+undo a change if the affected files have changed since. Closing the app clears the history. Change
+bb Gateway assignments separately. Gateway operations cannot be undone here.
+
 ## Install
 
 Patchbay requires a Mac with Apple Silicon. Install it with Homebrew.

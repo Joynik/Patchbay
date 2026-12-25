@@ -11,7 +11,7 @@ import {
     Trash2,
     Unplug,
 } from "lucide-react";
-import { type FormEvent, lazy, Suspense, useId, useMemo, useState } from "react";
+import { type FormEvent, lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -25,6 +25,8 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { formText } from "@/lib/utils";
 
 import {
     type Action,
@@ -46,10 +48,12 @@ import type { Messages } from "../i18n";
 import { inputError } from "../i18n/errors";
 import type { Draft, Source } from "./catalog/registry";
 import { DiscoveredServers } from "./library/DiscoveredServers";
+import { parseEnvHeaders } from "./library/server-json";
 import { parseArguments, validArgument, validCommand } from "./library/server-validation";
 import { ServerCheckButton, useServerChecks } from "./library/ServerChecks";
-import { ServerFields } from "./library/ServerFields";
+import { type EditorDrafts, ServerFields } from "./library/ServerFields";
 import { ServerJsonPreview } from "./library/ServerJsonPreview";
+import { Workflows } from "./library/Workflows";
 
 import styles from "./library/deck.module.css";
 
@@ -77,13 +81,39 @@ export function Library({
         data.sections.catalog && (data.sections.github || data.sections.official);
     const catalogTrigger = useMemo(
         () => (
-            <Button type="button" variant="outline" disabled={busy}>
-                <Compass size={17} aria-hidden="true" /> {t.openCatalog}
+            <Button type="button" variant="outline" disabled={busy} aria-label={t.openCatalog}>
+                <Compass size={17} aria-hidden="true" />
+                <span className={styles.full}>{t.openCatalog}</span>
+                <span className={styles.short}>{t.catalogShort}</span>
             </Button>
         ),
-        [busy, t.openCatalog],
+        [busy, t.openCatalog, t.catalogShort],
     );
     const [server, setServer] = useState<Server | null>(null);
+    const [drafts] = useState<EditorDrafts>(() => new Map());
+    useEffect(() => {
+        const ids = new Set(data.servers.map((item) => item.id));
+        for (const id of drafts.keys()) {
+            if (!ids.has(id)) {
+                drafts.delete(id);
+            }
+        }
+    }, [data.servers, drafts]);
+    function editServer(item: Server) {
+        if (!drafts.has(item.id)) {
+            drafts.set(item.id, new Map());
+        }
+        setServer(item);
+        setConnectionAgent("");
+        setVisitedScopes([""]);
+        setDialog("edit");
+    }
+    function dismiss() {
+        if (dialog === "edit" && server) {
+            drafts.delete(server.id);
+        }
+        setDialog(null);
+    }
     const connectionScopeId = useId();
     const [connectionAgent, setConnectionAgent] = useState("");
     const [visitedScopes, setVisitedScopes] = useState([""]);
@@ -133,12 +163,11 @@ export function Library({
         void act(action);
     }
     const agents = data.agents.filter((agent) => agent.enabled);
-    const byName = new Intl.Collator(data.locale, { sensitivity: "base", numeric: true });
-    // eslint-disable-next-line unicorn/no-array-sort -- toSorted is outside the current TypeScript target.
-    const servers = [...data.servers].sort((first, second) =>
-        byName.compare(first.name, second.name),
-    );
-
+    const servers = useMemo(() => {
+        const byName = new Intl.Collator(data.locale, { sensitivity: "base", numeric: true });
+        // eslint-disable-next-line unicorn/no-array-sort -- toSorted is outside the current TypeScript target.
+        return [...data.servers].sort((first, second) => byName.compare(first.name, second.name));
+    }, [data.servers, data.locale]);
     const searchId = useId();
     const [cards, setCards] = useState(() => localStorage.getItem("patchbay.mcpView") === "cards");
     function selectView(next: boolean) {
@@ -175,7 +204,7 @@ export function Library({
             return;
         }
         const fields = new FormData(form);
-        const field = (key: string) => String(fields.get(key) ?? "");
+        const field = (key: string) => formText(fields, key);
         let action: Action;
         if (confirmation && server) {
             action = { type: dialog, server: server.id };
@@ -205,7 +234,7 @@ export function Library({
                           type: transport,
                           url: field("url").trim(),
                           ...(transport === "http" && headers
-                              ? { headers: JSON.parse(headers) }
+                              ? { headers: parseEnvHeaders(JSON.parse(headers)) }
                               : {}),
                       }
                     : {
@@ -239,6 +268,9 @@ export function Library({
                       };
         }
         if (await act(action)) {
+            if (dialog === "edit" && server) {
+                drafts.get(server.id)?.delete(connectionAgent);
+            }
             if (dialog === "add" || dialog === "edit") {
                 setServerQuery("");
             }
@@ -253,7 +285,14 @@ export function Library({
                     <h2 id="managed-servers" className="section-heading">
                         {t.managedServers}
                     </h2>
-                    <div className="actions flex-wrap whitespace-nowrap">
+                    <div className={`actions flex-wrap whitespace-nowrap ${styles.toolbar}`}>
+                        <Workflows
+                            data={data}
+                            t={t}
+                            busy={busy || checks.busy}
+                            act={act}
+                            check={checks.check}
+                        />
                         <Button
                             type="button"
                             variant="outline"
@@ -296,6 +335,7 @@ export function Library({
                         )}
                         <Button
                             variant="default"
+                            aria-label={t.add}
                             disabled={busy}
                             onClick={() => {
                                 setCatalogDraft(undefined);
@@ -304,12 +344,16 @@ export function Library({
                             }}
                         >
                             <Plus size={17} />
-                            {t.add}
+                            <span className={styles.full}>{t.add}</span>
+                            <span className={styles.short}>{t.addShort}</span>
                         </Button>
                     </div>
                 </div>
                 {data.servers.length === 0 ? (
-                    <div className="panel empty">{t.empty}</div>
+                    <EmptyState
+                        message={t.empty}
+                        hint={catalogAvailable ? t.emptyCatalogHint : t.emptyManualHint}
+                    />
                 ) : (
                     <Card className={cards ? styles.deck : styles.list}>
                         <div className="server-filter">
@@ -491,12 +535,7 @@ export function Library({
                                                             disabled={busy}
 
                                                             aria-label={t.edit}
-                                                            onClick={() => {
-                                                                setServer(item);
-                                                                setConnectionAgent("");
-                                                                setVisitedScopes([""]);
-                                                                setDialog("edit");
-                                                            }}
+                                                            onClick={() => editServer(item)}
                                                         >
                                                             <Pencil size={15} />
                                                         </Button>
@@ -535,9 +574,7 @@ export function Library({
                                     ))}
                                 </TableBody>
                             </Table>
-                            {visibleServers.length === 0 && (
-                                <p className="empty muted">{t.catalogEmpty}</p>
-                            )}
+                            {visibleServers.length === 0 && <EmptyState message={t.catalogEmpty} />}
                         </div>
                     </Card>
                 )}
@@ -549,12 +586,48 @@ export function Library({
                 closeLabel={t.close}
             >
                 <output className="block mt-4">{checks.summary}</output>
+                {checks.single && (
+                    <div className="stack mt-3">
+                        <p className="muted">
+                            {data.agents.find((a) => a.id === checks.agent)?.name ?? t.default} ·{" "}
+                            {transportLabel(connectionFor(checks.single, checks.agent ?? "").type)}
+                            {checks.details[0]?.ms !== undefined &&
+                                " · " + checks.details[0].ms + " ms"}
+                        </p>
+                        <div className="actions flex-wrap">
+                            {data.agents
+                                .filter(
+                                    (a) =>
+                                        checks.single?.agents.includes(a.id) ||
+                                        checks.single?.agent_connections?.[a.id],
+                                )
+                                .map((a) => (
+                                    <Button
+                                        key={a.id}
+                                        variant="outline"
+                                        disabled={checks.busy}
+                                        onClick={() => {
+                                            if (checks.single) {
+                                                void checks.check([checks.single], false, a.id);
+                                            }
+                                        }}
+                                    >
+                                        {a.name} ·{" "}
+                                        {transportLabel(connectionFor(checks.single!, a.id).type)}
+                                    </Button>
+                                ))}
+                        </div>
+                    </div>
+                )}
                 {checks.bulk && (
                     <ul className="probe-results mt-4">
-                        {checks.details.map(({ id, name, message }) => (
+                        {checks.details.map(({ id, name, message, ms }) => (
                             <li key={id}>
                                 <strong>{name}</strong>
-                                <span>{message}</span>
+                                <span>
+                                    {message}
+                                    {ms !== undefined && " · " + ms + " ms"}
+                                </span>
                             </li>
                         ))}
                     </ul>
@@ -601,19 +674,14 @@ export function Library({
                 t={t}
                 busy={busy}
                 act={act}
-                editServer={(item) => {
-                    setServer(item);
-                    setConnectionAgent("");
-                    setVisitedScopes([""]);
-                    setDialog("edit");
-                }}
+                editServer={editServer}
             />
             <Modal
                 wide={!confirmation}
                 open={dialog !== null}
                 setOpen={(open) => {
                     if (!open) {
-                        setDialog(null);
+                        dismiss();
                     }
                 }}
                 closeLabel={t.close}
@@ -655,6 +723,8 @@ export function Library({
                                 disabled={scope !== connectionAgent}
                             >
                                 <ServerFields
+                                    drafts={drafts.get(server.id)}
+                                    scope={scope}
                                     connectionOnly={!!scope}
                                     t={t}
                                     busy={busy}
@@ -690,6 +760,7 @@ export function Library({
                                                 connection: null,
                                             })
                                         ) {
+                                            drafts.get(server.id)?.delete(connectionAgent);
                                             setDialog(null);
                                         }
                                     }}
@@ -697,7 +768,7 @@ export function Library({
                                     {t.defaultConnection}
                                 </Button>
                             )}
-                        <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                        <Button type="button" variant="outline" onClick={dismiss}>
                             {t.cancel}
                         </Button>
                         <Button

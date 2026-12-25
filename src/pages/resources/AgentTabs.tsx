@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import type { Agent } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
@@ -19,7 +20,7 @@ export function AgentTabs({
 }) {
     const [visited, setVisited] = useState<string[]>([]);
     if (!agents.length) {
-        return <p className="muted">{t.resourceNoAgents}</p>;
+        return <EmptyState message={t.resourceNoAgents} />;
     }
     return (
         <Tabs

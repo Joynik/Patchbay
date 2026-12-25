@@ -1,6 +1,6 @@
 [package]
 name = "patchbay"
-version = "0.15.1"
+version = "0.16.0"
 edition = "2024"
 
 [package.metadata.cargo-machete]
@@ -23,6 +23,9 @@ url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 yaml-edit = { version = "0.3.6", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["process"] }
 
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }

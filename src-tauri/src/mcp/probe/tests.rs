@@ -220,3 +220,37 @@ fn probes_http_json_and_sse_and_reports_authorization() {
     fixture.join().unwrap();
     assert_eq!(result, Err(ProbeError::Unauthorized));
 }
+
+#[test]
+fn audit_grandchild() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("launcher");
+    let marker = dir.path().join("marker");
+    std::fs::write(
+        &script,
+        format!(
+            r#"read -r init
+( /bin/sleep 0.35; echo alive > "$1" ) </dev/null >/dev/null 2>&1 &
+printf '%s\n' '{}'
+read -r notified
+wait
+"#,
+            reply("2025-11-25")
+        ),
+    )
+    .unwrap();
+    tauri::async_runtime::block_on(async {
+        check(&Connection::Stdio {
+            command: "/bin/sh".into(),
+            args: vec![script.display().to_string(), marker.display().to_string()],
+        })
+        .await
+        .unwrap();
+    });
+    assert!(!marker.exists());
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    assert!(
+        !marker.exists(),
+        "Descendant of launcher was still running after check returned"
+    );
+}

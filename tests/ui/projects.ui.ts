@@ -442,11 +442,11 @@ test("review: returning during a save uses the new rules revision", async ({ pag
         return finish;
     });
     await page.evaluate(() => {
-        const api = Reflect.get(window, "__TAURI_INTERNALS__");
+        const api = window["__TAURI_INTERNALS__"];
         const invoke = api.invoke;
         api.invoke = async (name: string, args: unknown) => {
             if (name === "save_rules") {
-                await Reflect.get(window, "holdSave")();
+                await window.holdSave();
             }
             return invoke(name, args);
         };

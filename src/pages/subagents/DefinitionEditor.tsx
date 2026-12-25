@@ -5,6 +5,7 @@ import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { Textarea } from "@/components/shadcn/textarea";
+import { formText } from "@/lib/utils";
 
 import type { SubagentDefinition, SubagentSettings } from "../../app/subagents";
 import { AgentIcon } from "../../components/ui/AgentIcon";
@@ -95,7 +96,7 @@ export function DefinitionEditor({
                 onSubmit={async (event) => {
                     event.preventDefault();
                     const form = new FormData(event.currentTarget);
-                    const field = (key: string) => String(form.get(key) ?? "").trim();
+                    const field = (key: string) => formText(form, key).trim();
                     if (
                         await save({
                             id: field("id"),
@@ -162,7 +163,7 @@ export function DefinitionEditor({
                 </div>
                 {agents.length > 0 && (
                     <section className="stack">
-                        <h3>{t.subagentAgentSettings}</h3>
+                        <h3 className="section-heading">{t.subagentAgentSettings}</h3>
                         <Tabs value={active} onValueChange={setProfile}>
                             <TabsList
                                 className="server-editor-tabs subagent-tabs"

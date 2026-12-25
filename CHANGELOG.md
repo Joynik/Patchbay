@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## 0.16.0 — 2026-12-25
+
+### Added
+
+- Review file changes, undo recent operations, save profiles and resolve MCP conflicts per agent.
+- Test or assign a selection of servers, move assignments and check agent-specific connections.
+
+### Changed
+
+- Parse each MCP configuration once per refresh. Run desktop synchronization in the background.
+- Update appearance and section settings without rescanning agent files.
+
+### Fixed
+
+- Match the native title bar to the selected theme. Keep recovery actions visible in long error
+  lists and wrap missing folder messages and configuration filenames in agent cards.
+- Fit eight agent switches in a single MCP table row at the default window size.
+- Keep MCP actions, subagent tabs and change confirmations accessible in small windows.
+- Restore keyboard focus after cancellation and align agent names, headings and empty states.
+- Protect unmanaged and shared project MCP entries and prevent local subagent writes to global
+  files.
+- Preserve Codex comments, Antigravity permissions and unsaved connection edits in other scopes.
+- Count active project subagents independently and reject oversized generated files before writing.
+- Terminate child processes left by local MCP checks and discard obsolete check results.
+
 ## 0.15.1 — 2026-12-25
 
 ### Fixed

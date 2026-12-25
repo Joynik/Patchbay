@@ -7,7 +7,7 @@ fn file(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.is_file() => Err("Expected a regular configuration file".into()),
         Ok(_) => storage::read(path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => storage::read(path),
         Err(error) => Err(error.to_string()),
     }
 }

@@ -10,6 +10,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import type { Action, Agent, Connection, Server } from "../../app/api";
 import { AgentIcon } from "../../components/ui/AgentIcon";
@@ -126,7 +127,7 @@ export function DiscoveredServers({
                     {t.found}
                 </h2>
                 {groups.size === 0 ? (
-                    <p className="panel muted">{t.noDiscoveries}</p>
+                    <EmptyState message={t.noDiscoveries} />
                 ) : (
                     <div className="table-frame">
                         <Table className="discovered-table">

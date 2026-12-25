@@ -1,0 +1,18 @@
+[
+    ["bb", { "type": "http", "url": "https://remote.test/mcp" }, true],
+    ["bb", { "type": "http", "url": "http://127.1:5000" }, false],
+    ["bb", { "type": "http", "url": "http://[::ffff:127.0.0.1]" }, false],
+    ["bb", { "type": "http", "url": "https://a.localhost." }, false],
+    [
+        "bb",
+        {
+            "type": "http",
+            "url": "https://remote.test/mcp",
+            "headers": { "Key": { "env": "SECRET" } }
+        },
+        false
+    ],
+    ["codex", { "type": "sse", "url": "https://remote.test/events" }, false],
+    ["pi", { "type": "http", "url": "https://remote.test/mcp", "headers": {} }, true],
+    ["claude_code", { "type": "sse", "url": "https://remote.test/events" }, true]
+]

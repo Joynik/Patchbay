@@ -22,6 +22,7 @@ export function ErrorDialog({
     return (
         <Modal
             open
+            className="review-dialog"
             showCloseIcon={false}
             title={title ?? t.errorTitle}
             closeLabel={t.close}
@@ -31,17 +32,15 @@ export function ErrorDialog({
                 }
             }}
         >
-            <div className="stack mt-4">
-                <div role="alert" className="error error-notice">
-                    <CircleAlert size={18} aria-hidden />
-                    <div>{children}</div>
-                </div>
-                <div className="actions">
-                    {action}
-                    <Button type="button" variant="outline" onClick={close}>
-                        {t.close}
-                    </Button>
-                </div>
+            <div role="alert" className="error error-notice review-content">
+                <CircleAlert size={18} aria-hidden />
+                <div>{children}</div>
+            </div>
+            <div className="actions">
+                {action}
+                <Button type="button" variant="outline" onClick={close}>
+                    {t.close}
+                </Button>
             </div>
         </Modal>
     );

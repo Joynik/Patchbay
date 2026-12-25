@@ -1,5 +1,5 @@
 import { Braces, Plus, Trash2 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
@@ -19,7 +19,23 @@ const transports: [string, string][] = [
     ["sse", "SSE"],
 ];
 
+export type EditorDraft = {
+    transport: string;
+    command: string;
+    args: string;
+    url: string;
+    serverTitle: string;
+    headerRows: { id: number; name: string; env: string }[];
+    mode: string;
+    json?: string;
+    invalidJson: boolean;
+    homepage: string;
+    documentation: string;
+};
+export type EditorDrafts = Map<string, Map<string, EditorDraft>>;
 export function ServerFields({
+    drafts,
+    scope = "",
     t,
     busy,
     editing,
@@ -27,6 +43,8 @@ export function ServerFields({
     onError,
     server,
 }: {
+    drafts?: Map<string, EditorDraft>;
+    scope?: string;
     t: Messages;
     busy: boolean;
     editing: boolean;
@@ -38,23 +56,81 @@ export function ServerFields({
     const keyId = useId();
     const jsonId = useId();
     const connection = server?.connection;
+    const [draft] = useState(() => drafts?.get(scope));
+    const [homepage, setHomepage] = useState(draft?.homepage ?? server?.homepage ?? "");
+    const [documentation, setDocumentation] = useState(
+        draft?.documentation ?? server?.documentation ?? "",
+    );
     const [key, setKey] = useState(server?.key ?? "");
-    const [serverTitle, setServerTitle] = useState(server?.name ?? "");
-    const [transport, setTransport] = useState<string>(connection?.type ?? "stdio");
-    const [command, setCommand] = useState(connection?.type === "stdio" ? connection.command : "");
+    const [serverTitle, setServerTitle] = useState(draft?.serverTitle ?? server?.name ?? "");
+    const [transport, setTransport] = useState<string>(
+        draft?.transport ?? connection?.type ?? "stdio",
+    );
+    const [command, setCommand] = useState(
+        draft?.command ?? (connection?.type === "stdio" ? connection.command : ""),
+    );
     const [args, setArgs] = useState(
-        connection?.type === "stdio" ? connection.args.join("\n") : "",
+        draft?.args ?? (connection?.type === "stdio" ? connection.args.join("\n") : ""),
     );
-    const [url, setUrl] = useState(connection && connection.type !== "stdio" ? connection.url : "");
-    const [headerRows, setHeaderRows] = useState(() =>
-        Object.entries(connection?.type === "http" ? (connection.headers ?? {}) : {}).map(
-            ([name, { env }], id) => ({ name, env, id }),
-        ),
+    const [url, setUrl] = useState(
+        draft?.url ?? (connection && connection.type !== "stdio" ? connection.url : ""),
     );
-    const nextHeaderId = useRef(headerRows.length);
-    const [mode, setMode] = useState("fields");
-    const [json, setJson] = useState<string>();
-    const [invalidJson, setInvalidJson] = useState(false);
+    const [headerRows, setHeaderRows] = useState(
+        () =>
+            draft?.headerRows ??
+            Object.entries(connection?.type === "http" ? (connection.headers ?? {}) : {}).map(
+                ([name, { env }], id) => ({ name, env, id }),
+            ),
+    );
+    const nextHeaderId = useRef(Math.max(0, ...headerRows.map((row) => row.id + 1)));
+    const [mode, setMode] = useState(draft?.mode ?? "fields");
+    const [json, setJson] = useState<string | undefined>(draft?.json);
+    const [invalidJson, setInvalidJson] = useState(draft?.invalidJson ?? false);
+    const original = useRef<EditorDraft | undefined>(undefined);
+    useEffect(() => {
+        if (!drafts) {
+            return;
+        }
+        const next = {
+            transport,
+            command,
+            args,
+            url,
+            serverTitle,
+            headerRows,
+            mode,
+            json,
+            invalidJson,
+            homepage,
+            documentation,
+        };
+        original.current ??= next;
+        if (
+            draft ||
+            Object.entries(next).some(
+                ([field, v]) => field !== "mode" && Reflect.get(original.current!, field) !== v,
+            )
+        ) {
+            drafts.set(scope, next);
+        } else {
+            drafts.delete(scope);
+        }
+    }, [
+        draft,
+        drafts,
+        scope,
+        transport,
+        command,
+        args,
+        url,
+        serverTitle,
+        headerRows,
+        mode,
+        json,
+        invalidJson,
+        homepage,
+        documentation,
+    ]);
     const [source, setSource] = useState("");
     const [invalidImport, setInvalidImport] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
@@ -167,14 +243,20 @@ export function ServerFields({
                     <div className="server-field-row">
                         <label className="field">
                             {t.homepage}
-                            <Input name="homepage" type="url" defaultValue={server?.homepage} />
+                            <Input
+                                name="homepage"
+                                type="url"
+                                value={homepage}
+                                onChange={(event) => setHomepage(event.target.value)}
+                            />
                         </label>
                         <label className="field">
                             {t.documentation}
                             <Input
                                 name="documentation"
                                 type="url"
-                                defaultValue={server?.documentation}
+                                value={documentation}
+                                onChange={(event) => setDocumentation(event.target.value)}
                             />
                         </label>
                     </div>

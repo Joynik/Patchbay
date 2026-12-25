@@ -5,6 +5,16 @@ use yaml_edit::Mapping;
 
 pub struct Hermes;
 
+fn parse(source: &str) -> Result<(yaml_edit::YamlFile, Mapping), String> {
+    let file = yaml::document(source, "{}\n")?;
+    let root = file
+        .documents()
+        .next()
+        .and_then(|doc| doc.as_mapping())
+        .ok_or("Expected a Hermes configuration mapping")?;
+    Ok((file, root))
+}
+
 impl Adapter for Hermes {
     fn header_template(&self) -> Option<&'static super::HeaderTemplate> {
         super::header_template("hermes")
@@ -14,23 +24,13 @@ impl Adapter for Hermes {
     }
 
     fn read(&self, source: &str) -> Result<Entries, String> {
-        let file = yaml::document(source, "{}\n")?;
-        let root = file
-            .documents()
-            .next()
-            .and_then(|doc| doc.as_mapping())
-            .ok_or("Expected a Hermes configuration mapping")?;
+        let (_file, root) = parse(source)?;
         yaml::child(&root, "mcp_servers")?
             .map_or_else(|| Ok(Entries::new()), |servers| yaml::entries(&servers))
     }
 
     fn update(&self, source: &str, key: &str, value: Option<Value>) -> Result<String, String> {
-        let file = yaml::document(source, "{}\n")?;
-        let root = file
-            .documents()
-            .next()
-            .and_then(|doc| doc.as_mapping())
-            .ok_or("Expected a Hermes configuration mapping")?;
+        let (file, root) = parse(source)?;
         if value.is_some() && yaml::child(&root, "mcp_servers")?.is_none() {
             if root.get("<<").is_some() {
                 return Err("Cannot create mcp_servers over inherited YAML settings".into());

@@ -1,3 +1,5 @@
+import { isRecord } from "@/lib/utils";
+
 import type { Connection, Server } from "../../app/api";
 import { validServerName } from "../library/server-validation";
 import { type InstallOption, installOptions } from "./install-options";
@@ -68,6 +70,21 @@ export function draftFor(
     };
 }
 
+function isRelease(value: unknown): value is Release {
+    return (
+        isRecord(value) &&
+        typeof value.name === "string" &&
+        (value.title === undefined || typeof value.title === "string") &&
+        (value.description === undefined || typeof value.description === "string") &&
+        [value.packages, value.remotes].every(
+            (items) =>
+                items === undefined ||
+                items === null ||
+                (Array.isArray(items) && items.every(isRecord)),
+        )
+    );
+}
+
 export async function registryPage(
     source: Source,
     query: string,
@@ -96,19 +113,27 @@ export async function registryPage(
     if (!response.ok) {
         throw new Error(String(response.status));
     }
-    const { servers, metadata } = (await response.json()) as {
-        servers: (Release | { server: Release; _meta?: Metadata })[];
-        metadata?: {
-            nextCursor?: string;
-            next_cursor?: string;
-            totalPages?: number;
-            total_pages?: number;
-        };
-    };
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.servers)) {
+        throw new Error("Invalid catalog response");
+    }
+    const servers: unknown[] = payload.servers;
+    const metadata = isRecord(payload.metadata) ? payload.metadata : {};
+    const next = metadata.nextCursor ?? metadata.next_cursor;
+    const pages = metadata.totalPages ?? metadata.total_pages;
     const entries = servers.flatMap((result): Entry[] => {
+        if (!isRecord(result)) {
+            return [];
+        }
         const record = "server" in result ? result.server : result;
-        const status =
-            result["_meta"]?.["io.modelcontextprotocol.registry/official"]?.status ?? record.status;
+        if (!isRelease(record)) {
+            return [];
+        }
+        const meta = isRecord(result["_meta"]) ? result["_meta"] : {};
+        const official = meta["io.modelcontextprotocol.registry/official"];
+        const publisher = meta["io.modelcontextprotocol.registry/publisher-provided"];
+        const github = isRecord(publisher) ? publisher.github : null;
+        const status = (isRecord(official) ? official.status : undefined) ?? record.status;
         if (!record.name || (status && status !== "active")) {
             return [];
         }
@@ -119,16 +144,18 @@ export async function registryPage(
                 title: record.title || record.name,
                 description: record.description ?? "",
                 repository: githubRepository(record.repository?.url),
-                stars: result["_meta"]?.["io.modelcontextprotocol.registry/publisher-provided"]
-                    ?.github?.stargazer_count,
+                stars:
+                    isRecord(github) && typeof github.stargazer_count === "number"
+                        ? github.stargazer_count
+                        : undefined,
                 options: installOptions(record),
             },
         ];
     });
     return {
         entries,
-        cursor: metadata?.nextCursor ?? metadata?.next_cursor ?? "",
-        totalPages: metadata?.totalPages ?? metadata?.total_pages,
+        cursor: typeof next === "string" ? next : "",
+        totalPages: typeof pages === "number" ? pages : undefined,
     };
 }
 
@@ -178,6 +205,8 @@ export async function fetchStars(repository: string, signal: AbortSignal) {
     if (!response.ok) {
         return undefined;
     }
-    const metadata: { stargazers_count?: number } = await response.json();
-    return metadata.stargazers_count;
+    const metadata: unknown = await response.json();
+    return isRecord(metadata) && typeof metadata.stargazers_count === "number"
+        ? metadata.stargazers_count
+        : undefined;
 }

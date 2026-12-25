@@ -644,9 +644,18 @@ test("restores appearance and language from saved settings after reload", async 
     await page.getByRole("option", { name: "Українська" }).click();
     await expect(page.getByRole("heading", { name: "Налаштування" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Версія" })).toBeVisible();
-    const { version } = JSON.parse(
+    const metadata: unknown = JSON.parse(
         readFileSync(new URL("../../src-tauri/tauri.conf.json", import.meta.url), "utf8"),
     );
+    if (
+        !metadata ||
+        typeof metadata !== "object" ||
+        !("version" in metadata) ||
+        typeof metadata.version !== "string"
+    ) {
+        throw new Error("Missing app version");
+    }
+    const { version } = metadata;
     await expect(page.getByText(version, { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { name: "Огляд" })).toBeVisible();

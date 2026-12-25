@@ -65,7 +65,12 @@ impl Adapter for Codex {
         match value {
             Some(value) => {
                 let entry = ser::to_document(&value).map_err(|error| error.to_string())?;
-                table.insert(key, Item::Table(entry.into_table()));
+                let entry = entry.into_table();
+                if let Some(old) = table.get_mut(key).and_then(Item::as_table_mut) {
+                    merge_table(old, entry);
+                } else {
+                    table.insert(key, Item::Table(entry));
+                }
             }
             None => {
                 // toml_edit attaches preceding comments to the removed table.
@@ -79,5 +84,27 @@ impl Adapter for Codex {
             }
         }
         Ok(document.to_string())
+    }
+}
+
+// Keep key positions, comments and the spelling of unchanged fields.
+fn merge_table(old: &mut Table, new: Table) {
+    old.retain(|key, _| new.contains_key(key));
+    for (key, mut next) in new {
+        if let Some(current) = old.get_mut(&key) {
+            if let (Some(left), Some(right)) = (current.as_table_mut(), next.as_table()) {
+                merge_table(left, right.clone());
+                continue;
+            }
+            if let (Some(before), Some(after)) = (current.as_value(), next.as_value_mut()) {
+                if before.to_string().trim() == after.to_string().trim() {
+                    continue;
+                }
+                *after.decor_mut() = before.decor().clone();
+            }
+            *current = next;
+        } else {
+            old.insert(&key, next);
+        }
     }
 }

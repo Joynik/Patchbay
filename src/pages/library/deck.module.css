@@ -1,5 +1,26 @@
 .library {
     min-width: 0;
+    container-type: inline-size;
+}
+.short {
+    display: none;
+}
+@container (max-width: 49rem) {
+    .library .toolbar {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+    }
+    .toolbar button {
+        padding-inline: 9px;
+    }
+    .toolbar button[data-variant="outline"] svg,
+    .full {
+        display: none;
+    }
+    .short {
+        display: inline;
+    }
 }
 .views {
     display: flex;
@@ -241,9 +262,6 @@
     content: none;
 }
 
-.list :global(.managed-table) {
-    min-width: 555px;
-}
 .list :is(thead, tbody) {
     display: grid;
 }
@@ -324,6 +342,9 @@
 .list :global(.agent-assignments) {
     gap: 7px;
 }
+.list :global(.agent-assignments):has(> :nth-child(8)) {
+    gap: var(--space-2);
+}
 .list tbody td:nth-child(5) {
     display: flex;
     justify-content: center;
@@ -360,8 +381,39 @@
         padding: 6px;
     }
 }
-@container (max-width: 555px) {
-    .list :global(.table-frame) {
-        overflow-x: auto;
+@container (max-width: 580px) {
+    .list tr {
+        grid-template-columns: minmax(0, 1fr) 151px 50px 114px;
+    }
+    .list tbody tr {
+        grid-template-rows: auto auto auto;
+    }
+    .list :global(.managed-table) thead th:nth-child(2) {
+        grid-area: 1/1;
+    }
+    .list :global(.managed-table) thead th:nth-child(3) {
+        grid-area: 2/1;
+        padding-left: 44px;
+        text-align: start;
+    }
+    .list :global(.managed-table) tbody td:nth-child(3) {
+        grid-area: 3/1;
+        padding-left: 44px;
+        justify-content: start;
+    }
+    .list :global(.managed-table) tbody td:nth-child(n + 4) {
+        grid-row: 1/4;
+    }
+    .list tbody td:nth-child(3)::after {
+        display: none;
+    }
+    .list :global(.managed-table) td [data-transport] {
+        color: var(--display-accent);
+        font-size: 0.85rem;
+    }
+    .list :global(.managed-table) tbody td:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }

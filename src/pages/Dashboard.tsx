@@ -112,11 +112,12 @@ export function Dashboard({ data, t }: { data: Snapshot; t: Messages }) {
     const activeByAgent = new Map<string, { global: number; local: number }>();
     const projects = new Set(data.projects.map((project) => project.id));
     for (const entry of subagents) {
-        if (!entry.enabled) {
-            continue;
-        }
         for (const { active, target } of entry.assignments) {
-            if (!active || (target.project !== null && !projects.has(target.project))) {
+            if (
+                !active ||
+                (!entry.enabled && target.project === null) ||
+                (target.project !== null && !projects.has(target.project))
+            ) {
                 continue;
             }
             const counts = activeByAgent.get(target.agent) ?? { global: 0, local: 0 };

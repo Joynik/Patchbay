@@ -7,7 +7,23 @@ use std::{
     path::Path,
 };
 
-pub fn read(path: &Path) -> Result<Option<String>, String> {
+pub mod plan;
+pub use plan::read;
+
+pub fn ensure_folder(path: &Path) -> Result<(), String> {
+    if plan::staging() {
+        return Ok(());
+    }
+    fs::create_dir_all(path).map_err(|e| e.to_string())
+}
+pub fn remove(path: &Path) -> Result<(), String> {
+    if plan::staging() {
+        return plan::write(path, None, false);
+    }
+    fs::remove_file(path).map_err(|e| e.to_string())
+}
+
+fn read_disk(path: &Path) -> Result<Option<String>, String> {
     match fs::read_to_string(path) {
         Ok(content) => Ok(Some(content)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -43,6 +59,9 @@ pub fn create_json_if_missing(path: &Path, value: &impl Serialize) -> Result<(),
 }
 
 pub fn create_new(path: &Path, content: &str) -> Result<(), String> {
+    if plan::staging() {
+        return plan::write(path, Some(content), true);
+    }
     write_temp(path, content, false)?
         .persist_noclobber(path)
         .map_err(|error| error.to_string())?;
@@ -50,9 +69,20 @@ pub fn create_new(path: &Path, content: &str) -> Result<(), String> {
 }
 
 pub fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
-    write_temp(path, content, true)?
-        .persist(path)
-        .map_err(|error| error.to_string())?;
+    if plan::staging() {
+        return plan::write(path, Some(content), false);
+    }
+    replace_checked(path, content, || Ok(()))
+}
+
+fn replace_checked(
+    path: &Path,
+    content: &str,
+    verify: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let file = write_temp(path, content, true)?;
+    verify()?;
+    file.persist(path).map_err(|error| error.to_string())?;
     Ok(())
 }
 

@@ -18,6 +18,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import {
     type Action,
@@ -72,7 +73,7 @@ export function ProjectServers({
             </div>
             <h3 className="section-heading">{t.projectLocalServers}</h3>
             {servers.length === 0 ? (
-                <p className="panel muted">{t.empty}</p>
+                <EmptyState message={t.empty} />
             ) : (
                 <div className="table-frame resource-list">
                     <Table className="project-mcp-table">
@@ -105,6 +106,15 @@ export function ProjectServers({
                                                 <ProjectAssignment
                                                     key={agent.id}
                                                     locale={data.locale}
+                                                    shared={
+                                                        data.agents.find(
+                                                            (other) =>
+                                                                other.id ===
+                                                                project.agents[agent.id].servers[
+                                                                    server.id
+                                                                ]?.shared_with,
+                                                        )?.name
+                                                    }
                                                     {...{ agent, server, project, t, busy, act }}
                                                 />
                                             ))}
@@ -121,6 +131,7 @@ export function ProjectServers({
 }
 
 function ProjectAssignment({
+    shared,
     agent,
     server,
     project,
@@ -129,6 +140,7 @@ function ProjectAssignment({
     busy,
     act,
 }: {
+    shared?: string;
     agent: Agent;
     locale: string;
     server: Server;
@@ -157,6 +169,7 @@ function ProjectAssignment({
     const detail = translated && translated !== t.errorUnknown ? translated : undefined;
     const label =
         (configurationError ? backendError(configurationError, t, locale) : null) ??
+        (shared ? t.sharedWith.replace("{agent}", shared) : null) ??
         detail ??
         (state
             ? labels[state]
@@ -189,6 +202,7 @@ function ProjectAssignment({
                     disabled={
                         busy ||
                         Boolean(configurationError) ||
+                        (selected && !status.owned) ||
                         state === "global" ||
                         state === "conflict" ||
                         (!selected && (agentUnavailable || transportUnsupported))
@@ -212,6 +226,25 @@ function ProjectAssignment({
                 )}
                 {Badge && <Badge className="project-agent-badge" size={13} aria-hidden="true" />}
             </span>
+            {selected && !status.owned && !shared && state !== "duplicate" && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy || agentUnavailable || transportUnsupported}
+                    aria-label={t.manage + " · " + name}
+                    onClick={() =>
+                        void act({
+                            type: "project_assign",
+                            project: project.id,
+                            server: server.id,
+                            agent: agent.id,
+                            enabled: true,
+                        })
+                    }
+                >
+                    {t.manage}
+                </Button>
+            )}
             {state === "conflict" && status.owned && (
                 <Button
                     type="button"

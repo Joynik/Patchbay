@@ -3,6 +3,7 @@ mod templates;
 
 use super::*;
 
+const MAX_FILE_BYTES: usize = 1024 * 1024;
 const FILE: &str = "subagents.json";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -105,6 +106,12 @@ pub(super) struct Store {
 }
 
 impl Store {
+    pub(super) fn switches(&self) -> BTreeMap<String, bool> {
+        self.entries
+            .iter()
+            .map(|(id, entry)| (id.clone(), entry.enabled))
+            .collect()
+    }
     pub(super) fn load(config: &Path) -> Result<Self, String> {
         storage::load(&config.join(FILE))
     }
@@ -133,7 +140,7 @@ impl Store {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     Save {
@@ -204,13 +211,15 @@ struct Discovery {
 }
 
 #[tauri::command]
-pub fn preview_subagent(
-    workspace: tauri::State<'_, std::sync::Mutex<Workspace>>,
+pub async fn preview_subagent(
+    app: tauri::AppHandle,
     id: String,
     agent: String,
 ) -> Result<String, String> {
-    let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    workspace.preview_global_subagent(&id, agent)
+    crate::commands::background(app, "Subagent preview failed", move |workspace| {
+        workspace.preview_global_subagent(&id, agent)
+    })
+    .await
 }
 
 impl Workspace {
@@ -275,6 +284,15 @@ impl Workspace {
             return Err("Agent folder is unavailable".into());
         }
         let path = adapter.path(&root, target.project.is_some(), id);
+        if target.project.is_some() {
+            for other in &self.definitions {
+                if let Some(adapter) = adapters::get(&other.adapter)
+                    && let Some(folder) = self.folder(other)
+                {
+                    self.check_local_path(&path, &adapter.path(&folder, false, id))?;
+                }
+            }
+        }
         let mut part = root;
         for component in path
             .strip_prefix(&part)
@@ -301,6 +319,13 @@ impl Workspace {
     // Snapshots list global discoveries. Explicit operations recheck just their target.
     fn discover_in_scope(&self, scope: Option<&Target>) -> Vec<Discovery> {
         let mut result = Vec::new();
+        let managed: BTreeSet<_> = self
+            .subagents
+            .entries
+            .values()
+            .flat_map(|entry| &entry.assignments)
+            .filter_map(|assignment| assignment.applied.as_ref().map(|record| &record.path))
+            .collect();
         for definition in &self.definitions {
             if scope.is_some_and(|target| target.agent != definition.id) {
                 continue;
@@ -333,18 +358,7 @@ impl Workspace {
                 let Some(id) = path.file_stem().and_then(|value| value.to_str()) else {
                     continue;
                 };
-                if self
-                    .subagents
-                    .entries
-                    .values()
-                    .flat_map(|entry| &entry.assignments)
-                    .any(|assignment| {
-                        assignment
-                            .applied
-                            .as_ref()
-                            .is_some_and(|record| record.path == path)
-                    })
-                {
+                if managed.contains(&path) {
                     continue;
                 }
                 let Ok(Some(raw)) = read_file(&path) else {
@@ -696,6 +710,18 @@ impl Workspace {
                 continue;
             }
             let path = self.subagent_path(&target, id)?;
+            if target.project.is_none()
+                && self.projects.iter().any(|project| {
+                    self.definitions.iter().any(|other| {
+                        adapters::get(&other.adapter)
+                            .is_some_and(|a| a.path(&project.folder, true, id) == path)
+                    })
+                })
+            {
+                return Err(
+                    "Project configuration overlaps an agent's global configuration".into(),
+                );
+            }
             if !destinations.insert(path.clone()) {
                 return Err("Subagent file is already assigned to another scope".into());
             }
@@ -713,6 +739,9 @@ impl Workspace {
                     self.render_subagent(&target, entry, &assignment.options)
                 })
                 .transpose()?;
+            if after.as_ref().is_some_and(|raw| raw.len() > MAX_FILE_BYTES) {
+                return Err("Generated subagent file exceeds 1 MiB".into());
+            }
             if let Some(assignment) = entry.and_then(|entry| {
                 entry
                     .assignments
@@ -783,7 +812,7 @@ fn revision(raw: &str) -> String {
 
 fn read_file(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if !metadata.is_file() || metadata.len() > 1024 * 1024 => {
+        Ok(metadata) if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES as u64 => {
             Err("Invalid subagent file".into())
         }
         _ => storage::read(path),
@@ -824,14 +853,14 @@ impl FileChange {
             return Err("Subagent file changed outside Patchbay".into());
         }
         if let Some(content) = after {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            storage::ensure_folder(parent)?;
             if before.is_none() {
                 storage::create_new(&self.path, content)
             } else {
                 storage::atomic_write(&self.path, content)
             }
         } else {
-            fs::remove_file(&self.path).map_err(|error| error.to_string())
+            storage::remove(&self.path)
         }
     }
 }

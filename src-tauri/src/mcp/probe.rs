@@ -87,6 +87,17 @@ fn response(message: &Value) -> Result<Option<&str>, ProbeError> {
         .ok_or(ProbeError::Protocol)
 }
 
+// Dropping a launcher alone can leave its server running after a timeout.
+#[cfg(unix)]
+struct ProbeGroup(rustix::process::Pid);
+
+#[cfg(unix)]
+impl Drop for ProbeGroup {
+    fn drop(&mut self) {
+        let _ = rustix::process::kill_process_group(self.0, rustix::process::Signal::KILL);
+    }
+}
+
 async fn stdio(command: &str, args: &[String]) -> Result<(), ProbeError> {
     let mut process = Command::new(command);
     let mut paths = env::var_os("PATH")
@@ -96,6 +107,8 @@ async fn stdio(command: &str, args: &[String]) -> Result<(), ProbeError> {
     if let Ok(path) = env::join_paths(paths) {
         process.env("PATH", path);
     }
+    #[cfg(unix)]
+    process.process_group(0);
     let mut child = process
         .args(args)
         .stdin(Stdio::piped())
@@ -104,6 +117,14 @@ async fn stdio(command: &str, args: &[String]) -> Result<(), ProbeError> {
         .kill_on_drop(true)
         .spawn()
         .map_err(|_| ProbeError::Launch)?;
+    #[cfg(unix)]
+    let _group = ProbeGroup(
+        child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(rustix::process::Pid::from_raw)
+            .ok_or(ProbeError::Launch)?,
+    );
     let mut input = child.stdin.take().ok_or(ProbeError::Launch)?;
     let output = child.stdout.take().ok_or(ProbeError::Launch)?;
     let mut lines = BufReader::new(output.take(LIMIT as u64)).lines();

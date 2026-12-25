@@ -71,7 +71,7 @@ export function AssignmentEditor({
                     <summary>{t.subagentAgentSettings}</summary>
                     <TemplateFields agent={agent} value={settings} change={setSettings} t={t} />
                 </details>
-                <PermissionPicker {...{ permissions, setPermissions, tools, t, busy }} />
+                <PermissionPicker {...{ agent, permissions, setPermissions, tools, t, busy }} />
                 {agent === "oh_my_pi" && <p className="muted">{t.subagentOmpPermissions}</p>}
                 {Object.keys(tools).length === 0 && (
                     <p className="muted">{t.subagentPermissionsUnsupported}</p>

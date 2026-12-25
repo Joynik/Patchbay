@@ -171,6 +171,19 @@ fn ordered_fields<T>(fields: impl IntoIterator<Item = (String, T)>) -> Vec<(Stri
     fields
 }
 
+fn render_tools(
+    adapter: &Adapter,
+    definition: &Definition,
+    prompt: &str,
+    permissions: Option<&[String]>,
+) -> Result<String, String> {
+    let mut fields = fields(definition);
+    if let Some(permissions) = permissions {
+        fields.insert("tools".into(), json!(native_tools(adapter, permissions)?));
+    }
+    markdown(fields, prompt)
+}
+
 fn markdown(fields: Map<String, Value>, prompt: &str) -> Result<String, String> {
     // JSON values are valid YAML flow values. Quote strings to preserve literal content.
     let mut text = String::from("---\n");

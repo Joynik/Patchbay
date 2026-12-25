@@ -2342,10 +2342,11 @@ dependencies = [
 
 [[package]]
 name = "patchbay"
-version = "0.15.1"
+version = "0.16.0"
 dependencies = [
  "jsonc-parser",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

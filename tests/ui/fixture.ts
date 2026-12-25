@@ -9,6 +9,15 @@ import type {
     Server,
     Snapshot,
 } from "../../src/app/api";
+import { labels } from "../../src/i18n";
+
+declare global {
+    interface Window {
+        patchbayFixture: (command: string, args: unknown) => Promise<unknown>;
+        __TAURI_INTERNALS__: { invoke: (command: string, args: unknown) => Promise<unknown> };
+        holdSave: () => Promise<void>;
+    }
+}
 
 export const codex: Agent = {
     id: "codex",
@@ -36,6 +45,7 @@ type Reply = { action: Action; result: Partial<Snapshot> | Error };
 
 type Desktop = {
     shown: string[];
+    appearances: unknown[];
     chooseFolder: (folder: string) => void;
     nextSnapshot: (result: Partial<Snapshot>) => void;
     open: (initial?: Partial<Snapshot>) => Promise<void>;
@@ -56,6 +66,7 @@ export const test = base.extend<{ desktop: Desktop }>({
             result: unknown;
         }[] = [];
         const shown: string[] = [];
+        const appearances: unknown[] = [];
         let selectedFolder: string | undefined;
         let nextSnapshot: Partial<Snapshot> | undefined;
         const unexpected: unknown[] = [];
@@ -107,6 +118,10 @@ export const test = base.extend<{ desktop: Desktop }>({
                     shown.push(args?.background ?? "");
                     return null;
                 }
+                if (command === "set_window_appearance") {
+                    appearances.push(args);
+                    return null;
+                }
                 if (command === "agent_mcp_sections" && args?.agent) {
                     const sections = agentMcpSections.get(args.agent);
                     if (sections) {
@@ -133,6 +148,8 @@ export const test = base.extend<{ desktop: Desktop }>({
                         "read_hooks",
                         "edit_hooks",
                         "preview_subagent",
+                        "preview_change",
+                        "confirm_change",
                     ].includes(command)
                 ) {
                     if (
@@ -179,9 +196,11 @@ export const test = base.extend<{ desktop: Desktop }>({
             Object.defineProperty(window, "__TAURI_INTERNALS__", {
                 value: {
                     async invoke(command: string, args: unknown) {
-                        const fixture = Reflect.get(window, "patchbayFixture");
+                        const fixture = window.patchbayFixture;
                         const result = await fixture(command, args);
                         if (command === "probe_server" && result) {
+                            // Tauri returns the serialized ProbeError value to the caller.
+                            // eslint-disable-next-line @typescript-eslint/only-throw-error
                             throw result;
                         }
                         return result;
@@ -191,6 +210,7 @@ export const test = base.extend<{ desktop: Desktop }>({
         });
         await use({
             shown,
+            appearances,
             chooseFolder: (folder) => {
                 selectedFolder = folder;
             },
@@ -200,7 +220,7 @@ export const test = base.extend<{ desktop: Desktop }>({
             open: async (initial) => {
                 state = { ...state, ...initial };
                 await page.goto("/");
-                const refresh = state.locale === "ru" ? "Обновить" : "Refresh";
+                const refresh = labels(state.locale).refresh;
                 await expect(page.getByRole("button", { name: refresh })).toBeEnabled();
             },
             agentMcp: (agent, sections) => agentMcpSections.set(agent, sections),

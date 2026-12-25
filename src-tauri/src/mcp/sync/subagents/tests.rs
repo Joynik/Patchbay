@@ -881,3 +881,98 @@ fn review_release_changed_project_subagent_keeps_global_assignment() {
     assert_eq!(fs::read(global_file).unwrap(), before);
     assert_eq!(w.subagents.entries[&definition().id].assignments.len(), 1);
 }
+
+#[test]
+fn audit_large_subagent() {
+    let (_temp, mut w, file, _, target, _) = fixture();
+    let mut d = definition();
+    d.instructions = "a".repeat(1048576);
+    if w.change_subagents(Action::Save {
+        previous: None,
+        definition: d,
+    })
+    .is_err()
+    {
+        return;
+    }
+    if w.change_subagents(Action::Assign {
+        id: definition().id,
+        target,
+        options: Some(Options::default()),
+    })
+    .is_err()
+    {
+        return;
+    }
+    w.change_subagents(Action::Remove {
+        id: definition().id,
+    })
+    .unwrap();
+    assert!(!file.exists());
+}
+
+#[test]
+fn audit_scope_alias() {
+    let (_temp, mut w, _, local_file, global, local) = fixture();
+    let dir = local_file.parent().unwrap().parent().unwrap();
+    fs::create_dir_all(dir).unwrap();
+    w.local.agents.get_mut("claude_code").unwrap().folder = Some(dir.into());
+    let real_global = w.subagent_path(&global, &definition().id).unwrap();
+    assert_eq!(real_global, local_file);
+    w.change_subagents(Action::Save {
+        previous: None,
+        definition: definition(),
+    })
+    .unwrap();
+    let _ = w.change_subagents(Action::Assign {
+        id: definition().id,
+        target: local,
+        options: Some(Options::default()),
+    });
+    assert!(
+        !real_global.exists(),
+        "Project-only assignment wrote a global subagent"
+    );
+}
+
+#[test]
+fn profile_preserves_local_assignments_and_preview_creates_no_directories() {
+    use crate::mcp::sync::{Action as Change, workflows::ProfileMode};
+    let (_temp, mut w, global_file, local_file, global, local) = fixture();
+    storage::save(&w.config.join(SETTINGS_FILE), &w.local).unwrap();
+    w.change_subagents(Action::Save {
+        previous: None,
+        definition: definition(),
+    })
+    .unwrap();
+    let preview = w
+        .preview(Change::Subagents {
+            action: Action::Assign {
+                id: definition().id,
+                target: global,
+                options: Some(Options::default()),
+            },
+        })
+        .unwrap();
+    assert!(!global_file.parent().unwrap().exists());
+    w.confirm(&preview.id).unwrap();
+    assign(&mut w, local, Some(Options::default()));
+    let before = fs::read(&local_file).unwrap();
+    let profile = |mode| Change::Profile {
+        name: "Active".into(),
+        mode,
+    };
+    let save = w.preview(profile(ProfileMode::Save)).unwrap();
+    w.confirm(&save.id).unwrap();
+    w.change_subagents(Action::Enable {
+        id: definition().id,
+        enabled: false,
+    })
+    .unwrap();
+    assert!(!global_file.exists());
+    let preview = w.preview(profile(ProfileMode::Apply)).unwrap();
+    assert!(!global_file.exists());
+    w.confirm(&preview.id).unwrap();
+    assert!(global_file.is_file());
+    assert_eq!(fs::read(local_file).unwrap(), before);
+}

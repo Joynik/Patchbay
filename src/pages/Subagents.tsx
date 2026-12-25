@@ -10,6 +10,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 import type { SubagentDefinition, SubagentDiscovery, SubagentEntry } from "../app/subagents";
 import { HoverTooltip } from "../components/ui/HoverTooltip";
@@ -86,7 +87,7 @@ export function Subagents({ data, t, busy, act }: TableProps) {
             <SubagentTable {...{ data, t, busy, act }} edit={setEditing} remove={setRemoving} />
             <h2 className="section-heading subagent-discovery-heading">{t.subagentDiscovered}</h2>
             {discovered.length === 0 ? (
-                <p className="panel muted">{t.subagentNoDiscovered}</p>
+                <EmptyState message={t.subagentNoDiscovered} />
             ) : (
                 <div className="table-frame">
                     <Table>

@@ -2,8 +2,7 @@ use super::*;
 use crate::mcp::adapters::{cst_value, json_document, parse_options};
 use jsonc_parser::cst::CstRootNode;
 use serde_json::json;
-use std::{collections::BTreeSet, sync::Mutex};
-use tauri::State;
+use std::collections::BTreeSet;
 
 #[derive(Deserialize, Serialize)]
 struct Managed {
@@ -292,13 +291,8 @@ impl Workspace {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.to_string()),
             }
-            if self.hooks_path(agent, None).is_ok_and(|global| {
-                global == path
-                    || global
-                        .canonicalize()
-                        .is_ok_and(|global| path.canonicalize().is_ok_and(|local| local == global))
-            }) {
-                return Err("Project hooks share the global configuration path".into());
+            if let Ok(global) = self.hooks_path(agent, None) {
+                self.check_local_path(&path, &global)?;
             }
             Ok(path)
         } else {
@@ -856,32 +850,34 @@ fn edit_config(
 }
 
 #[tauri::command]
-pub fn read_hooks(
-    workspace: State<'_, Mutex<Workspace>>,
+pub async fn read_hooks(
+    app: tauri::AppHandle,
     agent: String,
     project: Option<String>,
 ) -> Result<HookView, String> {
-    let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let result = (|| {
-        let view = view(
-            workspace.hooks_path(&agent, project.as_deref())?,
-            &workspace.config.join("hooks.json"),
-        )?;
-        display_view(view, &workspace, project.as_deref())
-    })();
-    workspace.report_error("Hook configuration could not be read", result)
+    crate::commands::background(
+        app,
+        "Hook configuration could not be read",
+        move |workspace| {
+            let view = view(
+                workspace.hooks_path(&agent, project.as_deref())?,
+                &workspace.config.join("hooks.json"),
+            )?;
+            display_view(view, workspace, project.as_deref())
+        },
+    )
+    .await
 }
 
 #[tauri::command]
-pub fn edit_hooks(
-    workspace: State<'_, Mutex<Workspace>>,
+pub async fn edit_hooks(
+    app: tauri::AppHandle,
     agent: String,
     project: Option<String>,
     revision: String,
     action: Edit,
 ) -> Result<HookView, String> {
-    let workspace = workspace.lock().map_err(|error| error.to_string())?;
-    let result = (|| {
+    crate::commands::background(app, "Hook configuration change failed", move |workspace| {
         if let Edit::Save { event, group, .. } = &action {
             validate_handlers(&agent, event, group)?;
         }
@@ -892,9 +888,9 @@ pub fn edit_hooks(
             action,
             (agent == "pi").then_some(project.is_some()),
         )?;
-        display_view(view, &workspace, project.as_deref())
-    })();
-    workspace.report_error("Hook configuration change failed", result)
+        display_view(view, workspace, project.as_deref())
+    })
+    .await
 }
 
 #[cfg(test)]

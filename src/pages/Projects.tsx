@@ -11,6 +11,8 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/shadcn/table";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { formText } from "@/lib/utils";
 
 import {
     type Action,
@@ -306,7 +308,7 @@ export function Projects({
                 </Button>
             </div>
             {data.projects.length === 0 ? (
-                <p className="panel muted">{t.noProjects}</p>
+                <EmptyState message={t.noProjects} />
             ) : (
                 <div className="table-frame">
                     <Table>
@@ -423,8 +425,8 @@ export function Projects({
                                 await act({
                                     type: "save_project",
                                     id: editing?.id ?? null,
-                                    name: String(fields.get("name") ?? ""),
-                                    folder: String(fields.get("folder") ?? ""),
+                                    name: formText(fields, "name"),
+                                    folder: formText(fields, "folder"),
                                 })
                             ) {
                                 setEditing(undefined);

@@ -2344,3 +2344,248 @@ fn review_release_pi_hook_without_extension_preserves_agent_files() {
     w.remove_project(&id).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), "{ \"keep\": true }");
 }
+
+#[test]
+fn audit_comment_edit() {
+    let adapter = adapters::get("codex").unwrap();
+    let source =
+        "# user note\n[mcp_servers.tool]\ncommand='old' # local launcher\nargs=[]\nenabled=true\n";
+    let updated = adapter
+        .update(
+            source,
+            "tool",
+            Some(json!({"command":"new","args":[],"enabled":true})),
+        )
+        .unwrap();
+    assert!(updated.contains("# user note") && updated.contains("# local launcher"));
+}
+
+#[test]
+fn review_batch_preview_is_private_rechecks_files_and_undoes_exactly() {
+    let (_root, file, mut w) = fixture();
+    let original = "# preserve\nmodel = 'user'\n";
+    fs::write(&file, original).unwrap();
+    w.change(Action::Manage {
+        agent: "codex".into(),
+        enabled: true,
+    })
+    .unwrap();
+    for key in ["one", "two"] {
+        w.change(serde_json::from_value(json!({"type":"add","key":key,"name":key,"connection":{"type":"stdio","command":"private-token","args":[]}})).unwrap()).unwrap();
+    }
+    let batch = || {
+        serde_json::from_value(json!({"type":"batch","servers":w.library.servers.iter().map(|s|s.id.clone()).collect::<Vec<_>>(),"agent":"codex","enabled":true})).unwrap()
+    };
+    let actions = [batch(), batch()];
+    let before = saved_state(&w);
+    for (i, action) in actions.into_iter().enumerate() {
+        let preview = w.preview(action).unwrap();
+        assert!(
+            !serde_json::to_string(&preview)
+                .unwrap()
+                .contains("private-token")
+        );
+        assert_eq!(saved_state(&w), before);
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+        if i == 0 {
+            fs::write(&file, "# external").unwrap();
+            assert!(w.confirm(&preview.id).is_err());
+            assert_eq!(saved_state(&w), before);
+            assert_eq!(fs::read_to_string(&file).unwrap(), "# external");
+            fs::write(&file, original).unwrap();
+        } else {
+            let state = w.confirm(&preview.id).unwrap();
+            assert!(state.issues.is_empty());
+            let contents = fs::read_to_string(&file).unwrap();
+            assert!(contents.contains("one") && contents.contains("two"));
+            let undo = w.preview(Action::Undo { id: preview.id }).unwrap();
+            w.confirm(&undo.id).unwrap();
+            assert_eq!(saved_state(&w), before);
+            assert_eq!(fs::read_to_string(file.clone()).unwrap(), original);
+        }
+    }
+}
+
+#[test]
+fn global_transport_contract() {
+    let cases: Vec<(String, Connection, bool)> =
+        serde_json::from_str(include_str!("../../../../tests/transport.json")).unwrap();
+    for (id, connection, expected) in cases {
+        assert_eq!(
+            adapters::get(&id)
+                .unwrap()
+                .supports_global_connection(&connection),
+            expected,
+            "{id}: {connection:?}"
+        );
+    }
+}
+
+#[test]
+fn profile_restores_assignments_and_conflicts_need_an_owned_entry() {
+    use workflows::{ProfileMode, Resolution};
+    let (_root, file, mut w) = fixture();
+    let original = "[mcp_servers.review]\ncommand = 'original'\nargs = []\n";
+    fs::write(&file, original).unwrap();
+    let state = w
+        .change(Action::Adopt {
+            agents: vec!["codex".into()],
+            key: "review".into(),
+            expected: None,
+        })
+        .unwrap();
+    let id = state.servers[0].id.clone();
+    let profile = |mode| Action::Profile {
+        name: "Work".into(),
+        mode,
+    };
+    let resolve = |mode| Action::Resolve {
+        server: id.clone(),
+        agent: "codex".into(),
+        mode,
+    };
+    let apply = |w: &mut Workspace, action| {
+        let preview = w.preview(action).unwrap();
+        w.confirm(&preview.id).unwrap()
+    };
+    apply(&mut w, profile(ProfileMode::Save));
+    assert!(
+        !storage::read(&w.config.join("profiles.json"))
+            .unwrap()
+            .unwrap()
+            .contains("original")
+    );
+    apply(
+        &mut w,
+        Action::Global {
+            server: id.clone(),
+            enabled: false,
+        },
+    );
+    assert!(!fs::read_to_string(&file).unwrap().contains("original"));
+    assert!(apply(&mut w, profile(ProfileMode::Apply)).issues.is_empty());
+    assert!(fs::read_to_string(&file).unwrap().contains("original"));
+    let external = original.replace("original", "external");
+    fs::write(&file, &external).unwrap();
+    assert_eq!(w.refresh().unwrap().issues.len(), 1);
+    assert!(
+        apply(&mut w, resolve(Resolution::Restore))
+            .issues
+            .is_empty()
+    );
+    assert!(fs::read_to_string(&file).unwrap().contains("original"));
+    fs::write(&file, &external).unwrap();
+    assert!(
+        apply(&mut w, resolve(Resolution::External))
+            .issues
+            .is_empty()
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), external);
+    assert_eq!(
+        w.probe_connection(&id, Some("codex")).unwrap(),
+        Connection::Stdio {
+            command: "external".into(),
+            args: vec![]
+        }
+    );
+    assert!(w.probe_connection(&id, Some("unknown")).is_err());
+    apply(&mut w, resolve(Resolution::Release));
+    assert!(w.preview(resolve(Resolution::Restore)).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), external);
+}
+
+#[test]
+fn failed_batch_leaves_first_target_and_library_untouched() {
+    let (_root, file, mut w) = fixture();
+    w.change(Action::Manage {
+        agent: "codex".into(),
+        enabled: true,
+    })
+    .unwrap();
+    let original = "[mcp_servers.foreign]\ncommand='other'\n";
+    fs::write(&file, original).unwrap();
+    let servers = ["first", "foreign"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, key)| Server {
+            id: index.to_string(),
+            name: key.into(),
+            key: key.into(),
+            homepage: String::new(),
+            documentation: String::new(),
+            connection: Connection::Stdio {
+                command: "test".into(),
+                args: vec![],
+            },
+            enabled: true,
+            agents: BTreeSet::new(),
+            agent_connections: BTreeMap::new(),
+        })
+        .collect();
+    w.library.servers = servers;
+    storage::save(&w.config.join(MCP_FILE), &w.library).unwrap();
+    let before = saved_state(&w);
+    let error = w
+        .preview(Action::Batch {
+            servers: BTreeSet::from(["0".into(), "1".into()]),
+            agent: "codex".into(),
+            enabled: true,
+            from: None,
+        })
+        .err()
+        .unwrap();
+    assert!(error.contains("conflict"));
+    assert_eq!(before, saved_state(&w));
+    assert_eq!(fs::read_to_string(file).unwrap(), original);
+}
+
+#[test]
+fn refresh_fifty_entries_detects_external_edits_on_the_next_scan() {
+    let (_root, file, mut w) = fixture();
+    let keys: Vec<_> = (0..50).map(|i| format!("server_{i}")).collect();
+    let source: String = keys
+        .iter()
+        .map(|key| format!("[mcp_servers.{key}]\ncommand='original'\nargs=[]\n"))
+        .collect();
+    fs::write(&file, &source).unwrap();
+    for key in keys {
+        w.adopt(&["codex".into()], &key, None).unwrap();
+    }
+    storage::save(&w.config.join(MCP_FILE), &w.library).unwrap();
+    storage::save(&w.config.join(SETTINGS_FILE), &w.local).unwrap();
+    w.save_applied().unwrap();
+    let view = w.refresh().unwrap();
+    assert_eq!(
+        view.agents
+            .iter()
+            .find(|a| a.id == "codex")
+            .unwrap()
+            .applied,
+        50
+    );
+    fs::write(&file, source.replacen("original", "external", 1)).unwrap();
+    assert_eq!(w.refresh().unwrap().issues.len(), 1);
+}
+
+#[test]
+fn confirmation_does_not_recreate_a_removed_agent_folder() {
+    let (_root, file, mut w) = fixture();
+    w.change(Action::Manage {
+        agent: "codex".into(),
+        enabled: true,
+    })
+    .unwrap();
+    let state=w.change(serde_json::from_value(json!({"type":"add","name":"review","connection":{"type":"stdio","command":"test","args":[]}})).unwrap()).unwrap();
+    let plan = w
+        .preview(Action::Assign {
+            agent: "codex".into(),
+            server: state.servers[0].id.clone(),
+            enabled: true,
+        })
+        .unwrap();
+    let before = saved_state(&w);
+    fs::remove_dir(file.parent().unwrap()).unwrap();
+    assert!(w.confirm(&plan.id).is_err());
+    assert!(!file.parent().unwrap().exists());
+    assert_eq!(before, saved_state(&w));
+}

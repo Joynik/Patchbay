@@ -11,6 +11,20 @@ import { Switch } from "../components/ui/Switch";
 import type { Messages } from "../i18n";
 import { AgentMcpPreview } from "./settings/AgentMcpPreview";
 
+function ConfigFileName({ path }: { path: string }) {
+    const name = path.split(/[\\/]/).at(-1) ?? path;
+    const split = name.lastIndexOf("_") + 1;
+    return split ? (
+        <span>
+            {name.slice(0, split)}
+            <wbr />
+            {name.slice(split)}
+        </span>
+    ) : (
+        <span>{name}</span>
+    );
+}
+
 type DropTarget = { id: string; side: "before" | "after" };
 
 function targetAt(grid: HTMLElement, x: number, y: number): DropTarget | undefined {
@@ -187,7 +201,7 @@ export function Agents({
                             </div>
                             <div className="agent-folder">
                                 <p
-                                    className="path"
+                                    className={agent.folder ? "path" : "missing-folder"}
                                     title={agent.display_folder ?? agent.folder ?? undefined}
                                 >
                                     {agent.display_folder ?? agent.folder ?? t.missing}
@@ -221,7 +235,7 @@ export function Agents({
                                 <p className="agent-config path" title={agent.config_file}>
                                     <FileCog size={14} />
                                     <span className="sr-only">{t.configFile}</span>
-                                    {agent.config_file.split(/[\\/]/).at(-1)}
+                                    <ConfigFileName path={agent.config_file} />
                                 </p>
                             )}
                         </section>
