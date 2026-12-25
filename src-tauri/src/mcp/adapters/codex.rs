@@ -68,7 +68,14 @@ impl Adapter for Codex {
                 table.insert(key, Item::Table(entry.into_table()));
             }
             None => {
-                table.remove(key);
+                // toml_edit attaches preceding comments to the removed table.
+                if let Some(Item::Table(removed)) = table.remove(key)
+                    && let Some(prefix) = removed.decor().prefix().and_then(|raw| raw.as_str())
+                    && prefix.contains('#')
+                {
+                    let trailing = document.trailing().as_str().unwrap_or_default();
+                    document.set_trailing(format!("\n{prefix}{trailing}"));
+                }
             }
         }
         Ok(document.to_string())

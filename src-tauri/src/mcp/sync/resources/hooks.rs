@@ -122,6 +122,23 @@ impl Workspace {
         storage::save(&file, &store)
     }
 
+    pub(in crate::mcp::sync) fn forget_project_hooks(&self, folder: &Path) -> Result<(), String> {
+        let file = self.config.join("hooks.json");
+        let mut store: ManagedHooks = storage::load(&file)?;
+        let before = store.len();
+        for path in self
+            .definitions
+            .iter()
+            .filter_map(|agent| self.project_hook_record(folder, agent))
+        {
+            store.remove(path.to_string_lossy().as_ref());
+        }
+        if store.len() != before {
+            storage::save(&file, &store)?;
+        }
+        Ok(())
+    }
+
     pub(in crate::mcp::sync) fn check_project_hooks(&self, folder: &Path) -> Result<(), String> {
         let store: ManagedHooks = storage::load(&self.config.join("hooks.json"))?;
         let has_hooks = self

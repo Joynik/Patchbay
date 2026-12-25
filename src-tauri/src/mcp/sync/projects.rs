@@ -37,6 +37,19 @@ struct ProjectStatus {
     message: Option<String>,
 }
 
+fn matches_project_entry(
+    record: Option<&ProjectEntry>,
+    path: &Path,
+    adapter: &dyn Adapter,
+    connection: &Connection,
+    value: &Value,
+) -> bool {
+    match record {
+        Some(record) => record.path == path && record.hash == storage::fingerprint(value),
+        None => adapter.supports(connection) && adapter.encode(connection).as_ref() == Ok(value),
+    }
+}
+
 impl Workspace {
     fn save_projects(&self) -> Result<(), String> {
         storage::save(&self.config.join(PROJECT_FILE), &self.projects)
@@ -96,7 +109,15 @@ impl Workspace {
             .iter()
             .position(|project| project.id == id)
             .ok_or("Unknown project")?;
-        self.check_project_resources(&self.projects[index])?;
+        let project = &self.projects[index];
+        if fs::symlink_metadata(&project.folder)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            self.forget_project_hooks(&project.folder)?;
+            self.subagents.forget_project(&self.config, id)?;
+        } else {
+            self.check_project_resources(project)?;
+        }
         self.projects.remove(index);
         self.save_projects()
     }
@@ -278,16 +299,15 @@ impl Workspace {
             if item.enabled && item.agents.contains(agent) {
                 return Err("This MCP is assigned globally. Remove that assignment first".into());
             }
-        } else if recorded.is_none() {
-            return Ok(());
         }
         let source = storage::read(&path)?;
         let content = source.as_deref().unwrap_or_default();
         let mut entries = adapter.read(content)?;
-        let current = entries.get(&item.key).map(storage::fingerprint);
-        if current
-            .as_ref()
-            .is_some_and(|hash| recorded.is_none_or(|entry| entry.hash != *hash))
+        let existing = entries.get(&item.key);
+        let current = existing.map(storage::fingerprint);
+        let managed = recorded.is_some();
+        if let Some(value) = existing
+            && !matches_project_entry(recorded, &path, adapter, item.connection_for(agent), value)
         {
             return Err(format!(
                 "{}: MCP entry {} already exists or was edited outside Patchbay",
@@ -340,7 +360,7 @@ impl Workspace {
             }
             resources::replace(&path, &source, &updated)?;
         }
-        if !enabled {
+        if !enabled && managed {
             self.release_project_assignment(project_id, server, agent)?;
         }
         Ok(())
@@ -433,9 +453,14 @@ impl Workspace {
                                 .iter()
                                 .find(|issue| issue.agent == agent.id && issue.server == server.id);
                             let (state, message) = match (owned, current) {
-                                (Some(record), Some(value))
-                                    if record.path == path
-                                        && record.hash == storage::fingerprint(value) =>
+                                (record, Some(value))
+                                    if matches_project_entry(
+                                        record,
+                                        &path,
+                                        adapter,
+                                        server.connection_for(&agent.id),
+                                        value,
+                                    ) =>
                                 {
                                     if global.is_some() && !opted_out {
                                         (
@@ -496,6 +521,121 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn project_fixture() -> (tempfile::TempDir, Workspace, PathBuf, String, String) {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let data = temp.path().join("data");
+        let root = temp.path().join("work");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&home).unwrap();
+        let mut workspace = Workspace::open(home.clone(), data.clone()).unwrap();
+        let project = workspace
+            .change(Action::SaveProject {
+                id: None,
+                name: "Work".into(),
+                folder: root.clone(),
+            })
+            .unwrap()
+            .projects
+            .remove(0)
+            .id;
+        let server = workspace
+            .change(Action::Add {
+                key: None,
+                disabled: false,
+                name: "tool".into(),
+                homepage: None,
+                documentation: None,
+                connection: Connection::Stdio {
+                    command: "test-mcp".into(),
+                    args: vec![],
+                },
+            })
+            .unwrap()
+            .servers
+            .remove(0)
+            .id;
+        let folder = home.join("codex");
+        fs::create_dir(&folder).unwrap();
+        workspace
+            .change(Action::Folder {
+                agent: "codex".into(),
+                folder: Some(folder),
+            })
+            .unwrap();
+        workspace
+            .change(Action::Manage {
+                agent: "codex".into(),
+                enabled: true,
+            })
+            .unwrap();
+        (temp, workspace, root, project, server)
+    }
+
+    #[test]
+    fn project_regression_deleted_folder() {
+        let (_temp, mut workspace, root, project, server) = project_fixture();
+        workspace
+            .change(Action::ProjectAssign {
+                project: project.clone(),
+                server,
+                agent: "codex".into(),
+                enabled: true,
+            })
+            .unwrap();
+        let remove = || Action::RemoveProject {
+            id: project.clone(),
+        };
+        assert!(workspace.change(remove()).is_err());
+        let hooks = workspace.config.join("hooks.json");
+        let local = root.canonicalize().unwrap().join(".claude/settings.json");
+        let hook = serde_json::json!({"kept":{"event":"SessionStart","group":{},"enabled":false}});
+        storage::save(
+            &hooks,
+            &serde_json::json!({(local.to_string_lossy()):hook, "other":hook}),
+        )
+        .unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        workspace.change(remove()).unwrap();
+        assert!(workspace.refresh().unwrap().projects.is_empty());
+        assert!(!root.exists());
+        assert_eq!(
+            storage::load::<Value>(&hooks).unwrap(),
+            serde_json::json!({"other":hook})
+        );
+    }
+
+    #[test]
+    fn project_regression_existing_entry() {
+        let (_temp, mut workspace, root, project, server) = project_fixture();
+        let file = root.join(".codex/config.toml");
+        fs::create_dir(file.parent().unwrap()).unwrap();
+        let source =
+            "# keep\n[mcp_servers.tool]\ncommand = 'test-mcp'\nargs = []\nenabled = true\n";
+        fs::write(&file, source).unwrap();
+        let state = |workspace: &mut Workspace| {
+            workspace.refresh().unwrap().projects[0].agents["codex"].servers[&server].state
+        };
+        assert_eq!(state(&mut workspace), "local");
+        assert_eq!(fs::read_to_string(&file).unwrap(), source);
+        let disable = || Action::ProjectAssign {
+            project: project.clone(),
+            server: server.clone(),
+            agent: "codex".into(),
+            enabled: false,
+        };
+        let changed = format!("{source}env = {{ EXTRA = 'yes' }}\n");
+        fs::write(&file, &changed).unwrap();
+        assert_eq!(state(&mut workspace), "conflict");
+        assert!(workspace.change(disable()).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+        fs::write(&file, source).unwrap();
+        workspace.change(disable()).unwrap();
+        let result = fs::read_to_string(file).unwrap();
+        assert!(result.contains("# keep"));
+        assert!(!result.contains("test-mcp"));
+    }
 
     #[test]
     fn project_assignments_are_scoped_persisted_and_refreshed_for_each_adapter() {

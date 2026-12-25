@@ -109,6 +109,20 @@ impl Store {
         storage::load(&config.join(FILE))
     }
 
+    pub(super) fn forget_project(&mut self, config: &Path, id: &str) -> Result<(), String> {
+        if self.uses_project(id) {
+            let mut next = self.clone();
+            for entry in next.entries.values_mut() {
+                entry
+                    .assignments
+                    .retain(|assignment| assignment.target.project.as_deref() != Some(id));
+            }
+            storage::save(&config.join(FILE), &next)?;
+            *self = next;
+        }
+        Ok(())
+    }
+
     pub(super) fn uses_project(&self, id: &str) -> bool {
         self.entries.values().any(|entry| {
             entry
