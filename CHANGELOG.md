@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.1 — 2026-12-25
+
+### Fixed
+
+- Remove projects whose folders no longer exist, including their saved assignments.
+- Show identical project MCP entries as enabled without rewriting the configuration.
+
 ## 0.15.0 — 2026-12-23
 
 ### Added
